@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Ambience,
+  createDefaultSpaceProject,
+  DEFAULT_TOUR,
+  DEFAULT_VENUE,
+  SpaceProject,
+  VenueSpec
+} from '../types';
+import { sanitizeVenue } from '../geometry/room';
+
+// ─────────────────────────────────────────────────────────────
+//  Brouillon local Mockz Espace (Phase 1)
+//  localStorage : projet JSON (quelques Ko) — les images pleine
+//  résolution vivront en IndexedDB à la phase 2.
+// ─────────────────────────────────────────────────────────────
+
+const ACTIVE_ID_KEY = 'mockz_space_active_project_id';
+const draftKey = (id: string) => `mockz_space_${id}`;
+
+export function getOrCreateSpaceProjectId(): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('p');
+    if (fromUrl) {
+      localStorage.setItem(ACTIVE_ID_KEY, fromUrl);
+      return fromUrl;
+    }
+    const saved = localStorage.getItem(ACTIVE_ID_KEY);
+    if (saved) return saved;
+  } catch {
+    /* stockage indisponible */
+  }
+  const id = `spc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  try {
+    localStorage.setItem(ACTIVE_ID_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  return id;
+}
+
+export function loadDraft(projectId: string): SpaceProject | null {
+  try {
+    const raw = localStorage.getItem(draftKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SpaceProject>;
+    const base = createDefaultSpaceProject(projectId);
+    if (!parsed || typeof parsed !== 'object' || !parsed.venue) return null;
+
+    const mergedVenue: VenueSpec = sanitizeVenue({
+      ...DEFAULT_VENUE,
+      ...parsed.venue,
+      door: { ...DEFAULT_VENUE.door, ...(parsed.venue.door ?? {}) }
+    });
+
+    return {
+      ...base,
+      ...parsed,
+      id: projectId,
+      venue: mergedVenue,
+      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : base.name,
+      tour: parsed.tour ? { ...DEFAULT_TOUR, ...parsed.tour } : base.tour,
+      ambience: (['studio', 'gallery', 'night'] as Ambience[]).includes(parsed.ambience as Ambience)
+        ? (parsed.ambience as Ambience)
+        : 'studio',
+      runs: Array.isArray(parsed.runs) ? parsed.runs : [],
+      stands: Array.isArray(parsed.stands) ? parsed.stands : [],
+      views: Array.isArray(parsed.views) ? parsed.views : [],
+      assets: Array.isArray(parsed.assets) ? parsed.assets : []
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(project: SpaceProject): void {
+  try {
+    localStorage.setItem(draftKey(project.id), JSON.stringify(project));
+  } catch {
+    /* quota ou mode privé : le brouillon reste en mémoire */
+  }
+}
+
+export interface SpaceProjectStore {
+  project: SpaceProject;
+  updateProject: (patch: Partial<SpaceProject>) => void;
+  updateVenue: (patch: Partial<VenueSpec>) => void;
+  replaceVenue: (venue: VenueSpec) => void;
+}
+
+export function useSpaceProject(): SpaceProjectStore {
+  const projectId = useMemo(() => getOrCreateSpaceProjectId(), []);
+  const [project, setProject] = useState<SpaceProject>(
+    () => loadDraft(projectId) ?? createDefaultSpaceProject(projectId)
+  );
+
+  // L'URL porte toujours le projet et le module (liens partageables)
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      if (url.searchParams.get('app') !== 'space') {
+        url.searchParams.set('app', 'space');
+        changed = true;
+      }
+      if (url.searchParams.get('p') !== projectId) {
+        url.searchParams.set('p', projectId);
+        changed = true;
+      }
+      if (changed) window.history.replaceState({}, '', url.toString());
+    } catch {
+      /* ignore */
+    }
+  }, [projectId]);
+
+  // Sauvegarde locale différée
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveDraft(project), 250);
+    return () => window.clearTimeout(timer);
+  }, [project]);
+
+  const updateProject = useCallback((patch: Partial<SpaceProject>) => {
+    setProject((prev) => ({
+      ...prev,
+      ...patch,
+      updatedAt: new Date().toISOString()
+    }));
+  }, []);
+
+  const updateVenue = useCallback((patch: Partial<VenueSpec>) => {
+    setProject((prev) => {
+      const merged: VenueSpec = {
+        ...prev.venue,
+        ...patch,
+        door: { ...prev.venue.door, ...(patch.door ?? {}) }
+      };
+      return {
+        ...prev,
+        venue: sanitizeVenue(merged),
+        updatedAt: new Date().toISOString()
+      };
+    });
+  }, []);
+
+  const replaceVenue = useCallback((venue: VenueSpec) => {
+    setProject((prev) => ({
+      ...prev,
+      venue: sanitizeVenue(venue),
+      updatedAt: new Date().toISOString()
+    }));
+  }, []);
+
+  return { project, updateProject, updateVenue, replaceVenue };
+}

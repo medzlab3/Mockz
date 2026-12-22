@@ -1,0 +1,180 @@
+// ─────────────────────────────────────────────────────────────
+//  Mockz Espace — modèle de données (Phase 1 : la pièce)
+//  Unités : 1 unité Three.js = 1 mètre.
+// ─────────────────────────────────────────────────────────────
+
+export type SpaceShape = 'rect' | 'square' | 'circle';
+
+/** n = fond (z-), s = façade porte (z+), w = gauche (x-), e = droite (x+), circle = mur continu */
+export type WallId = 'n' | 'e' | 's' | 'w' | 'circle';
+
+export type FloorMaterialId = 'concrete' | 'oak';
+export type WallMaterialId = 'white' | 'warm';
+export type Ambience = 'studio' | 'gallery' | 'night';
+
+export interface DoorSpec {
+  wall: WallId;
+  /** Position le long du mur (0..1), ou fraction d'angle pour le cercle */
+  offset: number;
+  width: number;
+  height: number;
+}
+
+export interface VenueSpec {
+  shape: SpaceShape;
+  /** Surface au sol en m² — source de vérité des dimensions */
+  area: number;
+  /** Rapport largeur / profondeur pour le rectangle (1 = carré) */
+  aspect: number;
+  wallHeight: number;
+  door: DoorSpec;
+  floor: FloorMaterialId;
+  walls: WallMaterialId;
+}
+
+// ── Entités prévues pour les phases suivantes (déjà typées) ──
+
+export interface PanelVisual {
+  assetId: string;
+  fit: 'contain' | 'cover' | 'fill';
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+  rotation: number;
+  /** substrate = impression sur support opaque ; cutout = découpe réelle (alpha) */
+  alphaMode: 'substrate' | 'cutout';
+}
+
+export interface Panel {
+  id: string;
+  width: number;
+  height: number;
+  material: 'pvc' | 'forex' | 'wood' | 'acrylic' | 'backlit';
+  trim: 'none' | 'alu' | 'wood';
+  visual: PanelVisual | null;
+  label?: string;
+}
+
+export interface PanelRun {
+  wall: WallId;
+  margin: number;
+  height: number;
+  depth: number;
+  pillar: boolean;
+  pillarWidth: number;
+  gap: number;
+  panels: Panel[];
+}
+
+export type StandType = 'counter' | 'totem' | 'vitrine' | 'shelf' | 'table';
+
+export interface Stand {
+  id: string;
+  name: string;
+  type: StandType;
+  x: number;
+  z: number;
+  rotation: number;
+  width: number;
+  depth: number;
+  height: number;
+  body: 'lacquer' | 'wood' | 'melamine' | 'metal';
+  color: string;
+  glass: { top?: boolean; front?: boolean; sides?: boolean };
+  branding: {
+    faceAssetId?: string | null;
+    logoAssetId?: string | null;
+    faceFit?: 'contain' | 'cover';
+  };
+}
+
+export interface Waypoint {
+  id: string;
+  x: number;
+  z: number;
+  pauseMs: number;
+  label?: string;
+  target:
+    | { kind: 'auto' }
+    | { kind: 'panel'; id: string }
+    | { kind: 'stand'; id: string }
+    | { kind: 'point'; x: number; z: number };
+}
+
+export interface Tour {
+  eyeHeight: number;
+  speed: number;
+  waypoints: Waypoint[];
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+export interface AssetMeta {
+  id: string;
+  name: string;
+  mime: string;
+  width: number;
+  height: number;
+  hasAlpha: boolean;
+}
+
+export interface SpaceProject {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  clientName?: string;
+  venue: VenueSpec;
+  runs: PanelRun[];
+  stands: Stand[];
+  tour: Tour;
+  views: SavedView[];
+  ambience: Ambience;
+  assets: AssetMeta[];
+  updatedAt: string;
+}
+
+// ── Valeurs par défaut ──────────────────────────────────────
+
+export const DEFAULT_DOOR: DoorSpec = {
+  wall: 's',
+  offset: 0.5,
+  width: 0.9,
+  height: 2.1,
+};
+
+export const DEFAULT_VENUE: VenueSpec = {
+  shape: 'rect',
+  area: 20,
+  aspect: 1.6,
+  wallHeight: 2.6,
+  door: { ...DEFAULT_DOOR },
+  floor: 'concrete',
+  walls: 'white',
+};
+
+export const DEFAULT_TOUR: Tour = {
+  eyeHeight: 1.6,
+  speed: 1.2,
+  waypoints: [],
+};
+
+export function createDefaultSpaceProject(id: string): SpaceProject {
+  return {
+    schemaVersion: 1,
+    id,
+    name: 'Nouveau projet',
+    venue: { ...DEFAULT_VENUE, door: { ...DEFAULT_DOOR } },
+    runs: [],
+    stands: [],
+    tour: { ...DEFAULT_TOUR, waypoints: [] },
+    views: [],
+    ambience: 'studio',
+    assets: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
