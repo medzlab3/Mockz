@@ -1,15 +1,17 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { DragEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Ambience, VenueSpec } from '../types';
+import { Ambience, PanelRun, VenueSpec } from '../types';
 import { resolveVenue } from '../geometry/room';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { RoomModel } from '../scene/SceneBuilder';
+import { ensureImagesLoaded } from '../scene/textures';
 
 // ─────────────────────────────────────────────────────────────
-//  Canvas 3D de la pièce — montage/démontage propre, vues animées,
-//  coupe automatique des murs, ambiance lumineuse.
+//  Canvas 3D de la pièce — vues animées, coupe automatique,
+//  sélection des panneaux, dépôt d'images, ambiance lumineuse.
 // ─────────────────────────────────────────────────────────────
 
 export interface SpaceCanvasHandle {
@@ -19,7 +21,12 @@ export interface SpaceCanvasHandle {
 
 interface SpaceCanvasProps {
   venue: VenueSpec;
+  runs: PanelRun[];
   ambience: Ambience;
+  assetData: Record<string, string>;
+  selectedPanelId?: string | null;
+  onSelectPanel?: (id: string | null) => void;
+  onDropFilesOnPanel?: (panelId: string | null, files: File[]) => void;
   onUserOrbit?: () => void;
 }
 
@@ -42,15 +49,27 @@ interface AmbienceConfig {
 }
 
 const AMBIENCE: Record<Ambience, AmbienceConfig> = {
-  studio: { background: 0x12100b, exposure: 0.98, hemi: 0.38, key: 2.0, fill: 0.6, env: 0.4 },
-  gallery: { background: 0x0d0c0a, exposure: 0.92, hemi: 0.26, key: 1.45, fill: 0.45, env: 0.28 },
-  night: { background: 0x050403, exposure: 0.82, hemi: 0.15, key: 1.0, fill: 0.25, env: 0.18 }
+  studio: { background: 0x12100b, exposure: 0.93, hemi: 0.34, key: 1.7, fill: 0.55, env: 0.35 },
+  gallery: { background: 0x0d0c0a, exposure: 0.88, hemi: 0.24, key: 1.25, fill: 0.4, env: 0.25 },
+  night: { background: 0x050403, exposure: 0.78, hemi: 0.14, key: 0.85, fill: 0.22, env: 0.16 }
 };
 
 const FOV = 45;
 
 export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
-  ({ venue, ambience, onUserOrbit }, ref) => {
+  (
+    {
+      venue,
+      runs,
+      ambience,
+      assetData,
+      selectedPanelId,
+      onSelectPanel,
+      onDropFilesOnPanel,
+      onUserOrbit
+    },
+    ref
+  ) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
@@ -63,11 +82,33 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const keyRef = useRef<THREE.DirectionalLight | null>(null);
     const fillRef = useRef<THREE.DirectionalLight | null>(null);
     const tweenRef = useRef<CameraTween | null>(null);
+    const applyingViewRef = useRef(false);
     const activeViewRef = useRef<StudioView>('perspective');
     const venueRef = useRef(venue);
     venueRef.current = venue;
     const onUserOrbitRef = useRef(onUserOrbit);
     onUserOrbitRef.current = onUserOrbit;
+    const onSelectRef = useRef(onSelectPanel);
+    onSelectRef.current = onSelectPanel;
+    const onDropRef = useRef(onDropFilesOnPanel);
+    onDropRef.current = onDropFilesOnPanel;
+    const prevVenueRef = useRef<VenueSpec | null>(null);
+    const [assetTick, setAssetTick] = useState(0);
+    const [dragOver, setDragOver] = useState(false);
+
+    // Précharge les images des assets (puis rebuild via assetTick)
+    const assetKeys = Object.keys(assetData).sort().join('|');
+    useEffect(() => {
+      if (!assetKeys) return;
+      let cancelled = false;
+      ensureImagesLoaded(assetData).then(() => {
+        if (!cancelled) setAssetTick((t) => t + 1);
+      });
+      return () => {
+        cancelled = true;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [assetKeys]);
 
     // ── Changement de vue (preset) ───────────────────────────
     const applyView = useCallback((kind: ViewKind, animate = true) => {
@@ -76,22 +117,18 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const container = containerRef.current;
       if (!camera || !controls || !container) return;
 
-      const aspect =
-        (container.clientWidth || 1) / Math.max(1, container.clientHeight || 1);
-      const view = getViewPreset(
-        resolveVenue(venueRef.current),
-        kind,
-        aspect,
-        FOV
-      );
+      const aspect = (container.clientWidth || 1) / Math.max(1, container.clientHeight || 1);
+      const view = getViewPreset(resolveVenue(venueRef.current), kind, aspect, FOV);
       activeViewRef.current = kind;
 
       if (!animate) {
         tweenRef.current = null;
         controls.enabled = true;
+        applyingViewRef.current = true;
         camera.position.set(...view.position);
         controls.target.set(...view.target);
         controls.update();
+        applyingViewRef.current = false;
         return;
       }
 
@@ -108,6 +145,34 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
 
     const applyViewRef = useRef(applyView);
     applyViewRef.current = applyView;
+
+    // ── Picking d'un panneau sous le pointeur ────────────────
+    const pickPanelAt = useCallback((clientX: number, clientY: number): string | null => {
+      const container = containerRef.current;
+      const camera = cameraRef.current;
+      const model = modelRef.current;
+      if (!container || !camera || !model) return null;
+      const rect = container.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(model.root.children, true);
+      for (const hit of hits) {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          const entity = obj.userData?.entity as { type?: string; id?: string } | undefined;
+          if (entity?.type === 'panel' && entity.id) return entity.id;
+          obj = obj.parent;
+        }
+      }
+      return null;
+    }, []);
+    const pickPanelAtRef = useRef(pickPanelAt);
+    pickPanelAtRef.current = pickPanelAt;
 
     useImperativeHandle(
       ref,
@@ -157,7 +222,6 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       rendererRef.current = renderer;
 
-      // Environnement studio pour des reflets crédibles (verre, métal…)
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envScene = new RoomEnvironment();
       const envTex = pmrem.fromScene(envScene, 0.04).texture;
@@ -182,10 +246,34 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           tweenRef.current = null;
           controls.enabled = true;
         }
+      };
+      const handleControlChange = () => {
+        if (tweenRef.current || applyingViewRef.current) return;
+        if (activeViewRef.current === 'free') return;
         activeViewRef.current = 'free';
         onUserOrbitRef.current?.();
       };
       controls.addEventListener('start', handleControlStart);
+      controls.addEventListener('change', handleControlChange);
+
+      // Sélection des panneaux au clic (sans déclencher si glissement)
+      let downPos: { x: number; y: number } | null = null;
+      const handlePointerDown = (e: PointerEvent) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        downPos = { x: e.clientX, y: e.clientY };
+      };
+      const handlePointerUp = (e: PointerEvent) => {
+        if (!downPos) return;
+        const dx = e.clientX - downPos.x;
+        const dy = e.clientY - downPos.y;
+        downPos = null;
+        if (Math.hypot(dx, dy) > 6) return;
+        const cb = onSelectRef.current;
+        if (!cb) return;
+        cb(pickPanelAtRef.current(e.clientX, e.clientY));
+      };
+      canvas.addEventListener('pointerdown', handlePointerDown);
+      canvas.addEventListener('pointerup', handlePointerUp);
 
       const hemi = new THREE.HemisphereLight(0xfff6e8, 0x6b5a44, AMBIENCE.studio.hemi);
       scene.add(hemi);
@@ -230,19 +318,23 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         last = now;
 
         const tw = tweenRef.current;
+        let justFinished = false;
         if (tw) {
           const t = Math.min(1, (now - tw.start) / tw.duration);
           const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
           camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
           controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
-          if (t >= 1) {
-            tweenRef.current = null;
-            controls.enabled = true;
-          }
+          if (t >= 1) justFinished = true;
+        }
+        if (justFinished) applyingViewRef.current = true;
+        controls.update();
+        if (justFinished) {
+          tweenRef.current = null;
+          controls.enabled = true;
+          applyingViewRef.current = false;
         }
 
-        controls.update();
-        model.update(delta, camera.position);
+        model.update(delta, camera.position, activeViewRef.current !== 'face');
         renderer.render(scene, camera);
         raf = requestAnimationFrame(animate);
       };
@@ -252,6 +344,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         cancelAnimationFrame(raf);
         ro.disconnect();
         controls.removeEventListener('start', handleControlStart);
+        controls.removeEventListener('change', handleControlChange);
+        canvas.removeEventListener('pointerdown', handlePointerDown);
+        canvas.removeEventListener('pointerup', handlePointerUp);
         controls.dispose();
         model.dispose();
         if (scene.environment === envTex) scene.environment = null;
@@ -267,10 +362,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         keyRef.current = null;
         fillRef.current = null;
         tweenRef.current = null;
+        prevVenueRef.current = null;
       };
     }, []);
 
-    // ── Reconstruction de la pièce à chaque changement de Venue ─
+    // ── Reconstruction de la pièce / des panneaux ────────────
     useEffect(() => {
       const model = modelRef.current;
       const camera = cameraRef.current;
@@ -279,28 +375,33 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const fillLight = fillRef.current;
       if (!model || !camera || !controls || !keyLight || !fillLight) return;
 
-      model.build(venue);
-      const maxDim = model.maxDim;
+      const venueChanged = prevVenueRef.current !== venue;
+      model.build(venue, { runs, selectedPanelId: selectedPanelId ?? null });
 
-      keyLight.position.set(maxDim * 0.55, maxDim * 1.25 + 2.2, maxDim * 0.75);
-      keyLight.target.position.set(0, 0, 0);
-      const shadowExtent = Math.max(4, maxDim * 1.15);
-      const shadowCam = keyLight.shadow.camera as THREE.OrthographicCamera;
-      shadowCam.left = -shadowExtent;
-      shadowCam.right = shadowExtent;
-      shadowCam.top = shadowExtent;
-      shadowCam.bottom = -shadowExtent;
-      shadowCam.near = 0.1;
-      shadowCam.far = maxDim * 6 + 8;
-      shadowCam.updateProjectionMatrix();
+      if (venueChanged) {
+        prevVenueRef.current = venue;
+        const maxDim = model.maxDim;
 
-      fillLight.position.set(-maxDim * 0.85, maxDim * 0.95, -maxDim * 0.9);
-      controls.maxDistance = Math.max(16, maxDim * 4.5);
+        keyLight.position.set(maxDim * 0.95 + 2.5, maxDim * 2.1 + 5.5, maxDim * 1.1 + 2.6);
+        keyLight.target.position.set(0, 0, 0);
+        const shadowExtent = Math.max(4, maxDim * 1.2);
+        const shadowCam = keyLight.shadow.camera as THREE.OrthographicCamera;
+        shadowCam.left = -shadowExtent;
+        shadowCam.right = shadowExtent;
+        shadowCam.top = shadowExtent;
+        shadowCam.bottom = -shadowExtent;
+        shadowCam.near = 0.1;
+        shadowCam.far = maxDim * 7 + 10;
+        shadowCam.updateProjectionMatrix();
 
-      if (activeViewRef.current !== 'free') {
-        applyView(activeViewRef.current, false);
+        fillLight.position.set(-maxDim * 0.85, maxDim * 0.95, -maxDim * 0.9);
+        controls.maxDistance = Math.max(16, maxDim * 4.5);
+
+        if (activeViewRef.current !== 'free') {
+          applyView(activeViewRef.current, false);
+        }
       }
-    }, [venue, applyView]);
+    }, [venue, runs, selectedPanelId, assetTick, applyView]);
 
     // ── Ambiance lumineuse ───────────────────────────────────
     useEffect(() => {
@@ -320,13 +421,49 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       fillLight.intensity = cfg.fill;
     }, [ambience]);
 
+    // ── Glisser-déposer d'images sur les panneaux ────────────
+    const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+      if (!onDropRef.current) return;
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        if (!dragOver) setDragOver(true);
+      }
+    };
+    const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+      const related = e.relatedTarget as Node | null;
+      if (!related || !e.currentTarget.contains(related)) setDragOver(false);
+    };
+    const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+      if (!onDropRef.current) return;
+      e.preventDefault();
+      setDragOver(false);
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length === 0) return;
+      const panelId = pickPanelAt(e.clientX, e.clientY);
+      onDropRef.current(panelId, files);
+    };
+
     return (
-      <div ref={containerRef} className="relative h-full w-full overflow-hidden">
+      <div
+        ref={containerRef}
+        className="relative h-full w-full overflow-hidden"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
         <canvas
           ref={canvasRef}
           className="block h-full w-full touch-none outline-none"
           aria-label="Aperçu 3D de l'espace"
         />
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-dark-950/35">
+            <div className="rounded-2xl border border-gold-400/60 bg-dark-900/95 px-4 py-2.5 text-xs font-bold text-gold-400 shadow-2xl">
+              Déposez votre visuel sur un panneau
+            </div>
+          </div>
+        )}
       </div>
     );
   }

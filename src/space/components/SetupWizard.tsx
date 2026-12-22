@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   Circle as CircleIcon,
   RectangleHorizontal,
@@ -11,6 +11,7 @@ import {
 import {
   Ambience,
   DEFAULT_VENUE,
+  DoorDesign,
   DoorSpec,
   SpaceShape,
   VenueSpec,
@@ -24,6 +25,8 @@ import {
   getWallFrame,
   resolveVenue
 } from '../geometry/room';
+import { DOOR_COLORS, DOOR_DESIGNS } from '../panelMaterials';
+import { NumberField, fmtNumber as fmt } from './NumberField';
 
 // ─────────────────────────────────────────────────────────────
 //  Assistant — Étape 1 : la pièce (forme, surface, porte, finitions)
@@ -37,97 +40,42 @@ interface SetupWizardProps {
   onAmbience: (ambience: Ambience) => void;
 }
 
-const fmt = (value: number, decimals = 2) =>
-  value.toLocaleString('fr-FR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-    useGrouping: false
-  });
-
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-// ── Champ numérique tolérant (virgule ou point, borne au blur) ──
+// ── Pictogrammes des styles d'entrée ───────────────────────
 
-interface NumberFieldProps {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-  decimals?: number;
-}
-
-const NumberField: React.FC<NumberFieldProps> = ({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  unit,
-  decimals = 2
-}) => {
-  const [draft, setDraft] = useState(() => fmt(value, decimals));
-  const focusedRef = useRef(false);
-
-  useEffect(() => {
-    if (!focusedRef.current) setDraft(fmt(value, decimals));
-  }, [value, decimals]);
-
-  const parse = (raw: string): number => parseFloat(raw.replace(',', '.').replace(/\s/g, ''));
-
-  const reset = () => setDraft(fmt(value, decimals));
-
-  const handleBlur = () => {
-    focusedRef.current = false;
-    const n = parse(draft);
-    if (!Number.isFinite(n)) {
-      reset();
-      return;
-    }
-    const clamped = clamp(n, min, max);
-    if (Math.abs(clamped - value) > 0.005) {
-      onChange(clamped);
-      setDraft(fmt(clamped, decimals));
-    } else {
-      // Évite de réintroduire une valeur arrondie différente de la valeur réelle
-      reset();
-    }
-  };
-
-  return (
-    <label className="block">
-      <span className="text-[11px] font-semibold text-dark-400">{label}</span>
-      <div className="mt-1 flex items-center rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 transition-colors focus-within:border-gold-400/60">
-        <input
-          type="text"
-          inputMode="decimal"
-          value={draft}
-          onFocus={() => {
-            focusedRef.current = true;
-          }}
-          onChange={(e) => {
-            const raw = e.target.value;
-            setDraft(raw);
-            const n = parse(raw);
-            if (Number.isFinite(n) && n >= min && n <= max) onChange(n);
-          }}
-          onBlur={handleBlur}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
-          }}
-          className="w-full min-w-0 bg-transparent py-2 text-sm font-semibold text-dark-50 outline-none"
-        />
-        {unit && (
-          <span className="ml-1 flex-shrink-0 text-[11px] font-semibold text-dark-500">
-            {unit}
-          </span>
-        )}
-      </div>
-    </label>
-  );
-};
+const DoorGlyph: React.FC<{ design: DoorDesign }> = ({ design }) => (
+  <svg
+    viewBox="0 0 32 32"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="h-6 w-6"
+    aria-hidden="true"
+  >
+    {design === 'frame' && <path d="M9 27V8h3v19M20 27V8h3v19M9 8h14" />}
+    {design === 'portal' && (
+      <>
+        <path d="M6 27V6h6v21M20 27V6h6v21" />
+        <path d="M6 6h20v5H6z" />
+      </>
+    )}
+    {design === 'arch' && (
+      <>
+        <path d="M7 27v-9a9 9 0 0 1 18 0v9" />
+        <path d="M12 27v-9a4 4 0 0 1 8 0v9" />
+      </>
+    )}
+    {design === 'tower' && (
+      <>
+        <path d="M5 28V4h6v24M21 28V4h6v24" />
+        <path d="M11 10h10v5H11z" />
+      </>
+    )}
+  </svg>
+);
 
 // ── Sélecteur de porte au plan (cliquer = placer la porte) ──
 
@@ -525,6 +473,91 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             </div>
           )}
 
+          <div className="mt-3">
+            <span className="text-[10px] font-semibold text-dark-500">Style d'entrée</span>
+            <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+              {DOOR_DESIGNS.map((design) => {
+                const active = venue.door.design === design.id;
+                return (
+                  <button
+                    key={design.id}
+                    type="button"
+                    onClick={() => onDoor({ design: design.id })}
+                    aria-pressed={active}
+                    title={`Entrée ${design.label}`}
+                    className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[10px] font-semibold transition-colors ${
+                      active
+                        ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                        : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                    }`}
+                  >
+                    <DoorGlyph design={design.id} />
+                    {design.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {venue.door.design !== 'frame' && (
+            <>
+              <div className="mt-3">
+                <span className="text-[10px] font-semibold text-dark-500">Couleur de marque</span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {DOOR_COLORS.map((color) => {
+                    const active = venue.door.color.toLowerCase() === color.toLowerCase();
+                    return (
+                      <button
+                        key={color}
+                        type="button"
+                        onClick={() => onDoor({ color })}
+                        aria-pressed={active}
+                        aria-label={`Couleur ${color}`}
+                        title={color}
+                        className={`h-7 w-7 rounded-full border transition-transform hover:scale-105 ${
+                          active
+                            ? 'border-gold-400 ring-2 ring-gold-400/40'
+                            : 'border-dark-600'
+                        }`}
+                        style={{ backgroundColor: color }}
+                      />
+                    );
+                  })}
+                  <label
+                    className="relative flex h-7 w-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-dark-500 text-[10px] font-bold text-dark-300 hover:border-gold-400/60 hover:text-gold-400"
+                    title="Couleur personnalisée"
+                  >
+                    <span
+                      className="pointer-events-none absolute inset-0"
+                      style={{ backgroundColor: venue.door.color }}
+                    />
+                    <input
+                      type="color"
+                      value={venue.door.color}
+                      onChange={(e) => onDoor({ color: e.target.value })}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      aria-label="Couleur personnalisée"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <label className="mt-3 block">
+                <span className="text-[10px] font-semibold text-dark-500">
+                  Enseigne du bandeau
+                </span>
+                <input
+                  type="text"
+                  value={venue.door.sign}
+                  maxLength={42}
+                  placeholder="Ex. VILLAGE MAGGI"
+                  onChange={(e) => onDoor({ sign: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-sm font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-600 focus:border-gold-400/60"
+                />
+              </label>
+            </>
+          )}
+
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <NumberField
               label="Largeur de porte"
@@ -573,7 +606,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 {(
                   [
                     { id: 'concrete', label: 'Béton ciré' },
-                    { id: 'oak', label: 'Chêne clair' }
+                    { id: 'oak', label: 'Chêne clair' },
+                    { id: 'red', label: 'Tapis rouge' },
+                    { id: 'dark', label: 'Sol noir' }
                   ] as const
                 ).map((opt) => (
                   <button

@@ -34,7 +34,7 @@ export function createConcreteTexture(): THREE.CanvasTexture {
     const r = 40 + rand() * 110;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     const dark = rand() > 0.5;
-    g.addColorStop(0, dark ? 'rgba(90,82,68,0.05)' : 'rgba(255,252,244,0.065)');
+    g.addColorStop(0, dark ? 'rgba(90,82,68,0.035)' : 'rgba(255,252,244,0.045)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -117,6 +117,42 @@ export function createOakTexture(): THREE.CanvasTexture {
     // Coupe horizontale décalée (raccords)
     const cut = (p % 2 === 0 ? 0.32 : 0.68) * size;
     ctx.fillRect(x0, cut, plankW, 1.4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Tapis rouge (moquette) : grain fin, tissage discret. */
+export function createCarpetTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = mulberry32(777);
+
+  ctx.fillStyle = '#7d171b';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 14000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const a = 0.03 + rand() * 0.08;
+    ctx.fillStyle = rand() > 0.5 ? `rgba(35,6,8,${a})` : `rgba(190,70,70,${a * 0.7})`;
+    ctx.fillRect(x, y, 1 + (rand() > 0.7 ? 1 : 0), 1);
+  }
+  ctx.strokeStyle = 'rgba(45,10,12,0.12)';
+  ctx.lineWidth = 1;
+  for (let y = 0; y < size; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(canvas);

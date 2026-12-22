@@ -1,4 +1,4 @@
-import { DoorSpec, SpaceShape, VenueSpec, WallId } from '../types';
+import { DoorDesign, DoorSpec, SpaceShape, VenueSpec, WallId } from '../types';
 
 // ─────────────────────────────────────────────────────────────
 //  Géométrie pure de la pièce — aucune dépendance Three.js
@@ -90,6 +90,11 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
     offset: clamp(v.door.offset, 0, 1),
     width: clamp(v.door.width, 0.5, 2.4),
     height: clamp(v.door.height, 1.6, wallHeight - 0.15),
+    design: (['frame', 'portal', 'arch', 'tower'] as DoorDesign[]).includes(v.door.design)
+      ? v.door.design
+      : 'frame',
+    color: v.door.color || '#ffc300',
+    sign: typeof v.door.sign === 'string' ? v.door.sign : ''
   };
 
   return {
@@ -239,9 +244,23 @@ export function getDoorOffsetRange(rv: ResolvedVenue, door: DoorSpec): { min: nu
   return { min, max: 1 - min };
 }
 
+/** Débord du design d'entrée autour de l'ouverture (pour que les panneaux ne le chevauchent pas). */
+export function getDoorClearance(design: DoorDesign): number {
+  switch (design) {
+    case 'tower':
+      return 0.58;
+    case 'portal':
+      return 0.36;
+    case 'arch':
+      return 0.22;
+    default:
+      return 0;
+  }
+}
+
 /**
- * Segments libres d'un mur (hors porte), en coordonnées locales le long du mur.
- * Utilisé au phase 2 pour poser les panneaux ; les tests de la phase 1 le couvrent déjà.
+ * Segments libres d'un mur (hors porte et hors décor d'entrée), en coordonnées
+ * locales le long du mur. Utilisé pour poser les panneaux.
  */
 export function getFreeSpans(
   rv: ResolvedVenue,
@@ -253,15 +272,17 @@ export function getFreeSpans(
   const usableStart = Math.min(margin, length / 2);
   const usableEnd = Math.max(length - margin, length / 2);
   const spans: Array<{ start: number; end: number }> = [];
+  const clearance = getDoorClearance(door.design);
 
   if (wall === 'circle') {
     if (rv.shape === 'circle') {
       const dp = getDoorPlacement(rv, door);
-      const free = Math.max(0, length - dp.width - 2 * margin);
+      const free = Math.max(0, length - dp.width - 2 * clearance - 2 * margin);
       if (free > 0.001) {
         // L'arc libre démarre après la porte et fait le tour ; il peut dépasser `length`
         // (coordonnées d'arc continues, à ramener modulo le périmètre par le consommateur).
-        spans.push({ start: dp.end + margin, end: dp.end + margin + free });
+        const start = dp.end + clearance + margin;
+        spans.push({ start, end: start + free });
       }
       return spans;
     }
@@ -276,8 +297,8 @@ export function getFreeSpans(
   }
 
   const dp = getDoorPlacement(rv, door);
-  const leftEnd = dp.start - margin;
-  const rightStart = dp.end + margin;
+  const leftEnd = dp.start - clearance - margin;
+  const rightStart = dp.end + clearance + margin;
 
   if (leftEnd - usableStart > 0.001) spans.push({ start: usableStart, end: leftEnd });
   if (usableEnd - rightStart > 0.001) spans.push({ start: rightStart, end: usableEnd });
@@ -374,6 +395,16 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
 
   const doorWidth = clamp(round(input.door.width, 2), 0.6, 2.2);
   const doorHeight = clamp(round(input.door.height, 2), 1.8, wallHeight - 0.2);
+  const doorDesign: DoorDesign = (['frame', 'portal', 'arch', 'tower'] as DoorDesign[]).includes(
+    input.door.design
+  )
+    ? input.door.design
+    : 'frame';
+  const doorColor = /^#[0-9a-fA-F]{6}$/.test(input.door.color || '')
+    ? input.door.color
+    : '#ffc300';
+  const doorSign =
+    typeof input.door.sign === 'string' ? input.door.sign.slice(0, 42) : '';
 
   const draft: VenueSpec = {
     ...input,
@@ -386,7 +417,10 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
       offset: clamp(input.door.offset, 0, 1),
       width: doorWidth,
       height: doorHeight,
-    },
+      design: doorDesign,
+      color: doorColor,
+      sign: doorSign
+    }
   };
 
   const rv = resolveVenue(draft);

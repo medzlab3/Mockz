@@ -1,11 +1,17 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { Box, Cloud, Download } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Box, Cloud, Download, Redo2, Undo2 } from 'lucide-react';
 import { useSpaceProject } from './state/projectStore';
+import { useSpaceAssets } from './state/assetsStore';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
-import { SetupWizard } from './components/SetupWizard';
+import { SpaceSidebar, SidebarTab } from './components/SpaceSidebar';
 import { ViewsBar } from './components/ViewsBar';
 import { getViewLabel, StudioView, ViewKind } from './geometry/views';
 import { resolveVenue } from './geometry/room';
+import {
+  assignAssetsFromPanel,
+  findPanelInRuns,
+  totalPanelCount
+} from './geometry/panels';
 
 const fmt = (value: number, decimals = 2) =>
   value.toLocaleString('fr-FR', {
@@ -15,18 +21,83 @@ const fmt = (value: number, decimals = 2) =>
   });
 
 /**
- * Mockz Espace — Phase 1 : moteur de pièce 3D + assistant « Espace ».
+ * Mockz Espace — Phase 2 : pièce 3D, entrée designée, panneaux &
+ * visuels transparents, bibliothèque d'assets, dépôt direct en 3D.
  */
 export const SpaceStudio: React.FC = () => {
-  const { project, updateProject, updateVenue, replaceVenue } = useSpaceProject();
+  const {
+    project,
+    updateProject,
+    updateVenue,
+    replaceVenue,
+    mutateProject,
+    undo,
+    redo,
+    canUndo,
+    canRedo
+  } = useSpaceProject();
+  const { assetData, importFiles, removeAsset } = useSpaceAssets(
+    project.assets,
+    mutateProject
+  );
+
   const canvasRef = useRef<SpaceCanvasHandle>(null);
   const [viewKind, setViewKind] = useState<StudioView>('perspective');
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('space');
+  const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | null>(null);
 
   const venue = project.venue;
   const rv = resolveVenue(venue);
+  const panelCount = totalPanelCount(project.runs);
 
   const homeHref = typeof window !== 'undefined' ? window.location.pathname : '/';
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  // Si le panneau sélectionné disparaît (suppression, undo, changement de forme)
+  useEffect(() => {
+    if (selectedPanelId && !findPanelInRuns(project.runs, selectedPanelId)) {
+      setSelectedPanelId(null);
+    }
+  }, [project.runs, selectedPanelId]);
+
+  // Raccourcis annuler / rétablir
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (key === 'y') {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
 
   const handleSetView = useCallback((kind: ViewKind) => {
     setViewKind(kind);
@@ -40,14 +111,53 @@ export const SpaceStudio: React.FC = () => {
     link.download = `mockz-espace-${Date.now()}.png`;
     link.href = dataUrl;
     link.click();
-    setToast('Rendu PNG exporté');
-    window.setTimeout(() => setToast(null), 2800);
+    showToast('Rendu PNG exporté');
+  }, [showToast]);
+
+  const handleSelectPanel = useCallback((id: string | null) => {
+    setSelectedPanelId(id);
+    if (id) setSidebarTab('panels');
   }, []);
+
+  const handleDropFilesOnPanel = useCallback(
+    async (panelId: string | null, files: File[]) => {
+      const metas = await importFiles(files);
+      if (metas.length === 0) {
+        showToast('Aucun visuel importable dans ce fichier');
+        return;
+      }
+      if (panelId) {
+        const ids = metas.map((m) => m.id);
+        mutateProject((prev) => ({
+          ...prev,
+          runs: assignAssetsFromPanel(prev.runs, panelId, ids)
+        }));
+        setSelectedPanelId(panelId);
+        setSidebarTab('panels');
+        showToast(
+          metas.length > 1
+            ? `${metas.length} visuels déposés à partir de ce panneau`
+            : 'Visuel déposé sur le panneau'
+        );
+      } else {
+        setSidebarTab('assets');
+        showToast(
+          metas.length > 1
+            ? `${metas.length} visuels importés dans la bibliothèque`
+            : 'Visuel importé dans la bibliothèque'
+        );
+      }
+    },
+    [importFiles, mutateProject, showToast]
+  );
 
   const dimsLabel =
     venue.shape === 'circle'
       ? `Ø ${fmt(rv.radius * 2, 2)} m`
       : `${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m`;
+
+  const iconBtn =
+    'flex h-8 w-8 items-center justify-center rounded-xl border border-dark-700/60 bg-dark-800/70 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:cursor-default disabled:opacity-30 disabled:hover:border-dark-700/60 disabled:hover:text-dark-300';
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-dark-950 font-sans text-dark-50">
@@ -77,18 +187,39 @@ export const SpaceStudio: React.FC = () => {
                 Mockz Espace
               </span>
               <span className="hidden rounded-full border border-gold-400/25 bg-gold-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-gold-400 sm:inline sm:text-[10px]">
-                Phase 1 · Pièce 3D
+                Phase 2 · Panneaux &amp; visuels
               </span>
             </div>
             <p className="hidden text-[11px] text-dark-400 md:block">
               {getViewLabel(viewKind)} · {fmt(rv.area, 1)} m² · {dimsLabel}
+              {panelCount > 0 ? ` · ${panelCount} panneaux` : ''}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            className={`${iconBtn} hidden sm:flex`}
+            title="Annuler (⌘Z)"
+            aria-label="Annuler"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={!canRedo}
+            className={`${iconBtn} hidden sm:flex`}
+            title="Rétablir (⇧⌘Z)"
+            aria-label="Rétablir"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
           <span
-            className="hidden items-center gap-1 rounded-full border border-dark-700/60 bg-dark-800 px-2.5 py-1 text-[10px] text-dark-400 md:flex"
+            className="hidden items-center gap-1 rounded-full border border-dark-700/60 bg-dark-800 px-2.5 py-1 text-[10px] text-dark-400 lg:flex"
             title="Le brouillon est enregistré automatiquement sur cet appareil"
           >
             <Cloud className="h-3 w-3" />
@@ -108,21 +239,22 @@ export const SpaceStudio: React.FC = () => {
 
       {/* Body */}
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-hidden lg:flex-row">
-        {/* Sidebar — assistant */}
-        <aside className="custom-scrollbar max-h-[46vh] w-full flex-shrink-0 overflow-y-auto border-t border-dark-700/60 bg-dark-900/70 lg:h-full lg:max-h-none lg:w-[360px] lg:border-r lg:border-t-0">
-          <SetupWizard
-            venue={venue}
-            ambience={project.ambience}
-            onVenue={updateVenue}
-            onReplaceVenue={replaceVenue}
-            onAmbience={(ambience) => updateProject({ ambience })}
+        {/* Sidebar */}
+        <aside className="custom-scrollbar max-h-[46vh] w-full flex-shrink-0 overflow-y-auto border-t border-dark-700/60 bg-dark-900/70 lg:h-full lg:max-h-none lg:w-[370px] lg:border-r lg:border-t-0">
+          <SpaceSidebar
+            tab={sidebarTab}
+            onTabChange={setSidebarTab}
+            project={project}
+            updateVenue={updateVenue}
+            replaceVenue={replaceVenue}
+            updateProject={updateProject}
+            mutateProject={mutateProject}
+            assetData={assetData}
+            importFiles={importFiles}
+            removeAsset={removeAsset}
+            selectedPanelId={selectedPanelId}
+            onSelectPanel={setSelectedPanelId}
           />
-          <div className="border-t border-dark-800/80 px-5 py-4">
-            <p className="text-[10px] leading-relaxed text-dark-500">
-              <span className="font-semibold text-dark-300">Phase 1 · Moteur de pièce.</span>{' '}
-              Prochaine étape : les panneaux éditables, leurs visuels transparents et les stands.
-            </p>
-          </div>
         </aside>
 
         {/* Canvas 3D */}
@@ -130,7 +262,12 @@ export const SpaceStudio: React.FC = () => {
           <SpaceCanvas
             ref={canvasRef}
             venue={venue}
+            runs={project.runs}
             ambience={project.ambience}
+            assetData={assetData}
+            selectedPanelId={selectedPanelId}
+            onSelectPanel={handleSelectPanel}
+            onDropFilesOnPanel={handleDropFilesOnPanel}
             onUserOrbit={() => setViewKind('free')}
           />
 
@@ -150,7 +287,8 @@ export const SpaceStudio: React.FC = () => {
 
           {/* Hint */}
           <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden items-center gap-2 rounded-xl border border-dark-700/50 bg-dark-900/70 px-3 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:flex">
-            Glissez pour orbiter · Molette ou pincez pour zoomer
+            Cliquez un panneau pour l'éditer · Glissez pour orbiter · Déposez une image sur un
+            panneau
           </div>
           <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-xl border border-dark-700/50 bg-dark-900/70 px-2.5 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:hidden">
             Glissez pour explorer

@@ -13,7 +13,7 @@ function venue(shape: SpaceShape, area: number, wall: WallId = 's'): VenueSpec {
   };
 }
 
-const KINDS: ViewKind[] = ['top', 'entrance', 'back', 'perspective'];
+const KINDS: ViewKind[] = ['top', 'face', 'entrance', 'back', 'perspective'];
 const SHAPES: SpaceShape[] = ['rect', 'square', 'circle'];
 
 describe('fitDistance', () => {
@@ -51,10 +51,18 @@ describe('getViewPreset', () => {
     expect(view.target).toEqual([0, 0, 0]);
   });
 
+  it('vue Face : élévation extérieure devant le mur d’entrée', () => {
+    const rv = resolveVenue(venue('square', 16, 's'));
+    const view = getViewPreset(rv, 'face', 1.6);
+    expect(view.position[2]).toBeGreaterThan(rv.depth / 2);
+    expect(isInsideRoom(rv, view.position[0], view.position[2])).toBe(false);
+    expect(view.target[1]).toBeGreaterThan(0);
+  });
+
   it('vue Entrée : caméra à l’extérieur, devant la porte', () => {
     const rvS = resolveVenue(venue('square', 16, 's'));
     const vS = getViewPreset(rvS, 'entrance', 1.6);
-    expect(vS.position[1]).toBeCloseTo(1.6, 6);
+    expect(vS.position[1]).toBeCloseTo(1.65, 6);
     expect(vS.position[2]).toBeGreaterThan(rvS.depth / 2);
     expect(isInsideRoom(rvS, vS.position[0], vS.position[2])).toBe(false);
 
@@ -95,6 +103,7 @@ describe('getViewPreset', () => {
 describe('libellés', () => {
   it('nomme les vues', () => {
     expect(getViewLabel('top')).toBe('Haut');
+    expect(getViewLabel('face')).toBe('Face');
     expect(getViewLabel('entrance')).toBe('Entrée');
     expect(getViewLabel('back')).toBe('Dos');
     expect(getViewLabel('perspective')).toBe('Perspective');

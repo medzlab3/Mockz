@@ -1,5 +1,6 @@
 import {
   getDoorWorld,
+  getWallFrame,
   ResolvedVenue
 } from './room';
 
@@ -7,7 +8,7 @@ import {
 //  Vues caméra : presets calculés depuis la géométrie de la pièce
 // ─────────────────────────────────────────────────────────────
 
-export type ViewKind = 'perspective' | 'entrance' | 'back' | 'top';
+export type ViewKind = 'perspective' | 'entrance' | 'back' | 'top' | 'face';
 export type StudioView = ViewKind | 'free';
 
 export interface CameraView {
@@ -17,6 +18,7 @@ export interface CameraView {
 
 export const VIEW_PRESETS: Array<{ kind: ViewKind; label: string }> = [
   { kind: 'top', label: 'Haut' },
+  { kind: 'face', label: 'Face' },
   { kind: 'entrance', label: 'Entrée' },
   { kind: 'back', label: 'Dos' },
   { kind: 'perspective', label: 'Perspective' }
@@ -87,18 +89,45 @@ export function getViewPreset(
 
   const door = getDoorWorld(rv, rv.door);
 
+  if (kind === 'face') {
+    // Élévation extérieure : toute la façade du mur d'entrée, sans coupe.
+    const wall = rv.door.wall === 'circle' ? 'circle' : rv.door.wall;
+    const halfV = (fovDeg * DEG) / 2;
+    const halfH = Math.atan(Math.tan(halfV) * aspectSafe);
+    let cx = 0;
+    let cz = 0;
+    let wallWidth = rv.radius * 2;
+    let outward: [number, number] = [door.outward[0], door.outward[1]];
+    if (rv.shape !== 'circle') {
+      const frame = getWallFrame(rv, wall);
+      cx = frame.center[0];
+      cz = frame.center[1];
+      wallWidth = frame.length;
+      outward = [-frame.inward[0], -frame.inward[1]];
+    }
+    const back =
+      Math.max((wallWidth / 2 + 0.8) / Math.tan(halfH), (rv.wallHeight / 2 + 0.5) / Math.tan(halfV)) *
+        1.06 +
+      0.4;
+    const eyeY = Math.min(1.75, rv.wallHeight * 0.62);
+    return {
+      position: [cx + outward[0] * back, eyeY, cz + outward[1] * back],
+      target: [cx, rv.wallHeight * 0.44, cz]
+    };
+  }
+
   if (kind === 'entrance') {
     // Caméra devant la porte, légèrement décalée pour ne pas être masquée par le battant.
-    const back = Math.max(3.2, Math.min(6, Math.max(rv.width, rv.depth) * 0.75));
+    const back = Math.max(3.6, Math.min(7.2, Math.max(rv.width, rv.depth) * 0.9));
     const tangent: [number, number] = [-door.outward[1], door.outward[0]];
-    const lateral = 0.85;
+    const lateral = 0.9;
     return {
       position: [
         door.x + door.outward[0] * back + tangent[0] * lateral,
-        1.6,
+        1.65,
         door.z + door.outward[1] * back + tangent[1] * lateral
       ],
-      target: [0, Math.min(1.25, rv.wallHeight * 0.48), 0]
+      target: [0, Math.min(1.45, rv.wallHeight * 0.55), 0]
     };
   }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ambience,
   createDefaultSpaceProject,
@@ -8,6 +8,7 @@ import {
   VenueSpec
 } from '../types';
 import { sanitizeVenue } from '../geometry/room';
+import { normalizeRunsForVenue } from '../geometry/panels';
 
 // ─────────────────────────────────────────────────────────────
 //  Brouillon local Mockz Espace (Phase 1)
@@ -64,7 +65,9 @@ export function loadDraft(projectId: string): SpaceProject | null {
       ambience: (['studio', 'gallery', 'night'] as Ambience[]).includes(parsed.ambience as Ambience)
         ? (parsed.ambience as Ambience)
         : 'studio',
-      runs: Array.isArray(parsed.runs) ? parsed.runs : [],
+      runs: Array.isArray(parsed.runs)
+        ? normalizeRunsForVenue(parsed.runs, mergedVenue)
+        : [],
       stands: Array.isArray(parsed.stands) ? parsed.stands : [],
       views: Array.isArray(parsed.views) ? parsed.views : [],
       assets: Array.isArray(parsed.assets) ? parsed.assets : []
@@ -87,6 +90,11 @@ export interface SpaceProjectStore {
   updateProject: (patch: Partial<SpaceProject>) => void;
   updateVenue: (patch: Partial<VenueSpec>) => void;
   replaceVenue: (venue: VenueSpec) => void;
+  mutateProject: (updater: (project: SpaceProject) => SpaceProject) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export function useSpaceProject(): SpaceProjectStore {
@@ -94,6 +102,10 @@ export function useSpaceProject(): SpaceProjectStore {
   const [project, setProject] = useState<SpaceProject>(
     () => loadDraft(projectId) ?? createDefaultSpaceProject(projectId)
   );
+  const projectRef = useRef(project);
+  const pastRef = useRef<SpaceProject[]>([]);
+  const futureRef = useRef<SpaceProject[]>([]);
+  const [, setHistoryTick] = useState(0);
 
   // L'URL porte toujours le projet et le module (liens partageables)
   useEffect(() => {
@@ -120,36 +132,86 @@ export function useSpaceProject(): SpaceProjectStore {
     return () => window.clearTimeout(timer);
   }, [project]);
 
-  const updateProject = useCallback((patch: Partial<SpaceProject>) => {
-    setProject((prev) => ({
-      ...prev,
-      ...patch,
-      updatedAt: new Date().toISOString()
-    }));
+  const mutateProject = useCallback((updater: (p: SpaceProject) => SpaceProject) => {
+    const prev = projectRef.current;
+    const next = updater(prev);
+    if (!next || next === prev) return;
+    pastRef.current.push(prev);
+    if (pastRef.current.length > 60) pastRef.current.shift();
+    futureRef.current = [];
+    const stamped = { ...next, updatedAt: new Date().toISOString() };
+    projectRef.current = stamped;
+    setProject(stamped);
+    setHistoryTick((t) => t + 1);
   }, []);
 
-  const updateVenue = useCallback((patch: Partial<VenueSpec>) => {
-    setProject((prev) => {
-      const merged: VenueSpec = {
-        ...prev.venue,
-        ...patch,
-        door: { ...prev.venue.door, ...(patch.door ?? {}) }
-      };
-      return {
-        ...prev,
-        venue: sanitizeVenue(merged),
-        updatedAt: new Date().toISOString()
-      };
-    });
+  const undo = useCallback(() => {
+    const prev = pastRef.current.pop();
+    if (!prev) return;
+    futureRef.current.push(projectRef.current);
+    projectRef.current = prev;
+    setProject(prev);
+    setHistoryTick((t) => t + 1);
   }, []);
 
-  const replaceVenue = useCallback((venue: VenueSpec) => {
-    setProject((prev) => ({
-      ...prev,
-      venue: sanitizeVenue(venue),
-      updatedAt: new Date().toISOString()
-    }));
+  const redo = useCallback(() => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push(projectRef.current);
+    projectRef.current = next;
+    setProject(next);
+    setHistoryTick((t) => t + 1);
   }, []);
 
-  return { project, updateProject, updateVenue, replaceVenue };
+  const updateProject = useCallback(
+    (patch: Partial<SpaceProject>) => {
+      mutateProject((prev) => ({ ...prev, ...patch }));
+    },
+    [mutateProject]
+  );
+
+  const updateVenue = useCallback(
+    (patch: Partial<VenueSpec>) => {
+      mutateProject((prev) => {
+        const merged: VenueSpec = {
+          ...prev.venue,
+          ...patch,
+          door: { ...prev.venue.door, ...(patch.door ?? {}) }
+        };
+        const venue = sanitizeVenue(merged);
+        return {
+          ...prev,
+          venue,
+          runs: normalizeRunsForVenue(prev.runs, venue)
+        };
+      });
+    },
+    [mutateProject]
+  );
+
+  const replaceVenue = useCallback(
+    (venue: VenueSpec) => {
+      mutateProject((prev) => {
+        const nextVenue = sanitizeVenue(venue);
+        return {
+          ...prev,
+          venue: nextVenue,
+          runs: normalizeRunsForVenue(prev.runs, nextVenue)
+        };
+      });
+    },
+    [mutateProject]
+  );
+
+  return {
+    project,
+    updateProject,
+    updateVenue,
+    replaceVenue,
+    mutateProject,
+    undo,
+    redo,
+    canUndo: pastRef.current.length > 0,
+    canRedo: futureRef.current.length > 0
+  };
 }

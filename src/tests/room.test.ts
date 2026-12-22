@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VENUE, VenueSpec } from '../space/types';
+import { DEFAULT_DOOR, DEFAULT_VENUE, VenueSpec } from '../space/types';
 import {
   clampToRoom,
   getCirclePoint,
@@ -196,7 +196,7 @@ describe('sanitizeVenue', () => {
       wallHeight: 1,
       floor: 'concrete',
       walls: 'white',
-      door: { wall: 'circle', offset: 2, width: 9, height: 5 }
+      door: { ...DEFAULT_DOOR, wall: 'circle', offset: 2, width: 9, height: 5 }
     });
     expect(dirty.area).toBe(4);
     expect(dirty.aspect).toBe(1);

@@ -8,9 +8,12 @@ export type SpaceShape = 'rect' | 'square' | 'circle';
 /** n = fond (z-), s = façade porte (z+), w = gauche (x-), e = droite (x+), circle = mur continu */
 export type WallId = 'n' | 'e' | 's' | 'w' | 'circle';
 
-export type FloorMaterialId = 'concrete' | 'oak';
+export type FloorMaterialId = 'concrete' | 'oak' | 'red' | 'dark';
 export type WallMaterialId = 'white' | 'warm';
 export type Ambience = 'studio' | 'gallery' | 'night';
+
+/** Entrée designée — aucune porte battante standard */
+export type DoorDesign = 'frame' | 'portal' | 'arch' | 'tower';
 
 export interface DoorSpec {
   wall: WallId;
@@ -18,6 +21,12 @@ export interface DoorSpec {
   offset: number;
   width: number;
   height: number;
+  /** Forme du portail d'entrée */
+  design: DoorDesign;
+  /** Couleur de marque du portail (hex) */
+  color: string;
+  /** Enseigne affichée sur le bandeau (vide = pas d'enseigne) */
+  sign: string;
 }
 
 export interface VenueSpec {
@@ -145,6 +154,9 @@ export const DEFAULT_DOOR: DoorSpec = {
   offset: 0.5,
   width: 0.9,
   height: 2.1,
+  design: 'frame',
+  color: '#ffc300',
+  sign: ''
 };
 
 export const DEFAULT_VENUE: VenueSpec = {

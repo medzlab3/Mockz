@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, DoorOpen, LayoutGrid, RotateCcw } from 'lucide-react';
+import { Box, Building2, DoorOpen, LayoutGrid, RotateCcw } from 'lucide-react';
 import { StudioView, ViewKind } from '../geometry/views';
 
 interface ViewsBarProps {
@@ -9,6 +9,7 @@ interface ViewsBarProps {
 
 const ITEMS: Array<{ kind: ViewKind; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { kind: 'top', label: 'Haut', icon: LayoutGrid },
+  { kind: 'face', label: 'Face', icon: Building2 },
   { kind: 'entrance', label: 'Entrée', icon: DoorOpen },
   { kind: 'back', label: 'Dos', icon: RotateCcw },
   { kind: 'perspective', label: 'Perspective', icon: Box }

@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_DOOR, DEFAULT_VENUE, PanelRun, VenueSpec } from '../space/types';
+import { getFreeSpans, resolveVenue } from '../space/geometry/room';
+import {
+  assignAssetsFromPanel,
+  autoFillRun,
+  createPanel,
+  layoutRun,
+  normalizeRunsForVenue,
+  redistributeRun
+} from '../space/geometry/panels';
+
+function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['door']> = {}): VenueSpec {
+  return {
+    ...DEFAULT_VENUE,
+    ...patch,
+    door: { ...DEFAULT_DOOR, ...(patch.door ?? {}), ...doorPatch }
+  };
+}
+
+// Carré 4×4 m, porte sur le mur fond (n) → mur façade (s) libre sur 3,8 m
+const rvFreeS = resolveVenue(venue({ shape: 'square', area: 16 }, { wall: 'n', offset: 0.5 }));
+
+describe('autoFillRun', () => {
+  it('par largeur cible 1 m : 3 panneaux de 1,26 m sur 3,8 m utiles', () => {
+    const run = autoFillRun(rvFreeS, 's', { targetWidth: 1, gap: 0.01, height: 1, margin: 0.1 });
+    expect(run.panels).toHaveLength(3);
+    expect(run.panels[0].width).toBeCloseTo(1.26, 2);
+    expect(run.panels[0].height).toBe(1);
+  });
+
+  it('par nombre imposé : 4 panneaux de 0,94 m tiennent sans débordement', () => {
+    const run = autoFillRun(rvFreeS, 's', { count: 4, gap: 0.01, margin: 0.1 });
+    expect(run.panels).toHaveLength(4);
+    expect(run.panels[0].width).toBeCloseTo(0.94, 2);
+    const layout = layoutRun(rvFreeS, run);
+    expect(layout.overflow).toBeCloseTo(0, 6);
+    expect(layout.used).toBeLessThanOrEqual(layout.usable + 1e-6);
+  });
+
+  it('avec piliers : le pas devient la largeur du pilier', () => {
+    const run = autoFillRun(rvFreeS, 's', {
+      targetWidth: 1,
+      pillar: true,
+      pillarWidth: 0.08,
+      margin: 0.1
+    });
+    expect(run.panels).toHaveLength(3);
+    const layout = layoutRun(rvFreeS, run);
+    expect(layout.gapStep).toBe(0.08);
+    expect(layout.overflow).toBeCloseTo(0, 6);
+  });
+
+  it('répartit de part et d’autre de la porte', () => {
+    const rvDoorS = resolveVenue(venue({ shape: 'square', area: 16 }, { wall: 's', offset: 0.5, width: 0.9 }));
+    const run = autoFillRun(rvDoorS, 's', { targetWidth: 1, gap: 0.01, margin: 0.1 });
+    // 2,7 m utiles (deux segments de 1,35 m) → 2 panneaux de 1,345 m
+    expect(run.panels).toHaveLength(2);
+    const layout = layoutRun(rvDoorS, run);
+    expect(layout.spans).toHaveLength(2);
+    expect(layout.placed[0].spanIndex).toBe(0);
+    expect(layout.placed[1].spanIndex).toBe(1);
+    expect(layout.overflow).toBeCloseTo(0, 6);
+    expect(layout.placed[0].sEnd).toBeLessThanOrEqual(1.45 + 1e-6);
+    expect(layout.placed[1].sStart).toBeGreaterThanOrEqual(2.55 - 1e-6);
+  });
+
+  it('sur le cercle : panneaux répartis le long de l’arc, aucun débordement', () => {
+    const rvC = resolveVenue(venue({ shape: 'circle', area: Math.PI * 9 }, { offset: 0.25, width: 0.9 }));
+    const run = autoFillRun(rvC, 'circle', { targetWidth: 1, gap: 0.01, margin: 0.1 });
+    expect(run.panels.length).toBeGreaterThan(10);
+    const layout = layoutRun(rvC, run);
+    expect(layout.overflow).toBeCloseTo(0, 6);
+    for (const p of layout.placed) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.z)).toBe(true);
+      expect(Number.isFinite(p.rotationY)).toBe(true);
+    }
+    // Écart régulier entre panneaux voisins
+    const gap = layout.placed[1].sStart - layout.placed[0].sEnd;
+    expect(gap).toBeCloseTo(0.01, 6);
+  });
+});
+
+describe('layoutRun', () => {
+  it('dispose les panneaux bout à bout avec le bon écart', () => {
+    const run = autoFillRun(rvFreeS, 's', { targetWidth: 1, gap: 0.01, margin: 0.1 });
+    const layout = layoutRun(rvFreeS, run);
+    expect(layout.placed).toHaveLength(3);
+    expect(layout.placed[0].sStart).toBeCloseTo(0.1, 6);
+    expect(layout.placed[0].sEnd).toBeCloseTo(1.36, 6);
+    expect(layout.placed[1].sStart).toBeCloseTo(1.37, 6);
+    expect(layout.placed[2].sEnd).toBeCloseTo(3.9, 6);
+    expect(layout.placed[0].y).toBeCloseTo(0.5, 6);
+    expect(Math.cos(layout.placed[0].rotationY)).toBeCloseTo(-1, 4);
+    expect(Math.sin(layout.placed[0].rotationY)).toBeCloseTo(0, 4);
+  });
+
+  it('signale le débordement sans empiler silencieusement', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+    const run: PanelRun = {
+      ...base,
+      panels: [...base.panels, createPanel({ width: 1, height: 1 })]
+    };
+    const layout = layoutRun(rvFreeS, run);
+    expect(layout.placed).toHaveLength(4);
+    expect(layout.placed[3].overflow).toBe(true);
+    expect(layout.placed[0].overflow).toBe(false);
+    expect(layout.overflow).toBeGreaterThan(0.9);
+  });
+
+  it('respecte le débord du portail Tours (clearance 0,58 m)', () => {
+    const rvTower = resolveVenue(
+      venue(
+        { shape: 'square', area: 16 },
+        { wall: 's', offset: 0.5, width: 0.9, design: 'tower' }
+      )
+    );
+    const spans = getFreeSpans(rvTower, 's', rvTower.door, 0.1);
+    expect(spans).toHaveLength(2);
+    expect(spans[0].end).toBeCloseTo(0.87, 6);
+    expect(spans[1].start).toBeCloseTo(3.13, 6);
+  });
+
+  it('aucun panneau ne chevauche l’ouverture de la porte', () => {
+    const rvDoorS = resolveVenue(venue({ shape: 'square', area: 16 }, { wall: 's', offset: 0.5, width: 0.9 }));
+    const run = autoFillRun(rvDoorS, 's', { count: 4, gap: 0.01, margin: 0.1 });
+    const layout = layoutRun(rvDoorS, run);
+    for (const p of layout.placed) {
+      const overlapsDoor = p.sStart < 2.45 && p.sEnd > 1.55;
+      expect(overlapsDoor).toBe(false);
+    }
+  });
+});
+
+describe('redistributeRun', () => {
+  it('égalise les largeurs pour tenir sur le mur', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+    const uneven: PanelRun = {
+      ...base,
+      panels: base.panels.map((p, i) => ({ ...p, width: [0.5, 1.5, 0.7][i] }))
+    };
+    const fixed = redistributeRun(rvFreeS, uneven);
+    for (const p of fixed.panels) expect(p.width).toBeCloseTo(1.26, 2);
+    expect(layoutRun(rvFreeS, fixed).overflow).toBeCloseTo(0, 6);
+  });
+});
+
+describe('assignation et normalisation', () => {
+  const run = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+
+  it('assigne les assets à partir du panneau cible dans l’ordre', () => {
+    const target = run.panels[1].id;
+    const next = assignAssetsFromPanel([run], target, ['asset-a', 'asset-b']);
+    const panels = next[0].panels;
+    expect(panels[0].visual).toBeNull();
+    expect(panels[1].visual?.assetId).toBe('asset-a');
+    expect(panels[1].visual?.fit).toBe('contain');
+    expect(panels[1].visual?.alphaMode).toBe('substrate');
+    expect(panels[2].visual?.assetId).toBe('asset-b');
+  });
+
+  it('convertit les murs de panneaux quand on passe du rect au cercle et inversement', () => {
+    const rvRect = resolveVenue(venue({ shape: 'square', area: 16 }, { wall: 'n' }));
+    const runs: PanelRun[] = [
+      autoFillRun(rvRect, 'n', { count: 2 }),
+      autoFillRun(rvRect, 's', { count: 3 })
+    ];
+    const circleVenue = venue({ shape: 'circle', area: 16 });
+    const circleRuns = normalizeRunsForVenue(runs, circleVenue);
+    expect(circleRuns).toHaveLength(1);
+    expect(circleRuns[0].wall).toBe('circle');
+    expect(circleRuns[0].panels).toHaveLength(5);
+
+    const backRuns = normalizeRunsForVenue(circleRuns, venue({ shape: 'square', area: 16 }));
+    expect(backRuns).toHaveLength(1);
+    expect(backRuns[0].wall).toBe('s');
+    expect(backRuns[0].panels).toHaveLength(5);
+  });
+});
