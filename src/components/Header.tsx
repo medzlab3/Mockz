@@ -27,6 +27,7 @@ interface HeaderProps {
   onOpenBATModal: () => void;
   onOpenShareModal: () => void;
   onToggleSidebar: () => void;
+  onGoHome?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -43,6 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenBATModal,
   onOpenShareModal,
   onToggleSidebar,
+  onGoHome,
 }) => {
   const coverWeight = settings.coverPaperWeight || settings.paperWeight || 350;
   const coverFinish = settings.coverPaperFinish || settings.paperFinish || 'matte';
@@ -59,9 +61,15 @@ export const Header: React.FC<HeaderProps> = ({
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-gold-500 to-gold-400 flex items-center justify-center shadow-lg shadow-gold-500/20 text-dark-950 font-black">
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-gold-500 to-gold-400 flex items-center justify-center shadow-lg shadow-gold-500/20 text-dark-950 font-black transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2 focus-visible:ring-offset-dark-900"
+          title="Retour à l'accueil — changer de studio"
+          aria-label="Retour à l'accueil Mockz"
+        >
           <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-dark-950" />
-        </div>
+        </button>
         
         <div>
           <div className="flex items-center gap-2">
