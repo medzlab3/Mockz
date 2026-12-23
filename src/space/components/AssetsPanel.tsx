@@ -3,6 +3,7 @@ import { CheckCircle2, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
 import { AssetMeta, SpaceProject } from '../types';
 import { assignAssetsFromPanel } from '../geometry/panels';
 import { CHECKER_STYLE } from './uiStyles';
+import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 
 interface AssetsPanelProps {
@@ -139,6 +140,15 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
           </div>
         )}
 
+        <Collapsible
+          title="Bibliothèque"
+          summary={
+            project.assets.length === 0
+              ? 'Vide — importez un visuel'
+              : `${project.assets.length} visuel${project.assets.length > 1 ? 's' : ''}`
+          }
+          defaultOpen
+        >
         {project.assets.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-dark-700/70 bg-dark-950/40 p-5 text-center">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-dark-800 bg-dark-950/60 text-dark-400">
@@ -243,6 +253,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
             })}
           </div>
         )}
+        </Collapsible>
       </div>
     </div>
   );

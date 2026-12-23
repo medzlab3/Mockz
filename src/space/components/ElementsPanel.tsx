@@ -53,6 +53,7 @@ import {
 } from '../panelMaterials';
 import { NumberField, fmtNumber } from './NumberField';
 import { ColorField } from './ColorField';
+import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 import { AssetPickerModal } from './AssetPickerModal';
 import { makeId } from '../utils/format';
@@ -209,6 +210,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [pickerTarget, setPickerTarget] = useState<'inner' | 'outer' | 'brand' | null>(null);
   const [importing, setImporting] = useState(false);
   const [pillarFace, setPillarFace] = useState(0);
+  const [openSection, setOpenSection] = useState<
+    'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | null
+  >('library');
+  const toggleSection = (
+    id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look'
+  ) => setOpenSection((prev) => (prev === id ? null : id));
 
   const furniture = useMemo(() => project.furniture ?? [], [project.furniture]);
   const freePanels = useMemo(() => project.freePanels ?? [], [project.freePanels]);
@@ -223,9 +230,26 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       ? freePanels.find((f) => f.id === selectedElement.id) ?? null
       : null;
 
-  // Revenir sur la face Avant quand on sélectionne un autre élément
+  // Sélectionner un élément ouvre directement la bonne section de réglages ;
+  // désélectionner revient à la bibliothèque.
   useEffect(() => {
     setPillarFace(0);
+    if (!selectedElement) {
+      setOpenSection((prev) =>
+        prev === 'opts' || prev === 'dims' || prev === 'colors' || prev === 'free-look'
+          ? 'library'
+          : prev
+      );
+      return;
+    }
+    if (selectedElement.type === 'freePanel') {
+      setOpenSection('free-look');
+      return;
+    }
+    const item = furniture.find((f) => f.id === selectedElement.id);
+    const hasOpts =
+      !!item && ['table', 'shelf', 'figure', 'cube', 'pillar', 'stanchion'].includes(item.kind);
+    setOpenSection(hasOpts ? 'opts' : 'dims');
   }, [selectedElement?.id]);
 
   const addFurniture = (kind: FurnitureKind) => {
@@ -400,6 +424,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
+  const hasFurnitureOptions =
+    !!selectedFurniture &&
+    ['table', 'shelf', 'figure', 'cube', 'pillar', 'stanchion'].includes(selectedFurniture.kind);
   const pillarFaces =
     selectedFurniture?.kind === 'pillar' ? pillarFaceBrands(selectedFurniture) : null;
   const activePillarFace = pillarFaces
@@ -424,42 +451,39 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         description="Meublez et composez vos stands : mobilier, paillote, figurations et panneaux libres à déplacer dans la vue 3D."
       />
 
-      <div className="space-y-4 px-5 pt-4">
+      <div className="space-y-2 px-3.5 pt-3">
         {/* Bibliothèque */}
-        <section>
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
-            Mobilier
-          </h3>
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+        <Collapsible
+          title="Ajouter un élément"
+          summary={`${FURNITURE_ORDER.length + 1} éléments · mobilier, scène, circulation, stand`}
+          open={openSection === 'library'}
+          onToggle={() => toggleSection('library')}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">Mobilier</p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'mobilier').map(renderKindCard)}
           </div>
-        </section>
 
-        <section>
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Scène &amp; figuration
-          </h3>
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+          </p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'scene').map(renderKindCard)}
           </div>
-        </section>
 
-        <section>
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Circulation &amp; sol
-          </h3>
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+          </p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'circulation').map(
               renderKindCard
             )}
           </div>
-        </section>
 
-        <section>
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Stand
-          </h3>
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+          </p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             <button
               type="button"
               title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
@@ -472,24 +496,36 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </span>
             </button>
           </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+          <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
             Glissez un élément dans la vue 3D pour le déplacer au sol, à l’intérieur comme en
             dehors de l’enceinte. Le tapis se pose à l’entrée ; le cube accepte une lettre ou un logo
             sur ses 6 faces, le pilier sur chacune de ses 4 faces latérales.
           </p>
-        </section>
+        </Collapsible>
 
         {/* Éléments placés */}
-        <section>
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
-            Éléments placés {total > 0 ? `· ${total}` : ''}
-          </h3>
+        <Collapsible
+          title="Éléments placés"
+          summary={
+            total === 0
+              ? 'Aucun élément sur la scène'
+              : `${total} élément${total > 1 ? 's' : ''} · ${
+                  selectedFurniture
+                    ? FURNITURE_SPECS[selectedFurniture.kind].label
+                    : selectedFree
+                      ? 'Panneau libre'
+                      : 'aucun sélectionné'
+                }`
+          }
+          open={openSection === 'placed'}
+          onToggle={() => toggleSection('placed')}
+        >
           {total === 0 ? (
-            <div className="mt-2 rounded-xl border border-dashed border-dark-700/60 px-3 py-3 text-center text-[10px] leading-relaxed text-dark-400">
+            <div className="rounded-xl border border-dashed border-dark-700/60 px-3 py-3 text-center text-[10px] leading-relaxed text-dark-400">
               Aucun élément pour l’instant. Ajoutez un meuble ou un panneau libre ci-dessus.
             </div>
           ) : (
-            <div className="custom-scrollbar mt-2 max-h-40 space-y-1 overflow-y-auto pr-0.5">
+            <div className="custom-scrollbar max-h-52 space-y-1 overflow-y-auto pr-0.5">
               {freePanels.map((fp) => {
                 const active = selectedElement?.type === 'freePanel' && selectedElement.id === fp.id;
                 return (
@@ -567,67 +603,79 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               })}
             </div>
           )}
-        </section>
+        </Collapsible>
 
-        {/* Inspecteur de l'élément sélectionné */}
+        {/* Barre de l'élément sélectionné */}
         {selectedFurniture && limits && (
-          <section
+          <div
             aria-label="Réglages de l’élément"
-            className="space-y-3 rounded-2xl border border-gold-400/25 bg-dark-950/60 p-3"
+            className="flex items-center justify-between gap-2 rounded-xl border border-gold-400/30 bg-gold-400/[0.05] px-3 py-2"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-gold-400/30 bg-gold-400/10 text-gold-400">
-                  {(() => {
-                    const Icon = KIND_ICONS[selectedFurniture.kind];
-                    return <Icon className="h-3.5 w-3.5" />;
-                  })()}
-                </span>
-                <span className="truncate text-xs font-bold text-dark-50">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-gold-400/30 bg-gold-400/10 text-gold-400">
+                {(() => {
+                  const Icon = KIND_ICONS[selectedFurniture.kind];
+                  return <Icon className="h-3.5 w-3.5" />;
+                })()}
+              </span>
+              <div className="min-w-0">
+                <span className="block truncate text-xs font-bold text-dark-50">
                   {FURNITURE_SPECS[selectedFurniture.kind].label}
                 </span>
-              </div>
-              <div className="flex flex-shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  title="Pivoter −15°"
-                  aria-label="Pivoter de −15 degrés"
-                  onClick={() => rotateSelected(-15)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Pivoter +15°"
-                  aria-label="Pivoter de +15 degrés"
-                  onClick={() => rotateSelected(15)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-                >
-                  <RotateCw className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Dupliquer"
-                  aria-label="Dupliquer l’élément"
-                  onClick={duplicateSelected}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-                >
-                  <Copy className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Supprimer"
-                  aria-label="Supprimer l’élément"
-                  onClick={() => removeElement('furniture', selectedFurniture.id)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                <span className="block truncate font-mono text-[10px] text-dark-400">
+                  {fmtNumber(selectedFurniture.x, 2)} · {fmtNumber(selectedFurniture.z, 2)} m
+                </span>
               </div>
             </div>
+            <div className="flex flex-shrink-0 items-center gap-1">
+              <button
+                type="button"
+                title="Pivoter −15°"
+                aria-label="Pivoter de −15 degrés"
+                onClick={() => rotateSelected(-15)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                title="Pivoter +15°"
+                aria-label="Pivoter de +15 degrés"
+                onClick={() => rotateSelected(15)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+              >
+                <RotateCw className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                title="Dupliquer"
+                aria-label="Dupliquer l’élément"
+                onClick={duplicateSelected}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+              >
+                <Copy className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                title="Supprimer"
+                aria-label="Supprimer l’élément"
+                onClick={() => removeElement('furniture', selectedFurniture.id)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        )}
 
-            {/* Réglages spécifiques au type */}
+        {/* Réglages spécifiques au type (options & marquage) */}
+        {selectedFurniture && limits && hasFurnitureOptions && (
+          <Collapsible
+            title="Options & marquage"
+            summary={FURNITURE_SPECS[selectedFurniture.kind].label}
+            open={openSection === 'opts'}
+            onToggle={() => toggleSection('opts')}
+          >
             {selectedFurniture.kind === 'table' && (
               <div className="space-y-2.5">
                 <div>
@@ -924,7 +972,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 </p>
               </div>
             )}
+          </Collapsible>
+        )}
 
+        {selectedFurniture && limits && (
+          <Collapsible
+            title="Taille & position"
+            summary={`${fmtNumber(selectedFurniture.width, 2)} × ${fmtNumber(selectedFurniture.height, 2)} m · X ${fmtNumber(selectedFurniture.x, 2)} · Z ${fmtNumber(selectedFurniture.z, 2)}`}
+            open={openSection === 'dims'}
+            onToggle={() => toggleSection('dims')}
+          >
+            <div className="space-y-3">
             {/* Dimensions */}
             {selectedFurniture.kind === 'carpet' ? (
               <div className="grid grid-cols-2 gap-2">
@@ -1060,8 +1118,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 decimals={0}
               />
             </div>
+            </div>
+          </Collapsible>
+        )}
 
-            {/* Couleurs */}
+        {selectedFurniture && limits && (
+          <Collapsible
+            title="Couleurs"
+            summary="Couleur principale · accent"
+            open={openSection === 'colors'}
+            onToggle={() => toggleSection('colors')}
+          >
             <div className="space-y-2">
               <ColorField
                 label="Couleur principale"
@@ -1074,15 +1141,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 onChange={(hex) => updateFurniture(selectedFurniture.id, { accent: hex })}
               />
             </div>
-          </section>
+          </Collapsible>
         )}
 
         {selectedFree && (
-          <section
+          <>
+          <div
             aria-label="Réglages du panneau libre"
-            className="space-y-3 rounded-2xl border border-gold-400/25 bg-dark-950/60 p-3"
+            className="flex items-center justify-between gap-2 rounded-xl border border-gold-400/30 bg-gold-400/[0.05] px-3 py-2"
           >
-            <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-gold-400/30 bg-gold-400/10 text-gold-400">
                   <PanelsTopLeft className="h-3.5 w-3.5" />
@@ -1129,6 +1196,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             </div>
 
+          <Collapsible
+            title="Taille & position"
+            summary={`${fmtNumber(selectedFree.width, 2)} × ${fmtNumber(selectedFree.height, 2)} m · X ${fmtNumber(selectedFree.x, 2)} · Z ${fmtNumber(selectedFree.z, 2)}`}
+            open={openSection === 'dims'}
+            onToggle={() => toggleSection('dims')}
+          >
             <div className="grid grid-cols-2 gap-2">
               <NumberField
                 label="Largeur"
@@ -1153,37 +1226,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 decimals={2}
               />
             </div>
-
-            {/* Forme du panneau libre */}
-            <div>
-              <span className="text-[10px] font-semibold text-dark-400">Forme du panneau</span>
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {PANEL_SHAPE_ORDER.map((s) => {
-                  const active = (selectedFree.shape ?? 'flat') === s;
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => updateFree(selectedFree.id, { shape: s as PanelShapeKind })}
-                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
-                        active
-                          ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
-                          : 'border-dark-700/70 text-dark-300 hover:border-dark-500 hover:text-dark-100'
-                      }`}
-                    >
-                      {PANEL_SHAPE_LABELS[s]}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                Droit, zigzag accordéon, courbe, vague ou plié — la largeur et les points
-                d’accroche restent identiques.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
               <NumberField
                 label="X"
                 value={selectedFree.x}
@@ -1215,6 +1258,43 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 unit="°"
                 decimals={0}
               />
+            </div>
+          </Collapsible>
+
+          <Collapsible
+            title="Forme, matière & visuels"
+            summary={`${PANEL_SHAPE_LABELS[selectedFree.shape ?? 'flat']} · ${PANEL_MATERIALS[selectedFree.material].label}`}
+            open={openSection === 'free-look'}
+            onToggle={() => toggleSection('free-look')}
+          >
+            <div className="space-y-3">
+            {/* Forme du panneau libre */}
+            <div>
+              <span className="text-[10px] font-semibold text-dark-400">Forme du panneau</span>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {PANEL_SHAPE_ORDER.map((s) => {
+                  const active = (selectedFree.shape ?? 'flat') === s;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => updateFree(selectedFree.id, { shape: s as PanelShapeKind })}
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                          : 'border-dark-700/70 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                      }`}
+                    >
+                      {PANEL_SHAPE_LABELS[s]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                Droit, zigzag accordéon, courbe, vague ou plié — la largeur et les points
+                d’accroche restent identiques.
+              </p>
             </div>
 
             {/* Matériau & bord */}
@@ -1317,7 +1397,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 );
               })}
             </div>
-          </section>
+            </div>
+          </Collapsible>
+          </>
         )}
 
         {!selectedFurniture && !selectedFree && total > 0 && (

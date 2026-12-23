@@ -470,7 +470,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         }
       />
 
-      <div className="px-4 pb-4 pt-1">
+      <div className="space-y-2 px-4 pb-4 pt-3">
         {/* Espace */}
         <Collapsible
           title="Espace"

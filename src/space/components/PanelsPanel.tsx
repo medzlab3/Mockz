@@ -89,6 +89,13 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   const [importing, setImporting] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [sizeScope, setSizeScope] = useState<'wall' | 'all'>('wall');
+  // Accordéon exclusif : une seule section ouverte sous la bande de panneaux
+  const [openSection, setOpenSection] = useState<
+    'size' | 'wall' | 'panel-size' | 'panel-material' | 'panel-visual' | null
+  >(null);
+  const toggleSection = (
+    id: 'size' | 'wall' | 'panel-size' | 'panel-material' | 'panel-visual'
+  ) => setOpenSection((prev) => (prev === id ? null : id));
 
   const rv = resolveVenue(project.venue);
   const isCircle = rv.shape === 'circle';
@@ -110,6 +117,11 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   // Revenir à la face intérieure quand on change de panneau
   useEffect(() => {
     setActiveFace('inner');
+  }, [selectedPanelId]);
+
+  // Sélectionner un panneau ouvre directement sa section Taille & forme
+  useEffect(() => {
+    if (selectedPanelId) setOpenSection('panel-size');
   }, [selectedPanelId]);
 
   // Garder la vignette du panneau sélectionné visible dans la bande horizontale
@@ -677,10 +689,12 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="px-4">
+                <div className="space-y-2 px-4 pt-3">
                 {/* Taille des panneaux */}
                 <Collapsible
                   title="Taille des panneaux"
+                  open={openSection === 'size'}
+                  onToggle={() => toggleSection('size')}
                   summary={`${fmtNumber((layout?.placed[0]?.panel.width ?? 1) * 100, 0)} × ${fmtNumber((layout?.placed[0]?.panel.height ?? 1) * 100, 0)} cm · ${
                     isCircle ? 'mur circulaire' : sizeScope === 'all' ? 'tous les murs' : WALL_LABELS[wall]
                   }`}
@@ -779,6 +793,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                 {/* Options du mur — piliers globaux (tous les murs) */}
                 <Collapsible
                   title="Options du mur"
+                  open={openSection === 'wall'}
+                  onToggle={() => toggleSection('wall')}
                   summary={`Piliers ${
                     allPillarsOn
                       ? `${fmtNumber(run.pillarWidth * 100, 0)} cm · tous les murs`
@@ -841,55 +857,65 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   </div>
                 </Collapsible>
 
-                {/* Inspecteur du panneau sélectionné */}
+                {/* Barre du panneau sélectionné */}
                 {selectedPanel && (
-                  <div className="mt-3 overflow-hidden rounded-2xl border border-dark-800 bg-dark-950/50">
-                    <div className="flex items-center justify-between gap-2 border-b border-dark-800/80 px-3 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-xs font-bold text-dark-50">
-                          Panneau {selectedIndex + 1}
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-gold-400/30 bg-gold-400/[0.05] px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-xs font-bold text-dark-50">
+                        Panneau {selectedIndex + 1}
+                      </span>
+                      <span className="truncate text-[10px] text-dark-400">
+                        {WALL_LABELS[wall]} · {fmtNumber(selectedPanel.width * 100, 0)} ×{' '}
+                        {fmtNumber(selectedPanel.height * 100, 0)} cm
+                      </span>
+                      {selectedPlaced?.overflow && (
+                        <span className="rounded-full border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
+                          déborde
                         </span>
-                        <span className="truncate text-[10px] text-dark-400">
-                          {WALL_LABELS[wall]} · {fmtNumber(selectedPanel.width * 100, 0)} ×{' '}
-                          {fmtNumber(selectedPanel.height * 100, 0)} cm
-                        </span>
-                        {selectedPlaced?.overflow && (
-                          <span className="rounded-full border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
-                            déborde
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => moveSelected(-1)}
-                          disabled={selectedIndex <= 0}
-                          title="Déplacer avant"
-                          className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:opacity-30"
-                        >
-                          <ChevronLeft className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveSelected(1)}
-                          disabled={!run || selectedIndex >= run.panels.length - 1}
-                          title="Déplacer après"
-                          className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:opacity-30"
-                        >
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={deleteSelected}
-                          title="Supprimer le panneau"
-                          className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-red-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      )}
                     </div>
+                    <div className="flex flex-shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => moveSelected(-1)}
+                        disabled={selectedIndex <= 0}
+                        title="Déplacer avant"
+                        aria-label="Déplacer le panneau avant"
+                        className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:opacity-30"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveSelected(1)}
+                        disabled={!run || selectedIndex >= run.panels.length - 1}
+                        title="Déplacer après"
+                        aria-label="Déplacer le panneau après"
+                        className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:opacity-30"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={deleteSelected}
+                        title="Supprimer le panneau"
+                        aria-label="Supprimer le panneau"
+                        className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-red-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                    <div className="px-3 pb-2 pt-3">
+                {/* Panneau : taille & forme */}
+                {selectedPanel && (
+                  <Collapsible
+                    title={`Panneau ${selectedIndex + 1} · Taille & forme`}
+                    summary={`${WALL_LABELS[wall]} · ${fmtNumber(selectedPanel.width * 100, 0)} × ${fmtNumber(selectedPanel.height * 100, 0)} cm`}
+                    open={openSection === 'panel-size'}
+                    onToggle={() => toggleSection('panel-size')}
+                  >
                     <div className="grid grid-cols-2 gap-2.5">
                       <NumberField
                         label="Largeur"
@@ -918,8 +944,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     {/* Forme du panneau : droit, zigzag, courbe, vague, plié */}
                     <div className="mt-3">
                       <span className="text-[10px] font-semibold text-dark-400">
-                        Forme du panneau
-                      </span>
+                        Forme du panneau</span>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {PANEL_SHAPE_ORDER.map((s) => {
                           const current = selectedPanel.shape ?? 'flat';
@@ -941,16 +966,20 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         jointures avec les panneaux voisins restent identiques.
                       </p>
                     </div>
+                  </Collapsible>
+                )}
 
-                    <div className="mt-3">
-                      <Collapsible
-                        title="Matériau & bords"
-                        summary={`${PANEL_MATERIALS[selectedPanel.material].label} · ${
-                          selectedPanel.trim === 'none'
-                            ? 'sans bord'
-                            : `bords ${PANEL_TRIMS[selectedPanel.trim].label.toLowerCase()}`
-                        }`}
-                      >
+                {selectedPanel && (
+                  <Collapsible
+                    title={`Panneau ${selectedIndex + 1} · Matériau & bords`}
+                    summary={`${PANEL_MATERIALS[selectedPanel.material].label} · ${
+                      selectedPanel.trim === 'none'
+                        ? 'sans bord'
+                        : `bords ${PANEL_TRIMS[selectedPanel.trim].label.toLowerCase()}`
+                    }`}
+                    open={openSection === 'panel-material'}
+                    onToggle={() => toggleSection('panel-material')}
+                  >
                         <span className="text-[10px] font-semibold text-dark-400">Matériau</span>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {PANEL_MATERIAL_ORDER.map((m) => (
@@ -983,11 +1012,22 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                             ))}
                           </div>
                         </div>
-                      </Collapsible>
-                    </div>
+                  </Collapsible>
+                )}
 
+                {selectedPanel && (
+                  <Collapsible
+                    title={`Panneau ${selectedIndex + 1} · Visuel`}
+                    summary={`${activeFace === 'inner' ? 'Face intérieure' : 'Face extérieure'} · ${
+                      (activeFace === 'inner' ? innerHasVisual : outerHasVisual)
+                        ? 'visuel appliqué'
+                        : 'aucun visuel'
+                    }`}
+                    open={openSection === 'panel-visual'}
+                    onToggle={() => toggleSection('panel-visual')}
+                  >
                     {/* Face du panneau : intérieure / extérieure */}
-                    <div className="mt-4">
+                    <div>
                       <span className="text-[10px] font-semibold text-dark-400">
                         Face à habiller
                       </span>
@@ -1164,8 +1204,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         </div>
                       </>
                     )}
-                    </div>
-                  </div>
+                  </Collapsible>
                 )}
                 </div>
               </>

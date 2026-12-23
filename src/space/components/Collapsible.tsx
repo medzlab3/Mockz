@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 interface CollapsibleProps {
@@ -12,7 +12,10 @@ interface CollapsibleProps {
   className?: string;
 }
 
-/** Section repliable compacte : moins de scroll, résumé visible une fois fermée. */
+/**
+ * Section repliable : carte discrète quand fermée, clairement surlignée
+ * (bordure + en-tête or + barre latérale) quand ouverte pour savoir où l'on est.
+ */
 export const Collapsible: React.FC<CollapsibleProps> = ({
   title,
   summary,
@@ -23,6 +26,7 @@ export const Collapsible: React.FC<CollapsibleProps> = ({
   className = ''
 }) => {
   const [innerOpen, setInnerOpen] = useState(defaultOpen);
+  const contentId = useId();
   const controlled = open !== undefined;
   const isOpen = controlled ? open : innerOpen;
 
@@ -32,15 +36,34 @@ export const Collapsible: React.FC<CollapsibleProps> = ({
   };
 
   return (
-    <div className={`border-b border-dark-800/70 last:border-b-0 ${className}`}>
+    <section
+      className={`overflow-hidden rounded-xl border transition-colors duration-200 ${
+        isOpen
+          ? 'border-gold-400/45 bg-dark-900/55'
+          : 'border-dark-800/80 bg-dark-950/35 hover:border-dark-600'
+      } ${className}`}
+    >
       <button
         type="button"
         onClick={handleToggle}
         aria-expanded={isOpen}
-        className="group flex w-full items-center justify-between gap-2 py-3 text-left transition-colors"
+        aria-controls={contentId}
+        className={`group relative flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors ${
+          isOpen ? 'bg-gold-400/[0.08]' : 'hover:bg-dark-900/70'
+        }`}
       >
-        <span className="min-w-0">
-          <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-dark-200 transition-colors group-hover:text-dark-50">
+        {isOpen && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full bg-gold-400"
+          />
+        )}
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block text-[11px] font-bold uppercase tracking-[0.11em] transition-colors ${
+              isOpen ? 'text-gold-300' : 'text-dark-200 group-hover:text-dark-50'
+            }`}
+          >
             {title}
           </span>
           {summary && !isOpen && (
@@ -50,13 +73,17 @@ export const Collapsible: React.FC<CollapsibleProps> = ({
           )}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 flex-shrink-0 transition-transform duration-200 ${
+          className={`h-4 w-4 flex-shrink-0 transition-transform duration-200 ${
             isOpen ? 'rotate-180 text-gold-400' : 'text-dark-400 group-hover:text-dark-200'
           }`}
         />
       </button>
-      {isOpen && <div className="pb-3.5 pt-0.5">{children}</div>}
-    </div>
+      {isOpen && (
+        <div id={contentId} className="border-t border-gold-400/15 px-3 pb-3.5 pt-3">
+          {children}
+        </div>
+      )}
+    </section>
   );
 };
 

@@ -47,6 +47,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
   const waypoints = project.tour.waypoints;
   const [selectedId, setSelectedId] = useState<string | null>(waypoints[0]?.id ?? null);
   const [drag, setDrag] = useState<{ id: string; x: number; z: number } | null>(null);
+  const [openSettings, setOpenSettings] = useState<'settings' | 'views' | null>(null);
   const dragMovedRef = useRef(false);
   const dragStartRef = useRef<{ x: number; z: number } | null>(null);
   const suppressClickRef = useRef(false);
@@ -655,6 +656,10 @@ export const TourPanel: React.FC<TourPanelProps> = ({
         <Collapsible
           title="Réglages du parcours"
           summary={`Œil ${fmtNumber(project.tour.eyeHeight, 2)} m · ${fmtNumber(project.tour.speed, 1)} m/s`}
+          open={openSettings === 'settings'}
+          onToggle={() =>
+            setOpenSettings((prev) => (prev === 'settings' ? null : 'settings'))
+          }
         >
           <div className="grid grid-cols-2 gap-2.5">
             <NumberField
@@ -686,6 +691,8 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               ? `${project.views.length} vue${project.views.length > 1 ? 's' : ''}`
               : 'Aucune vue'
           }
+          open={openSettings === 'views'}
+          onToggle={() => setOpenSettings((prev) => (prev === 'views' ? null : 'views'))}
         >
           {project.views.length === 0 ? (
             <p className="text-[10px] leading-relaxed text-dark-400">
