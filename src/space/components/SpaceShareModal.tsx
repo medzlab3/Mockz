@@ -266,7 +266,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
+      className="mz-share-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="Partager l’espace"
@@ -274,7 +274,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-dark-700/70 bg-dark-900 shadow-2xl shadow-black/60">
+      <div className="mz-share-card flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-dark-700/70 bg-dark-900 shadow-2xl shadow-black/60">
         {/* Header */}
         <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-dark-800/80 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -283,10 +283,10 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
             </span>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-                Client
+                Présenter
               </p>
               <h2 className="text-base font-black tracking-tight text-dark-50">
-                Publier &amp; partager
+                Partager l’espace
               </h2>
             </div>
           </div>

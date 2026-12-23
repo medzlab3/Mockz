@@ -157,117 +157,88 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
+      className="mz-share-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
       role="dialog"
       aria-modal="true"
-      aria-label="Vidéo des vues"
+      aria-label="Exporter une vidéo"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-dark-700/70 bg-dark-900 shadow-2xl shadow-black/60">
-        <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-dark-800/80 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-gold-400/30 bg-gold-400/10 text-gold-400">
-              <Film className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-                Présentation client
-              </p>
-              <h2 className="text-base font-black tracking-tight text-dark-50">
-                Vidéo des vues
-              </h2>
-            </div>
+      <div className="mzv-card mz-modal-card" role="document">
+        <div className="mzv-head">
+          <div className="mzv-head-copy">
+            <span className="mz-eyebrow">Présenter</span>
+            <h2>Exporter une vidéo</h2>
+            <p>
+              Choisissez les vues à montrer. Chaque plan fait un léger mouvement de caméra, sans
+              numéros de panneaux.
+            </p>
           </div>
           <button
             type="button"
+            className="mz-icon-btn mzv-close"
             onClick={handleClose}
             disabled={exporting}
             aria-label="Fermer"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-800 text-dark-400 transition-colors hover:border-dark-600 hover:text-dark-100 disabled:opacity-40"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" />
           </button>
         </div>
 
-        <div className="custom-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
-          <p className="text-[11px] leading-relaxed text-dark-400">
-            Pour un client qui préfère regarder plutôt que manipuler la 3D : composez un
-            film avec vos vues. Chaque plan fait un léger mouvement de caméra, sans
-            numéros de panneaux. L’enregistrement se fait en temps réel — gardez cet onglet
-            visible pendant l’export.
-          </p>
-
-          {/* Plans */}
+        <div className="mzv-body custom-scrollbar">
           <section>
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
-                Plans du film
-              </span>
-              <span className="text-[10px] font-semibold text-dark-300">
-                {selectedPlans.length} / {orderedPlans.length} sélectionné
+            <div className="mzv-row-head">
+              <span className="mzv-label">Vues du film</span>
+              <span className="mzv-count">
+                {selectedPlans.length} / {orderedPlans.length} sélectionnée
                 {selectedPlans.length > 1 ? 's' : ''}
               </span>
             </div>
-            <div className="mt-2 space-y-1.5">
+            <div className="mzv-plans">
               {orderedPlans.map((plan, index) => {
                 const isSel = selected.has(plan.id);
                 return (
-                  <div
-                    key={plan.id}
-                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ${
-                      isSel
-                        ? 'border-gold-400/30 bg-gold-400/[0.06]'
-                        : 'border-dark-800 bg-dark-950/50'
-                    }`}
-                  >
+                  <div key={plan.id} className={`mzv-plan${isSel ? ' is-on' : ''}`}>
                     <button
                       type="button"
                       role="checkbox"
                       aria-checked={isSel}
                       aria-label={`Inclure ${plan.label}`}
                       onClick={() => toggle(plan.id)}
-                      className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-md border transition-colors ${
-                        isSel
-                          ? 'border-gold-400 bg-gold-400 text-dark-950'
-                          : 'border-dark-600 bg-dark-950 text-transparent'
-                      }`}
+                      className="mzv-check"
                     >
-                      <Check className="h-3 w-3" />
+                      <Check aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => toggle(plan.id)}
-                      className="min-w-0 flex-1 text-left"
+                      className="mzv-plan-main"
                     >
-                      <span className="block truncate text-[11px] font-bold text-dark-100">
-                        {index + 1}. {plan.label}
+                      <span className="mzv-plan-index" aria-hidden="true">
+                        {String(index + 1).padStart(2, '0')}
                       </span>
-                      {plan.detail && (
-                        <span className="block truncate text-[10px] text-dark-400">
-                          {plan.detail}
-                        </span>
-                      )}
+                      <span className="mzv-plan-copy">
+                        <strong>{plan.label}</strong>
+                        {plan.detail && <span>{plan.detail}</span>}
+                      </span>
                     </button>
-                    <div className="flex flex-shrink-0 flex-col">
+                    <div className="mzv-order">
                       <button
                         type="button"
                         aria-label={`Monter ${plan.label}`}
                         onClick={() => move(index, -1)}
                         disabled={index === 0}
-                        className="text-dark-400 transition-colors hover:text-gold-400 disabled:opacity-25"
                       >
-                        <ChevronUp className="h-3.5 w-3.5" />
+                        <ChevronUp aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         aria-label={`Descendre ${plan.label}`}
                         onClick={() => move(index, 1)}
                         disabled={index === orderedPlans.length - 1}
-                        className="text-dark-400 transition-colors hover:text-gold-400 disabled:opacity-25"
                       >
-                        <ChevronDown className="h-3.5 w-3.5" />
+                        <ChevronDown aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -276,12 +247,12 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             </div>
           </section>
 
-          {/* Durée par vue */}
           <section>
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
-              Durée par vue
-            </span>
-            <div className="mt-2 flex items-center gap-1.5">
+            <div className="mzv-row-head">
+              <span className="mzv-label">Durée par vue</span>
+              <span className="mzv-count">≈ {Math.round(totalSeconds)} s au total</span>
+            </div>
+            <div className="mzv-durations" role="group" aria-label="Durée par vue">
               {[2, 3, 4, 5].map((s) => (
                 <button
                   key={s}
@@ -291,98 +262,83 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
                     setSeconds(s);
                     setBlob(null);
                   }}
-                  className={`flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors ${
-                    seconds === s
-                      ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
-                      : 'border-dark-700/70 text-dark-300 hover:border-dark-500 hover:text-dark-100'
-                  }`}
+                  className={`mzv-dur${seconds === s ? ' is-on' : ''}`}
                 >
                   {s} s
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[10px] text-dark-400">
-              Durée estimée :{' '}
-              <span className="font-mono font-semibold text-dark-200">
-                ≈ {Math.round(totalSeconds)} s
-              </span>{' '}
-              (transitions comprises) · format WebM · 960 px de large.
-            </p>
+            <details className="mzv-adv">
+              <summary>Options techniques</summary>
+              <p>
+                Format WebM, 960 px de large. L’enregistrement se fait en temps réel : gardez cet
+                onglet visible pendant l’export.
+              </p>
+            </details>
           </section>
 
           {exporting && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="rounded-xl border border-dark-800 bg-dark-950/60 px-3.5 py-3"
-            >
-              <div className="flex items-center justify-between text-[10px] font-semibold text-dark-200">
-                <span className="flex items-center gap-1.5">
-                  <Loader2 className="h-3 w-3 animate-spin text-gold-400" />
+            <div role="status" aria-live="polite" className="mzv-progress">
+              <div className="mzv-progress-head">
+                <span>
+                  <Loader2 className="animate-spin" aria-hidden="true" />
                   Enregistrement en cours…
                 </span>
-                <span className="font-mono text-dark-400">{Math.round(progress * 100)} %</span>
+                <b>{Math.round(progress * 100)} %</b>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-dark-800">
-                <div
-                  className="h-full rounded-full bg-gold-400 transition-[width] duration-300"
-                  style={{ width: `${Math.max(4, progress * 100)}%` }}
-                />
+              <div className="mzv-bar">
+                <span style={{ width: `${Math.max(4, progress * 100)}%` }} />
               </div>
+              <p>Gardez cet onglet visible jusqu’à la fin.</p>
             </div>
           )}
 
           {error && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-red-300"
-            >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+            <div role="alert" className="mzv-alert">
+              <AlertTriangle aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
           {blob && !exporting && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.08] px-3.5 py-2.5">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-emerald-300">
-                <Check className="h-3.5 w-3.5" />
+            <div className="mzv-success">
+              <span>
+                <Check aria-hidden="true" />
                 Vidéo exportée · {formatSize(blob.size)}
               </span>
-              <button
-                type="button"
-                onClick={() => download(blob)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 text-[10px] font-bold text-emerald-200 transition-colors hover:bg-emerald-400/20"
-              >
-                <Download className="h-3 w-3" />
+              <button type="button" className="mz-ghost-pill" onClick={() => download(blob)}>
+                <Download aria-hidden="true" />
                 Télécharger
               </button>
             </div>
           )}
         </div>
 
-        <div className="flex flex-shrink-0 items-center justify-end gap-2 border-t border-dark-800/80 px-5 py-4">
+        <div className="mzv-foot">
           <button
             type="button"
+            className="mz-ghost-pill"
             onClick={handleClose}
             disabled={exporting}
-            className="h-10 rounded-xl border border-dark-700/70 px-4 text-xs font-semibold text-dark-200 transition-colors hover:border-dark-500 hover:text-dark-50 disabled:opacity-40"
           >
             Fermer
           </button>
           <button
             type="button"
-            onClick={handleExport}
+            className="mz-primary"
+            onClick={() => {
+              void handleExport();
+            }}
             disabled={exporting || selectedPlans.length === 0}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gold-400 px-5 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 disabled:cursor-default disabled:opacity-50"
           >
             {exporting ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="animate-spin" aria-hidden="true" />
                 Export…
               </>
             ) : (
               <>
-                <Film className="h-3.5 w-3.5" />
+                <Film aria-hidden="true" />
                 Exporter la vidéo
               </>
             )}
