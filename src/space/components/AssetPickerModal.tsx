@@ -80,7 +80,7 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
           <input
             ref={inputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,application/pdf"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,.svg"
             multiple
             className="hidden"
             onChange={(e) => {
@@ -89,7 +89,7 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
               handleFiles(files);
             }}
           />
-          <span className="text-[10px] text-dark-500">PNG · JPG · WebP · PDF</span>
+          <span className="text-[10px] text-dark-500">PNG · JPG · WebP · SVG · PDF</span>
         </div>
 
         {/* Grille */}

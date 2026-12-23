@@ -26,7 +26,11 @@ interface SpaceCanvasProps {
   assetData: Record<string, string>;
   selectedPanelId?: string | null;
   onSelectPanel?: (id: string | null) => void;
-  onDropFilesOnPanel?: (panelId: string | null, files: File[]) => void;
+  onDropFilesOnPanel?: (
+    panelId: string | null,
+    files: File[],
+    face: 'inner' | 'outer'
+  ) => void;
   onUserOrbit?: () => void;
 }
 
@@ -147,30 +151,40 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     applyViewRef.current = applyView;
 
     // ── Picking d'un panneau sous le pointeur ────────────────
-    const pickPanelAt = useCallback((clientX: number, clientY: number): string | null => {
-      const container = containerRef.current;
-      const camera = cameraRef.current;
-      const model = modelRef.current;
-      if (!container || !camera || !model) return null;
-      const rect = container.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1
-      );
-      const raycaster = new THREE.Raycaster();
-      raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(model.root.children, true);
-      for (const hit of hits) {
-        let obj: THREE.Object3D | null = hit.object;
-        while (obj) {
-          const entity = obj.userData?.entity as { type?: string; id?: string } | undefined;
-          if (entity?.type === 'panel' && entity.id) return entity.id;
-          obj = obj.parent;
+    const pickPanelAt = useCallback(
+      (
+        clientX: number,
+        clientY: number
+      ): { id: string; face: 'inner' | 'outer' } | null => {
+        const container = containerRef.current;
+        const camera = cameraRef.current;
+        const model = modelRef.current;
+        if (!container || !camera || !model) return null;
+        const rect = container.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        const ndc = new THREE.Vector2(
+          ((clientX - rect.left) / rect.width) * 2 - 1,
+          -((clientY - rect.top) / rect.height) * 2 + 1
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObjects(model.root.children, true);
+        for (const hit of hits) {
+          let obj: THREE.Object3D | null = hit.object;
+          let face: 'inner' | 'outer' = 'inner';
+          let panelId: string | null = null;
+          while (obj) {
+            const entity = obj.userData?.entity as { type?: string; id?: string } | undefined;
+            if (!panelId && entity?.type === 'panel' && entity.id) panelId = entity.id;
+            if (obj.userData?.face === 'outer') face = 'outer';
+            obj = obj.parent;
+          }
+          if (panelId) return { id: panelId, face };
         }
-      }
-      return null;
-    }, []);
+        return null;
+      },
+      []
+    );
     const pickPanelAtRef = useRef(pickPanelAt);
     pickPanelAtRef.current = pickPanelAt;
 
@@ -270,7 +284,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         if (Math.hypot(dx, dy) > 6) return;
         const cb = onSelectRef.current;
         if (!cb) return;
-        cb(pickPanelAtRef.current(e.clientX, e.clientY));
+        const hit = pickPanelAtRef.current(e.clientX, e.clientY);
+        cb(hit ? hit.id : null);
       };
       canvas.addEventListener('pointerdown', handlePointerDown);
       canvas.addEventListener('pointerup', handlePointerUp);
@@ -312,11 +327,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       ro.observe(container);
 
       let raf = 0;
-      let last = performance.now();
       const animate = (now: number) => {
-        const delta = Math.min((now - last) / 1000, 0.08);
-        last = now;
-
         const tw = tweenRef.current;
         let justFinished = false;
         if (tw) {
@@ -334,7 +345,6 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           applyingViewRef.current = false;
         }
 
-        model.update(delta, camera.position, activeViewRef.current !== 'face');
         renderer.render(scene, camera);
         raf = requestAnimationFrame(animate);
       };
@@ -376,7 +386,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       if (!model || !camera || !controls || !keyLight || !fillLight) return;
 
       const venueChanged = prevVenueRef.current !== venue;
-      model.build(venue, { runs, selectedPanelId: selectedPanelId ?? null });
+      model.build(venue, {
+        runs,
+        selectedPanelId: selectedPanelId ?? null,
+        assetData
+      });
 
       if (venueChanged) {
         prevVenueRef.current = venue;
@@ -401,7 +415,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           applyView(activeViewRef.current, false);
         }
       }
-    }, [venue, runs, selectedPanelId, assetTick, applyView]);
+    }, [venue, runs, selectedPanelId, assetTick, assetData, applyView]);
 
     // ── Ambiance lumineuse ───────────────────────────────────
     useEffect(() => {
@@ -440,8 +454,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       setDragOver(false);
       const files = Array.from(e.dataTransfer?.files || []);
       if (files.length === 0) return;
-      const panelId = pickPanelAt(e.clientX, e.clientY);
-      onDropRef.current(panelId, files);
+      const hit = pickPanelAt(e.clientX, e.clientY);
+      onDropRef.current(hit ? hit.id : null, files, hit ? hit.face : 'inner');
     };
 
     return (

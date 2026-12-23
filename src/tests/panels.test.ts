@@ -5,9 +5,11 @@ import {
   assignAssetsFromPanel,
   autoFillRun,
   createPanel,
+  fitRunsToVenue,
   layoutRun,
   normalizeRunsForVenue,
-  redistributeRun
+  redistributeRun,
+  resizePanelWidthWithPush
 } from '../space/geometry/panels';
 
 function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['door']> = {}): VenueSpec {
@@ -143,6 +145,43 @@ describe('redistributeRun', () => {
     const fixed = redistributeRun(rvFreeS, uneven);
     for (const p of fixed.panels) expect(p.width).toBeCloseTo(1.26, 2);
     expect(layoutRun(rvFreeS, fixed).overflow).toBeCloseTo(0, 6);
+  });
+});
+
+describe('redimensionnement avec poussée', () => {
+  it('élargir un panneau pousse et comprime les suivants sans débordement', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+    const next = resizePanelWidthWithPush(rvFreeS, base, base.panels[0].id, 2);
+    expect(next.panels[0].width).toBeCloseTo(2, 2);
+    expect(next.panels[1].width).toBeLessThan(1.26);
+    expect(Math.abs(next.panels[1].width - next.panels[2].width)).toBeLessThan(0.02);
+    expect(layoutRun(rvFreeS, next).overflow).toBeCloseTo(0, 6);
+  });
+
+  it('borne la largeur demandée pour laisser la place minimale aux autres', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+    const next = resizePanelWidthWithPush(rvFreeS, base, base.panels[0].id, 10);
+    expect(next.panels[0].width).toBeLessThanOrEqual(3.38);
+    expect(next.panels[1].width).toBeGreaterThanOrEqual(0.2);
+    expect(next.panels[2].width).toBeGreaterThanOrEqual(0.2);
+    expect(layoutRun(rvFreeS, next).overflow).toBeCloseTo(0, 6);
+  });
+
+  it('fitRunsToVenue supprime le débordement après réduction de la pièce', () => {
+    const rvBig = resolveVenue(venue({ shape: 'square', area: 16 }, { wall: 'n' }));
+    const rvSmall = resolveVenue(venue({ shape: 'square', area: 9 }, { wall: 'n' }));
+    const run = autoFillRun(rvBig, 's', { count: 4, gap: 0.01, margin: 0.1 });
+    expect(layoutRun(rvSmall, run).overflow).toBeGreaterThan(0);
+    const fitted = fitRunsToVenue([run], rvSmall);
+    expect(layoutRun(rvSmall, fitted[0]).overflow).toBeCloseTo(0, 6);
+    expect(fitted[0].panels.length).toBeGreaterThan(0);
+  });
+
+  it('assigne un visuel sur la face extérieure indépendamment de l’intérieure', () => {
+    const run = autoFillRun(rvFreeS, 's', { count: 2, gap: 0.01, margin: 0.1 });
+    const next = assignAssetsFromPanel([run], run.panels[0].id, ['asset-x'], 'outer');
+    expect(next[0].panels[0].visual).toBeNull();
+    expect(next[0].panels[0].outerVisual?.assetId).toBe('asset-x');
   });
 });
 

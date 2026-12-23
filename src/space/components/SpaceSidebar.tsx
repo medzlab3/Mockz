@@ -90,6 +90,8 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
         <SetupWizard
           venue={project.venue}
           ambience={project.ambience}
+          assetData={assetData}
+          importFiles={importFiles}
           onVenue={updateVenue}
           onReplaceVenue={replaceVenue}
           onAmbience={(ambience) => updateProject({ ambience })}
@@ -120,9 +122,9 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
 
       <div className="mt-auto border-t border-dark-800/80 px-5 py-4">
         <p className="text-[10px] leading-relaxed text-dark-500">
-          <span className="font-semibold text-dark-300">Phase 2 · Panneaux &amp; visuels.</span>{' '}
-          Astuce : cliquez un panneau en 3D, ou déposez une image directement dessus. Prochaine
-          étape : les stands.
+          <span className="font-semibold text-dark-300">Phase 3 · Panneaux double-face.</span>{' '}
+          Cliquez un panneau en 3D, ou déposez une image directement dessus. Prochaine étape :
+          les stands.
         </p>
       </div>
     </div>

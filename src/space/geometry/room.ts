@@ -16,6 +16,7 @@ export interface ResolvedVenue {
   door: DoorSpec;
   floor: VenueSpec['floor'];
   walls: VenueSpec['walls'];
+  hiddenWalls: WallId[];
 }
 
 export interface WallFrame {
@@ -90,12 +91,19 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
     offset: clamp(v.door.offset, 0, 1),
     width: clamp(v.door.width, 0.5, 2.4),
     height: clamp(v.door.height, 1.6, wallHeight - 0.15),
-    design: (['frame', 'portal', 'arch', 'tower'] as DoorDesign[]).includes(v.door.design)
+    design: (['frame', 'portal', 'arch', 'tower', 'svg'] as DoorDesign[]).includes(v.door.design)
       ? v.door.design
       : 'frame',
     color: v.door.color || '#ffc300',
-    sign: typeof v.door.sign === 'string' ? v.door.sign : ''
+    sign: typeof v.door.sign === 'string' ? v.door.sign : '',
+    svgAssetId: v.door.svgAssetId ?? null,
+    svgHeight: clamp(v.door.svgHeight ?? 2.6, 1.6, 5)
   };
+
+  const validWalls: WallId[] = v.shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
+  const hiddenWalls = (Array.isArray(v.hiddenWalls) ? v.hiddenWalls : []).filter(
+    (w, i, arr) => validWalls.includes(w) && arr.indexOf(w) === i
+  );
 
   return {
     shape: v.shape,
@@ -109,6 +117,7 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
     door,
     floor: v.floor,
     walls: v.walls,
+    hiddenWalls
   };
 }
 
@@ -253,6 +262,8 @@ export function getDoorClearance(design: DoorDesign): number {
       return 0.36;
     case 'arch':
       return 0.22;
+    case 'svg':
+      return 0.4;
     default:
       return 0;
   }
@@ -395,9 +406,9 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
 
   const doorWidth = clamp(round(input.door.width, 2), 0.6, 2.2);
   const doorHeight = clamp(round(input.door.height, 2), 1.8, wallHeight - 0.2);
-  const doorDesign: DoorDesign = (['frame', 'portal', 'arch', 'tower'] as DoorDesign[]).includes(
-    input.door.design
-  )
+  const doorDesign: DoorDesign = (
+    ['frame', 'portal', 'arch', 'tower', 'svg'] as DoorDesign[]
+  ).includes(input.door.design)
     ? input.door.design
     : 'frame';
   const doorColor = /^#[0-9a-fA-F]{6}$/.test(input.door.color || '')
@@ -405,6 +416,16 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
     : '#ffc300';
   const doorSign =
     typeof input.door.sign === 'string' ? input.door.sign.slice(0, 42) : '';
+  const doorSvgAssetId =
+    typeof input.door.svgAssetId === 'string' && input.door.svgAssetId
+      ? input.door.svgAssetId
+      : null;
+  const doorSvgHeight = clamp(round(input.door.svgHeight ?? 2.6, 2), 1.6, 5);
+
+  const validWalls: WallId[] = shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
+  const hiddenWalls = (Array.isArray(input.hiddenWalls) ? input.hiddenWalls : []).filter(
+    (w, i, arr) => validWalls.includes(w) && arr.indexOf(w) === i
+  );
 
   const draft: VenueSpec = {
     ...input,
@@ -412,6 +433,7 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
     area,
     aspect: round(aspect, 4),
     wallHeight,
+    hiddenWalls,
     door: {
       wall,
       offset: clamp(input.door.offset, 0, 1),
@@ -419,7 +441,9 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
       height: doorHeight,
       design: doorDesign,
       color: doorColor,
-      sign: doorSign
+      sign: doorSign,
+      svgAssetId: doorSvgAssetId,
+      svgHeight: doorSvgHeight
     }
   };
 

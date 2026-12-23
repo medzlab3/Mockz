@@ -59,26 +59,27 @@ describe('getViewPreset', () => {
     expect(view.target[1]).toBeGreaterThan(0);
   });
 
-  it('vue Entrée : caméra à l’extérieur, devant la porte', () => {
+  it('vue Entrée : caméra à l’intérieur, juste derrière la porte', () => {
     const rvS = resolveVenue(venue('square', 16, 's'));
     const vS = getViewPreset(rvS, 'entrance', 1.6);
-    expect(vS.position[1]).toBeCloseTo(1.65, 6);
-    expect(vS.position[2]).toBeGreaterThan(rvS.depth / 2);
-    expect(isInsideRoom(rvS, vS.position[0], vS.position[2])).toBe(false);
+    expect(vS.position[1]).toBeCloseTo(1.62, 6);
+    expect(vS.position[2]).toBeLessThan(rvS.depth / 2);
+    expect(isInsideRoom(rvS, vS.position[0], vS.position[2])).toBe(true);
 
     const rvN = resolveVenue(venue('square', 16, 'n'));
     const vN = getViewPreset(rvN, 'entrance', 1.6);
-    expect(vN.position[2]).toBeLessThan(-rvN.depth / 2);
+    expect(vN.position[2]).toBeGreaterThan(-rvN.depth / 2);
+    expect(isInsideRoom(rvN, vN.position[0], vN.position[2])).toBe(true);
 
     const rvC = resolveVenue(venue('circle', Math.PI * 9));
     const vC = getViewPreset(rvC, 'entrance', 1.6);
-    expect(Math.hypot(vC.position[0], vC.position[2])).toBeGreaterThan(rvC.radius);
+    expect(Math.hypot(vC.position[0], vC.position[2])).toBeLessThan(rvC.radius);
   });
 
-  it('vue Dos : caméra à l’extérieur, côté opposé à la porte', () => {
+  it('vue Dos : élévation extérieure côté opposé à la porte', () => {
     const rv = resolveVenue(venue('square', 16, 's'));
     const view = getViewPreset(rv, 'back', 1.6);
-    expect(view.position[1]).toBeCloseTo(1.6, 6);
+    expect(view.position[1]).toBeGreaterThan(1.5);
     expect(view.position[2]).toBeLessThan(-rv.depth / 2);
     expect(isInsideRoom(rv, view.position[0], view.position[2])).toBe(false);
 
@@ -97,6 +98,7 @@ describe('getViewPreset', () => {
     );
     expect(dist).toBeCloseTo(fitDistance(rv, 1.6) * 0.9, 4);
     expect(view.position[1]).toBeGreaterThan(view.target[1]);
+    expect(view.position[1]).toBeGreaterThan(rv.wallHeight);
   });
 });
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Circle as CircleIcon,
   RectangleHorizontal,
@@ -6,10 +6,12 @@ import {
   RotateCcw,
   Sun,
   Sunrise,
-  Moon
+  Moon,
+  Upload
 } from 'lucide-react';
 import {
   Ambience,
+  AssetMeta,
   DEFAULT_VENUE,
   DoorDesign,
   DoorSpec,
@@ -27,6 +29,7 @@ import {
 } from '../geometry/room';
 import { DOOR_COLORS, DOOR_DESIGNS } from '../panelMaterials';
 import { NumberField, fmtNumber as fmt } from './NumberField';
+import { CHECKER_STYLE } from './uiStyles';
 
 // ─────────────────────────────────────────────────────────────
 //  Assistant — Étape 1 : la pièce (forme, surface, porte, finitions)
@@ -35,6 +38,8 @@ import { NumberField, fmtNumber as fmt } from './NumberField';
 interface SetupWizardProps {
   venue: VenueSpec;
   ambience: Ambience;
+  assetData: Record<string, string>;
+  importFiles: (files: File[]) => Promise<AssetMeta[]>;
   onVenue: (patch: Partial<VenueSpec>) => void;
   onReplaceVenue: (venue: VenueSpec) => void;
   onAmbience: (ambience: Ambience) => void;
@@ -68,14 +73,20 @@ const DoorGlyph: React.FC<{ design: DoorDesign }> = ({ design }) => (
         <path d="M12 27v-9a4 4 0 0 1 8 0v9" />
       </>
     )}
-    {design === 'tower' && (
-      <>
-        <path d="M5 28V4h6v24M21 28V4h6v24" />
-        <path d="M11 10h10v5H11z" />
-      </>
-    )}
-  </svg>
-);
+        {design === 'tower' && (
+          <>
+            <path d="M5 28V4h6v24M21 28V4h6v24" />
+            <path d="M11 10h10v5H11z" />
+          </>
+        )}
+        {design === 'svg' && (
+          <>
+            <path d="M16 4l9 6v12l-9 6-9-6V10z" />
+            <path d="M12 21l4-6 4 3 4-6" />
+          </>
+        )}
+      </svg>
+    );
 
 // ── Sélecteur de porte au plan (cliquer = placer la porte) ──
 
@@ -277,13 +288,36 @@ const AMBIENCES: Array<{
 export const SetupWizard: React.FC<SetupWizardProps> = ({
   venue,
   ambience,
+  assetData,
+  importFiles,
   onVenue,
   onReplaceVenue,
   onAmbience
 }) => {
   const rv = resolveVenue(venue);
+  const svgInputRef = useRef<HTMLInputElement>(null);
+  const [svgBusy, setSvgBusy] = useState(false);
+
   const onDoor = (patch: Partial<DoorSpec>) =>
     onVenue({ door: { ...venue.door, ...patch } });
+
+  const importDoorSvg = async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    setSvgBusy(true);
+    try {
+      const metas = await importFiles([file]);
+      if (metas.length > 0) {
+        onDoor({
+          design: 'svg',
+          svgAssetId: metas[0].id,
+          svgHeight: venue.door.svgHeight ?? Math.max(2.4, venue.wallHeight)
+        });
+      }
+    } finally {
+      setSvgBusy(false);
+    }
+  };
 
   const range = getDoorOffsetRange(rv, venue.door);
   const offsetRatio =
@@ -475,7 +509,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
           <div className="mt-3">
             <span className="text-[10px] font-semibold text-dark-500">Style d'entrée</span>
-            <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+            <div className="mt-1.5 grid grid-cols-5 gap-1">
               {DOOR_DESIGNS.map((design) => {
                 const active = venue.door.design === design.id;
                 return (
@@ -485,7 +519,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     onClick={() => onDoor({ design: design.id })}
                     aria-pressed={active}
                     title={`Entrée ${design.label}`}
-                    className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[10px] font-semibold transition-colors ${
+                    className={`flex flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-[9px] font-semibold transition-colors ${
                       active
                         ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
                         : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
@@ -499,7 +533,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             </div>
           </div>
 
-          {venue.door.design !== 'frame' && (
+          {['portal', 'arch', 'tower'].includes(venue.door.design) && (
             <>
               <div className="mt-3">
                 <span className="text-[10px] font-semibold text-dark-500">Couleur de marque</span>
@@ -556,6 +590,91 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 />
               </label>
             </>
+          )}
+
+          {venue.door.design === 'svg' && (
+            <div className="mt-3">
+              <span className="text-[10px] font-semibold text-dark-500">
+                Portail vectoriel SVG (Illustrator)
+              </span>
+              {venue.door.svgAssetId && assetData[venue.door.svgAssetId] ? (
+                <div className="mt-1.5 flex items-center gap-2.5 rounded-xl border border-dark-700/70 bg-dark-950/60 p-2">
+                  <div
+                    className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg"
+                    style={CHECKER_STYLE}
+                  >
+                    <img
+                      src={assetData[venue.door.svgAssetId]}
+                      alt="Portail SVG"
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-dark-200">
+                      Portail SVG importé
+                    </p>
+                    <p className="text-[9px] leading-relaxed text-dark-500">
+                      Extrudé en volume (18 cm) : formes pleines et couleurs conservées.
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => svgInputRef.current?.click()}
+                        className="text-[10px] font-semibold text-gold-400 hover:text-gold-300"
+                      >
+                        Remplacer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDoor({ svgAssetId: null })}
+                        className="text-[10px] font-semibold text-dark-400 hover:text-red-400"
+                      >
+                        Retirer
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={svgBusy}
+                  onClick={() => svgInputRef.current?.click()}
+                  className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-dark-600 bg-dark-950/40 px-3 py-3 text-[11px] font-semibold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400 disabled:opacity-60"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {svgBusy ? 'Import du SVG…' : 'Importer un portail SVG'}
+                </button>
+              )}
+              <input
+                ref={svgInputRef}
+                type="file"
+                accept="image/svg+xml,.svg"
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  e.currentTarget.value = '';
+                  importDoorSvg(files);
+                }}
+              />
+              {venue.door.svgAssetId && (
+                <div className="mt-2.5">
+                  <NumberField
+                    label="Hauteur du portail"
+                    value={venue.door.svgHeight ?? 2.6}
+                    onChange={(v) => onDoor({ svgHeight: v })}
+                    min={1.6}
+                    max={4.5}
+                    unit="m"
+                    decimals={2}
+                  />
+                </div>
+              )}
+              <p className="mt-2 text-[9px] leading-relaxed text-dark-500">
+                Dans Illustrator : textes convertis en contours, contours développés
+                (formes pleines). Les dégradés et images bitmap ne sont pas extrudés
+                (la couleur de marque prend le relais).
+              </p>
+            </div>
           )}
 
           <div className="mt-3 grid grid-cols-2 gap-2.5">

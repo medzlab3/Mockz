@@ -39,6 +39,9 @@ export interface RunLayout {
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
+const floor2 = (v: number) => Math.floor(v * 100) / 100;
+
+export type PanelFace = 'inner' | 'outer';
 
 export function createPanel(overrides: Partial<Panel> = {}): Panel {
   return {
@@ -48,8 +51,17 @@ export function createPanel(overrides: Partial<Panel> = {}): Panel {
     material: 'pvc',
     trim: 'none',
     visual: null,
+    outerVisual: null,
     ...overrides
   };
+}
+
+export function getPanelVisual(panel: Panel, face: PanelFace): PanelVisual | null {
+  return face === 'inner' ? panel.visual : panel.outerVisual ?? null;
+}
+
+export function setPanelVisual(panel: Panel, face: PanelFace, visual: PanelVisual | null): Panel {
+  return face === 'inner' ? { ...panel, visual } : { ...panel, outerVisual: visual };
 }
 
 export function getRunStep(run: PanelRun): number {
@@ -113,7 +125,8 @@ export function autoFillRun(
   let width = targetWidth;
   if (count > 0) {
     width = (usable - (count - 1) * step) / count;
-    width = Math.max(0.15, width);
+    // Arrondi vers le bas : la somme des panneaux ne dépasse jamais la longueur utile
+    width = Math.max(0.15, floor2(width));
   }
 
   const panels: Panel[] = [];
@@ -249,11 +262,77 @@ export function redistributeRun(rv: ResolvedVenue, run: PanelRun): PanelRun {
   if (n === 0) return run;
   const usable = getRunUsable(rv, run);
   const step = getRunStep(run);
-  const width = Math.max(0.15, round2((usable - (n - 1) * step) / n));
+  const width = Math.max(0.15, floor2((usable - (n - 1) * step) / n));
   return {
     ...run,
     panels: run.panels.map((p) => ({ ...p, width }))
   };
+}
+
+/**
+ * Redimensionne un panneau en poussant les suivants : ils se décalent, et si la
+ * place manque, ils se compriment proportionnellement (jamais de débordement).
+ */
+export function resizePanelWidthWithPush(
+  rv: ResolvedVenue,
+  run: PanelRun,
+  panelId: string,
+  requestedWidth: number
+): PanelRun {
+  const n = run.panels.length;
+  const idx = run.panels.findIndex((p) => p.id === panelId);
+  if (idx === -1 || n === 0) return run;
+
+  const usable = getRunUsable(rv, run);
+  const step = getRunStep(run);
+  const gapsTotal = step * Math.max(0, n - 1);
+  const minW = 0.2;
+
+  const beforeSum = run.panels.slice(0, idx).reduce((acc, p) => acc + p.width, 0);
+  const after = run.panels.slice(idx + 1);
+  const afterMin = after.length * minW;
+  const maxW = Math.max(minW, usable - gapsTotal - beforeSum - afterMin);
+  const width = Math.min(Math.max(requestedWidth, minW), maxW);
+
+  const remainingAfter = Math.max(0, usable - gapsTotal - beforeSum - width);
+  const afterSum = after.reduce((acc, p) => acc + p.width, 0);
+  let afterWidths = after.map((p) => p.width);
+
+  if (after.length > 0 && afterSum > remainingAfter + 1e-6) {
+    const scale = remainingAfter / afterSum;
+    afterWidths = after.map((p) => Math.max(minW, floor2(p.width * scale)));
+    let excess = afterWidths.reduce((a, w) => a + w, 0) - remainingAfter;
+    for (let i = afterWidths.length - 1; i >= 0 && excess > 1e-6; i--) {
+      const reduce = Math.min(excess, afterWidths[i] - minW);
+      afterWidths[i] = floor2(afterWidths[i] - reduce);
+      excess = afterWidths.reduce((a, w) => a + w, 0) - remainingAfter;
+    }
+  }
+
+  const panels = run.panels.map((p, i) => {
+    if (i === idx) return { ...p, width: floor2(width) };
+    if (i > idx) return { ...p, width: round2(afterWidths[i - idx - 1]) };
+    return p;
+  });
+
+  return { ...run, panels };
+}
+
+/** Garantit qu'aucun mur de panneaux ne déborde (réajuste après changement de pièce). */
+export function fitRunsToVenue(runs: PanelRun[], rv: ResolvedVenue): PanelRun[] {
+  return runs.map((run) => {
+    if (run.panels.length === 0) return run;
+    if (layoutRun(rv, run).overflow <= 0.001) return run;
+    const redistributed = redistributeRun(rv, run);
+    if (layoutRun(rv, redistributed).overflow <= 0.001) return redistributed;
+
+    const step = getRunStep(run);
+    const usable = getRunUsable(rv, run);
+    const minW = 0.15;
+    const maxCount = Math.max(1, Math.floor((usable + step) / (minW + step)));
+    const trimmed: PanelRun = { ...run, panels: redistributed.panels.slice(0, maxCount) };
+    return redistributeRun(rv, trimmed);
+  });
 }
 
 // ── Manipulations immuables des runs / panneaux ────────────
@@ -360,7 +439,8 @@ export function makePanelVisual(assetId: string): PanelVisual {
 export function assignAssetsFromPanel(
   runs: PanelRun[],
   startPanelId: string,
-  assetIds: string[]
+  assetIds: string[],
+  face: PanelFace = 'inner'
 ): PanelRun[] {
   if (assetIds.length === 0) return runs;
   const order: string[] = [];
@@ -372,9 +452,9 @@ export function assignAssetsFromPanel(
     return runs.map((run) => ({
       ...run,
       panels: run.panels.map((p) => {
-        if (p.visual || k >= assetIds.length) return p;
+        if (getPanelVisual(p, face) || k >= assetIds.length) return p;
         const aid = assetIds[k++];
-        return { ...p, visual: makePanelVisual(aid) };
+        return setPanelVisual(p, face, makePanelVisual(aid));
       })
     }));
   }
@@ -389,7 +469,7 @@ export function assignAssetsFromPanel(
     ...run,
     panels: run.panels.map((p) => {
       const aid = assignment.get(p.id);
-      return aid ? { ...p, visual: makePanelVisual(aid) } : p;
+      return aid ? setPanelVisual(p, face, makePanelVisual(aid)) : p;
     })
   }));
 }

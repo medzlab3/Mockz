@@ -77,7 +77,10 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
   const usageCount = (assetId: string) =>
     project.runs.reduce(
       (acc, run) =>
-        acc + run.panels.filter((p) => p.visual?.assetId === assetId).length,
+        acc +
+        run.panels.filter(
+          (p) => p.visual?.assetId === assetId || p.outerVisual?.assetId === assetId
+        ).length,
       0
     );
 
@@ -108,7 +111,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
           <input
             ref={inputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,application/pdf"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,.svg"
             multiple
             className="hidden"
             onChange={(e) => {
@@ -119,7 +122,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
           />
         </div>
         <p className="text-[10px] leading-relaxed text-dark-500">
-          PNG · JPG · WebP · PDF multi-pages. Les images sont conservées en local dans le
+          PNG · JPG · WebP · SVG · PDF multi-pages. Les images sont conservées en local dans le
           navigateur ; la transparence est préservée.
         </p>
 

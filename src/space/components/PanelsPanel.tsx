@@ -6,21 +6,25 @@ import {
   Image as ImageIcon,
   Layers,
   Plus,
+  Sparkles,
   Trash2,
   Wand2
 } from 'lucide-react';
-import { AssetMeta, Panel, PanelRun, SpaceProject, WallId } from '../types';
-import { resolveVenue } from '../geometry/room';
+import { AssetMeta, Panel, PanelRun, PanelVisual, SpaceProject, WallId } from '../types';
+import { resolveVenue, sanitizeVenue } from '../geometry/room';
 import {
   autoFillRun,
   createPanel,
   findPanelInRuns,
+  getPanelVisual,
   layoutRun,
   makePanelVisual,
   movePanelInRuns,
   redistributeRun,
   removePanelFromRuns,
-  updatePanelInRuns
+  resizePanelWidthWithPush,
+  updatePanelInRuns,
+  type PanelFace
 } from '../geometry/panels';
 import {
   PANEL_MATERIALS,
@@ -28,6 +32,7 @@ import {
   PANEL_TRIMS,
   PANEL_TRIM_ORDER
 } from '../panelMaterials';
+import { DEMO_VENUE, buildDemoVisuals } from '../demo';
 import { NumberField, fmtNumber } from './NumberField';
 import { CHECKER_STYLE, WALL_LABELS, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
@@ -59,8 +64,11 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   onSelectPanel
 }) => {
   const [activeWall, setActiveWall] = useState<WallId>('n');
+  const [activeFace, setActiveFace] = useState<PanelFace>('inner');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerFace, setPickerFace] = useState<PanelFace>('inner');
   const [importing, setImporting] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
 
   const rv = resolveVenue(project.venue);
   const isCircle = rv.shape === 'circle';
@@ -79,22 +87,30 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     if (found && found.run.wall !== activeWall) setActiveWall(found.run.wall);
   }, [selectedPanelId, project.runs, activeWall]);
 
+  // Revenir à la face intérieure quand on change de panneau
+  useEffect(() => {
+    setActiveFace('inner');
+  }, [selectedPanelId]);
+
   const run = project.runs.find((r) => r.wall === wall) ?? null;
   const layout = run ? layoutRun(rv, run) : null;
+  const wallHidden = project.venue.hiddenWalls.includes(wall);
   const selectedInfo = selectedPanelId ? findPanelInRuns(project.runs, selectedPanelId) : null;
   const selectedPanel =
     selectedInfo && selectedInfo.run.wall === wall ? selectedInfo.panel : null;
   const selectedIndex =
     selectedInfo && selectedInfo.run.wall === wall ? selectedInfo.panelIndex : -1;
-  const selectedAsset = selectedPanel?.visual
-    ? project.assets.find((a) => a.id === selectedPanel.visual?.assetId) ?? null
-    : null;
-  const selectedAssetData = selectedPanel?.visual
-    ? assetData[selectedPanel.visual.assetId]
-    : undefined;
   const selectedPlaced = selectedPanel
     ? layout?.placed.find((p) => p.panel.id === selectedPanel.id)
     : undefined;
+
+  const activeVisual = selectedPanel ? getPanelVisual(selectedPanel, activeFace) : null;
+  const activeAsset = activeVisual
+    ? project.assets.find((a) => a.id === activeVisual.assetId) ?? null
+    : null;
+  const activeAssetData = activeVisual ? assetData[activeVisual.assetId] : undefined;
+  const innerHasVisual = !!selectedPanel?.visual?.assetId;
+  const outerHasVisual = !!selectedPanel?.outerVisual?.assetId;
 
   // ── Actions ───────────────────────────────────────────────
 
@@ -154,6 +170,32 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     }));
   };
 
+  /** Mur de la pièce visible ou masqué (les panneaux font alors office de mur). */
+  const toggleWallVisibility = () => {
+    mutateProject((prev) => {
+      const has = prev.venue.hiddenWalls.includes(wall);
+      const nextHidden = has
+        ? prev.venue.hiddenWalls.filter((w) => w !== wall)
+        : [...prev.venue.hiddenWalls, wall];
+      const venue = sanitizeVenue({ ...prev.venue, hiddenWalls: nextHidden });
+      // Quand le mur est masqué, les panneaux montent jusqu'au plafond pour le remplacer
+      const runs = !has
+        ? prev.runs.map((r) =>
+            r.wall === wall
+              ? {
+                  ...r,
+                  panels: r.panels.map((p) => ({
+                    ...p,
+                    height: Math.max(p.height, venue.wallHeight)
+                  }))
+                }
+              : r
+          )
+        : prev.runs;
+      return { ...prev, venue, runs };
+    });
+  };
+
   const redistribute = () => {
     mutateProject((prev) => ({
       ...prev,
@@ -184,6 +226,27 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     }));
   };
 
+  const resizeSelectedWidth = (widthCm: number) => {
+    if (!selectedPanelId) return;
+    mutateProject((prev) => {
+      const rv2 = resolveVenue(prev.venue);
+      return {
+        ...prev,
+        runs: prev.runs.map((r) =>
+          r.wall === wall
+            ? resizePanelWidthWithPush(rv2, r, selectedPanelId, widthCm / 100)
+            : r
+        )
+      };
+    });
+  };
+
+  const patchFaceVisual = (updater: (current: PanelVisual | null) => PanelVisual | null) => {
+    if (!selectedPanel) return;
+    const next = updater(getPanelVisual(selectedPanel, activeFace));
+    updateSelected(activeFace === 'inner' ? { visual: next } : { outerVisual: next });
+  };
+
   const deleteSelected = () => {
     if (!selectedPanelId) return;
     mutateProject((prev) => ({
@@ -201,8 +264,15 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     }));
   };
 
-  const handlePickAsset = (assetId: string) => {
-    updateSelected({ visual: makePanelVisual(assetId) });
+  const openPicker = () => {
+    setPickerFace(activeFace);
+    setPickerOpen(true);
+  };
+
+  const assignAssetToPickerFace = (assetId: string) => {
+    if (!selectedPanel) return;
+    const visual = makePanelVisual(assetId);
+    updateSelected(pickerFace === 'inner' ? { visual } : { outerVisual: visual });
     setPickerOpen(false);
   };
 
@@ -211,11 +281,69 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     try {
       const metas = await importFiles(files);
       if (metas.length > 0) {
-        updateSelected({ visual: makePanelVisual(metas[0].id) });
-        setPickerOpen(false);
+        assignAssetToPickerFace(metas[0].id);
       }
     } finally {
       setImporting(false);
+    }
+  };
+
+  // ── Démo visuelle intégrée ────────────────────────────────
+
+  const loadDemo = async () => {
+    setDemoBusy(true);
+    try {
+      const files = buildDemoVisuals().map(
+        (v) => new File([v.svg], v.name, { type: 'image/svg+xml' })
+      );
+      const metas = await importFiles(files);
+      const ids = metas.map((m) => m.id);
+      if (ids.length === 0) return;
+
+      const venue2 = sanitizeVenue({
+        ...DEMO_VENUE,
+        door: { ...DEMO_VENUE.door }
+      });
+      const rv2 = resolveVenue(venue2);
+      const demoWalls: WallId[] = ['n', 's', 'w', 'e'];
+      let k = 0;
+      const runs = demoWalls.map((w) => {
+        const auto = autoFillRun(rv2, w, {
+          targetWidth: 1.2,
+          height: 1,
+          margin: 0.1,
+          pillar: false,
+          pillarWidth: 0.08,
+          gap: 0.015
+        });
+        return {
+          ...auto,
+          panels: auto.panels.map((p, idx) => {
+            const innerId = ids[k % ids.length];
+            k++;
+            const withInner: Panel = { ...p, visual: makePanelVisual(innerId) };
+            // Démo double-face : des visuels côté extérieur (visibles en vues Face / Dos)
+            if ((w === 'w' || w === 'e' || w === 'n') && idx % 2 === 0) {
+              const outerId = ids[(k + 1) % ids.length];
+              return { ...withInner, outerVisual: makePanelVisual(outerId) };
+            }
+            return withInner;
+          })
+        };
+      });
+
+      mutateProject((prev) => ({
+        ...prev,
+        venue: venue2,
+        ambience: 'studio',
+        runs
+      }));
+      setActiveWall('n');
+      setActiveFace('inner');
+      const firstId = runs[0]?.panels[0]?.id ?? null;
+      if (firstId) onSelectPanel(firstId);
+    } finally {
+      setDemoBusy(false);
     }
   };
 
@@ -225,12 +353,26 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     <div className="flex flex-col">
       {/* En-tête */}
       <div className="border-b border-dark-700/60 p-5">
-        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-          Habillage
-        </span>
-        <h2 className="mt-1.5 text-lg font-bold tracking-tight text-dark-50">Panneaux</h2>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
+              Habillage
+            </span>
+            <h2 className="mt-1.5 text-lg font-bold tracking-tight text-dark-50">Panneaux</h2>
+          </div>
+          <button
+            type="button"
+            onClick={loadDemo}
+            disabled={demoBusy}
+            title="Charger un exemple visuel complet"
+            className="mt-1 inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-gold-400/30 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-50"
+          >
+            <Sparkles className="h-3 w-3" />
+            {demoBusy ? '…' : 'Démo'}
+          </button>
+        </div>
         <p className="mt-1 text-xs leading-relaxed text-dark-400">
-          Des panneaux éditables le long des murs, avec vos visuels et leur transparence.
+          Panneaux éditables double-face (intérieur / extérieur), visuels et transparence.
           Cliquez un panneau en 3D ou ci-dessous.
         </p>
       </div>
@@ -256,6 +398,15 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
               <Layers className="h-3.5 w-3.5" />
               Habiller les murs
             </button>
+            <button
+              type="button"
+              disabled={demoBusy}
+              onClick={loadDemo}
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-dark-700/70 bg-dark-900 px-4 py-2 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {demoBusy ? 'Chargement de la démo…' : 'Charger une démo visuelle'}
+            </button>
           </div>
         ) : (
           <>
@@ -268,6 +419,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                 {walls.map((w) => {
                   const wallRun = project.runs.find((r) => r.wall === w);
                   const active = wall === w;
+                  const hidden = project.venue.hiddenWalls.includes(w);
                   return (
                     <button
                       key={w}
@@ -286,10 +438,37 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                           {wallRun.panels.length}
                         </span>
                       )}
+                      {hidden && <span className="h-1.5 w-1.5 rounded-full bg-dark-500" />}
                     </button>
                   );
                 })}
               </div>
+            </div>
+
+            {/* Mur de la pièce : visible ou masqué */}
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-dark-700/60 bg-dark-950/40 px-3 py-2">
+              <div className="min-w-0">
+                <span className="text-[11px] font-semibold text-dark-300">
+                  Mur de la pièce
+                </span>
+                <p className="text-[9px] leading-snug text-dark-500">
+                  {wallHidden
+                    ? 'Masqué : les panneaux font le mur (faces extérieures visibles).'
+                    : 'Visible derrière les panneaux.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={toggleWallVisibility}
+                aria-pressed={wallHidden}
+                className={`flex-shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                  wallHidden
+                    ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
+                    : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
+                }`}
+              >
+                {wallHidden ? 'Masqué' : 'Visible'}
+              </button>
             </div>
 
             {!run ? (
@@ -318,8 +497,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   </span>
                 </div>
 
-                {/* Débordement */}
-                {layout && layout.overflow > 0.001 && (
+                {/* Débordement (sécurité — ne devrait plus arriver) */}
+                {layout && layout.overflow > 0.02 && (
                   <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-2.5 text-[10px] text-red-300">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
                     <div className="flex-1">
@@ -342,7 +521,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   {(layout?.placed ?? []).map((placed) => {
                     const p = placed.panel;
                     const active = p.id === selectedPanelId;
-                    const dataUrl = p.visual ? assetData[p.visual.assetId] : undefined;
+                    const thumbVisual = p.visual ?? p.outerVisual ?? null;
+                    const dataUrl = thumbVisual ? assetData[thumbVisual.assetId] : undefined;
                     return (
                       <button
                         key={p.id}
@@ -373,8 +553,11 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                               <ImageIcon className="h-4 w-4" />
                             </div>
                           )}
-                          {placed.overflow && (
-                            <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />
+                          {p.outerVisual?.assetId && (
+                            <span
+                              className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-dark-950 bg-gold-400"
+                              title="Visuel face extérieure"
+                            />
                           )}
                         </div>
                         <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] font-mono">
@@ -498,7 +681,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       <NumberField
                         label="Largeur"
                         value={selectedPanel.width * 100}
-                        onChange={(v) => updateSelected({ width: round2(v / 100) })}
+                        onChange={resizeSelectedWidth}
                         min={20}
                         max={600}
                         unit="cm"
@@ -509,11 +692,15 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         value={selectedPanel.height * 100}
                         onChange={(v) => updateSelected({ height: round2(v / 100) })}
                         min={20}
-                        max={Math.round((project.venue.wallHeight + 0.6) * 100)}
+                        max={Math.round(project.venue.wallHeight * 100)}
                         unit="cm"
                         decimals={0}
                       />
                     </div>
+                    <p className="mt-1 text-[9px] leading-snug text-dark-500">
+                      Élargir un panneau pousse les suivants ; s'il manque de place, ils se
+                      compriment pour rester dans le mur.
+                    </p>
 
                     <div className="mt-3">
                       <span className="text-[10px] font-semibold text-dark-500">Matériau</span>
@@ -551,17 +738,55 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       </div>
                     </div>
 
+                    {/* Face du panneau : intérieure / extérieure */}
+                    <div className="mt-4">
+                      <span className="text-[10px] font-semibold text-dark-500">
+                        Face à habiller
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-dark-700/60 bg-dark-950/50 p-1">
+                        {(
+                          [
+                            ['inner', 'Face intérieure', innerHasVisual],
+                            ['outer', 'Face extérieure', outerHasVisual]
+                          ] as const
+                        ).map(([face, label, has]) => (
+                          <button
+                            key={face}
+                            type="button"
+                            onClick={() => setActiveFace(face)}
+                            aria-pressed={activeFace === face}
+                            className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] font-bold transition-colors ${
+                              activeFace === face
+                                ? 'bg-gold-400 text-dark-950'
+                                : 'text-dark-300 hover:bg-dark-800 hover:text-dark-100'
+                            }`}
+                          >
+                            {label}
+                            {has && (
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  activeFace === face ? 'bg-dark-950' : 'bg-gold-400'
+                                }`}
+                              />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="mt-3">
-                      <span className="text-[10px] font-semibold text-dark-500">Visuel</span>
-                      {selectedPanel.visual && selectedAsset ? (
+                      <span className="text-[10px] font-semibold text-dark-500">
+                        Visuel · {activeFace === 'inner' ? 'intérieur' : 'extérieur'}
+                      </span>
+                      {activeVisual && activeAsset ? (
                         <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-dark-700/70 bg-dark-950/60 p-2">
                           <div
                             className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-lg"
                             style={CHECKER_STYLE}
                           >
-                            {selectedAssetData && (
+                            {activeAssetData && (
                               <img
-                                src={selectedAssetData}
+                                src={activeAssetData}
                                 alt=""
                                 className="h-full w-full object-contain"
                               />
@@ -569,23 +794,23 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[11px] font-semibold text-dark-200">
-                              {selectedAsset.name}
+                              {activeAsset.name}
                             </p>
                             <p className="text-[9px] text-dark-500">
-                              {selectedAsset.width}×{selectedAsset.height}
-                              {selectedAsset.hasAlpha ? ' · transparence' : ''}
+                              {activeAsset.width}×{activeAsset.height}
+                              {activeAsset.hasAlpha ? ' · transparence' : ''}
                             </p>
                             <div className="mt-1.5 flex items-center gap-3">
                               <button
                                 type="button"
-                                onClick={() => setPickerOpen(true)}
+                                onClick={openPicker}
                                 className="text-[10px] font-semibold text-gold-400 transition-colors hover:text-gold-300"
                               >
                                 Remplacer
                               </button>
                               <button
                                 type="button"
-                                onClick={() => updateSelected({ visual: null })}
+                                onClick={() => patchFaceVisual(() => null)}
                                 className="text-[10px] font-semibold text-dark-400 transition-colors hover:text-red-400"
                               >
                                 Retirer
@@ -596,7 +821,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setPickerOpen(true)}
+                          onClick={openPicker}
                           className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-dark-600 bg-dark-950/40 px-3 py-3 text-[11px] font-semibold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
                         >
                           <ImageIcon className="h-4 w-4" />
@@ -605,7 +830,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       )}
                     </div>
 
-                    {selectedPanel.visual && (
+                    {activeVisual && (
                       <>
                         <div className="mt-3">
                           <span className="text-[10px] font-semibold text-dark-500">
@@ -623,12 +848,10 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                                 key={fit}
                                 type="button"
                                 onClick={() =>
-                                  updateSelected({
-                                    visual: { ...selectedPanel.visual!, fit }
-                                  })
+                                  patchFaceVisual((v) => (v ? { ...v, fit } : v))
                                 }
-                                aria-pressed={selectedPanel.visual!.fit === fit}
-                                className={chipClass(selectedPanel.visual!.fit === fit)}
+                                aria-pressed={activeVisual.fit === fit}
+                                className={chipClass(activeVisual.fit === fit)}
                               >
                                 {label}
                               </button>
@@ -648,27 +871,31 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                                   'Impression',
                                   'Le transparent laisse voir le support.'
                                 ],
-                                ['cutout', 'Découpe', 'On voit à travers les zones vides.']
+                                [
+                                  'cutout',
+                                  'Découpe',
+                                  'Silhouette découpée : on voit à travers.'
+                                ]
                               ] as const
                             ).map(([mode, label, hint]) => (
                               <button
                                 key={mode}
                                 type="button"
                                 onClick={() =>
-                                  updateSelected({
-                                    visual: { ...selectedPanel.visual!, alphaMode: mode }
-                                  })
+                                  patchFaceVisual((v) =>
+                                    v ? { ...v, alphaMode: mode } : v
+                                  )
                                 }
-                                aria-pressed={selectedPanel.visual!.alphaMode === mode}
+                                aria-pressed={activeVisual.alphaMode === mode}
                                 className={`rounded-xl border px-2.5 py-2 text-left transition-colors ${
-                                  selectedPanel.visual!.alphaMode === mode
+                                  activeVisual.alphaMode === mode
                                     ? 'border-gold-400/60 bg-gold-400/10'
                                     : 'border-dark-700/70 bg-dark-950/50 hover:border-dark-500'
                                 }`}
                               >
                                 <span
                                   className={`block text-[10px] font-bold ${
-                                    selectedPanel.visual!.alphaMode === mode
+                                    activeVisual.alphaMode === mode
                                       ? 'text-gold-400'
                                       : 'text-dark-200'
                                   }`}
@@ -681,9 +908,9 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                               </button>
                             ))}
                           </div>
-                          {selectedAsset?.hasAlpha && (
+                          {activeAsset?.hasAlpha && (
                             <p className="mt-1.5 text-[9px] text-gold-400/80">
-                              Ce visuel contient de la transparence (PNG alpha).
+                              Ce visuel contient de la transparence (PNG/SVG alpha).
                             </p>
                           )}
                         </div>
@@ -701,7 +928,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         open={pickerOpen && !!selectedPanel}
         assets={project.assets}
         assetData={assetData}
-        onPick={handlePickAsset}
+        onPick={assignAssetToPickerFace}
         onClose={() => setPickerOpen(false)}
         onImport={handlePickerImport}
       />

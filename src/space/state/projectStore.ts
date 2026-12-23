@@ -7,8 +7,8 @@ import {
   SpaceProject,
   VenueSpec
 } from '../types';
-import { sanitizeVenue } from '../geometry/room';
-import { normalizeRunsForVenue } from '../geometry/panels';
+import { resolveVenue, sanitizeVenue } from '../geometry/room';
+import { fitRunsToVenue, normalizeRunsForVenue } from '../geometry/panels';
 
 // ─────────────────────────────────────────────────────────────
 //  Brouillon local Mockz Espace (Phase 1)
@@ -66,7 +66,7 @@ export function loadDraft(projectId: string): SpaceProject | null {
         ? (parsed.ambience as Ambience)
         : 'studio',
       runs: Array.isArray(parsed.runs)
-        ? normalizeRunsForVenue(parsed.runs, mergedVenue)
+        ? fitRunsToVenue(normalizeRunsForVenue(parsed.runs, mergedVenue), resolveVenue(mergedVenue))
         : [],
       stands: Array.isArray(parsed.stands) ? parsed.stands : [],
       views: Array.isArray(parsed.views) ? parsed.views : [],
@@ -179,10 +179,11 @@ export function useSpaceProject(): SpaceProjectStore {
           door: { ...prev.venue.door, ...(patch.door ?? {}) }
         };
         const venue = sanitizeVenue(merged);
+        const normalized = normalizeRunsForVenue(prev.runs, venue);
         return {
           ...prev,
           venue,
-          runs: normalizeRunsForVenue(prev.runs, venue)
+          runs: fitRunsToVenue(normalized, resolveVenue(venue))
         };
       });
     },
@@ -193,10 +194,11 @@ export function useSpaceProject(): SpaceProjectStore {
     (venue: VenueSpec) => {
       mutateProject((prev) => {
         const nextVenue = sanitizeVenue(venue);
+        const normalized = normalizeRunsForVenue(prev.runs, nextVenue);
         return {
           ...prev,
           venue: nextVenue,
-          runs: normalizeRunsForVenue(prev.runs, nextVenue)
+          runs: fitRunsToVenue(normalized, resolveVenue(nextVenue))
         };
       });
     },

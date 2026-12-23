@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { FloorMaterialId, PanelRun, VenueSpec } from '../types';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+import { FloorMaterialId, PanelRun, PanelVisual, VenueSpec } from '../types';
 import {
   DoorPlacement,
   getCirclePoint,
   getDoorPlacement,
   getWallFrame,
-  isInsideRoom,
   resolveVenue,
   ResolvedVenue
 } from '../geometry/room';
@@ -13,31 +13,21 @@ import { layoutRun, PlacedPanel } from '../geometry/panels';
 import { PANEL_MATERIALS, PANEL_TRIMS } from '../panelMaterials';
 import { createCarpetTexture, createConcreteTexture, createOakTexture } from './materials';
 import { getCachedImage, getPanelFrontTexture, getSignTexture } from './textures';
+import { decodeSvgDataUrl } from '../utils/svg';
 
 // ─────────────────────────────────────────────────────────────
-//  RoomModel — pièce 3D : sol, murs, entrée designée, panneaux.
-//  Aucun état React, aucun renderer : réutilisable studio/client.
+//  RoomModel — pièce 3D : sol, murs (masquables), entrée designée
+//  (jusqu'au portail SVG extrudé), panneaux double-face.
+//  Les murs restent opaques : pas de transparence automatique.
 // ─────────────────────────────────────────────────────────────
 
 const WALL_T = 0.1;
 const SLAB_T = 0.08;
 
-interface WallRecord {
-  material: THREE.MeshStandardMaterial;
-  meshes: THREE.Mesh[];
-  centerX: number;
-  centerZ: number;
-  outwardX: number;
-  outwardZ: number;
-  opacity: number;
-  targetOpacity: number;
-  /** fade = mur translucide ; hide = segment retiré net (murs circulaires) */
-  cut: 'fade' | 'hide';
-}
-
 export interface BuildOptions {
   runs?: PanelRun[];
   selectedPanelId?: string | null;
+  assetData?: Record<string, string>;
 }
 
 const FLOOR_STYLE: Record<FloorMaterialId, { color: number; roughness: number; metalness: number }> = {
@@ -53,15 +43,7 @@ export class RoomModel {
   /** Plus grande dimension de la pièce (m) — calage lumières/ombres. */
   public maxDim = 6;
 
-  private rv: ResolvedVenue | null = null;
-  private wallRecords: WallRecord[] = [];
-  private panelRecords: Array<{
-    group: THREE.Group;
-    x: number;
-    z: number;
-    outwardX: number;
-    outwardZ: number;
-  }> = [];
+  private assetData: Record<string, string> = {};
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
   private floorTexCache: Partial<Record<FloorMaterialId, THREE.CanvasTexture>> = {};
@@ -69,21 +51,27 @@ export class RoomModel {
   build(venue: VenueSpec, options: BuildOptions = {}): void {
     this.clear();
     const rv = resolveVenue(venue);
-    this.rv = rv;
+    this.assetData = options.assetData ?? {};
     this.maxDim = Math.max(rv.width, rv.depth, rv.wallHeight);
+    const hidden = new Set(rv.hiddenWalls);
 
     this.buildFloor(rv);
-    const wallBase = this.mat(
-      new THREE.MeshStandardMaterial({
-        color: rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1,
-        roughness: 0.92,
-        metalness: 0
-      })
-    );
+
+    const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
     const dp = getDoorPlacement(rv);
 
     if (rv.shape === 'circle') {
-      this.buildCircleWall(rv, wallBase, dp.theta ?? 0, dp.halfArc ?? 0);
+      if (!hidden.has('circle')) {
+        const circleMat = this.mat(
+          new THREE.MeshStandardMaterial({
+            color: wallColor,
+            roughness: 0.92,
+            metalness: 0,
+            side: THREE.DoubleSide
+          })
+        );
+        this.buildCircleWall(rv, circleMat);
+      }
       const g = new THREE.Group();
       const th = dp.theta ?? 0;
       g.position.set(rv.radius * Math.sin(th), 0, -rv.radius * Math.cos(th));
@@ -97,112 +85,49 @@ export class RoomModel {
         group.position.set(frame.origin[0], 0, frame.origin[1]);
         group.rotation.y = frame.rotationY;
 
-        const mat = this.mat(wallBase.clone());
-        const meshes: THREE.Mesh[] = [];
-        const extra = wall === 'n' || wall === 's' ? WALL_T : 0;
-        const xMin = -extra;
-        const xMax = frame.length + extra;
+        if (!hidden.has(wall)) {
+          const wallMat = this.mat(
+            new THREE.MeshStandardMaterial({
+              color: wallColor,
+              roughness: 0.92,
+              metalness: 0
+            })
+          );
+          const extra = wall === 'n' || wall === 's' ? WALL_T : 0;
+          const xMin = -extra;
+          const xMax = frame.length + extra;
 
-        const piece = (x0: number, x1: number, y0: number, y1: number) => {
-          const w = x1 - x0;
-          const h = y1 - y0;
-          if (w <= 0.002 || h <= 0.002) return;
-          const mesh = new THREE.Mesh(this.geo(new THREE.BoxGeometry(w, h, WALL_T)), mat);
-          mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, -WALL_T / 2);
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          group.add(mesh);
-          meshes.push(mesh);
-        };
+          const piece = (x0: number, x1: number, y0: number, y1: number) => {
+            const w = x1 - x0;
+            const h = y1 - y0;
+            if (w <= 0.002 || h <= 0.002) return;
+            const mesh = new THREE.Mesh(this.geo(new THREE.BoxGeometry(w, h, WALL_T)), wallMat);
+            mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, -WALL_T / 2);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+          };
 
-        if (dp.wall === wall) {
-          const s0 = Math.max(0, dp.start);
-          const s1 = Math.min(frame.length, dp.end);
-          piece(xMin, s0, 0, rv.wallHeight);
-          piece(s1, xMax, 0, rv.wallHeight);
-          piece(s0, s1, dp.height, rv.wallHeight);
-          this.buildDoorDesign(group, dp.center, dp, rv);
-        } else {
-          piece(xMin, xMax, 0, rv.wallHeight);
+          if (dp.wall === wall) {
+            const s0 = Math.max(0, dp.start);
+            const s1 = Math.min(frame.length, dp.end);
+            piece(xMin, s0, 0, rv.wallHeight);
+            piece(s1, xMax, 0, rv.wallHeight);
+            piece(s0, s1, dp.height, rv.wallHeight);
+          } else {
+            piece(xMin, xMax, 0, rv.wallHeight);
+          }
         }
 
-        this.root.add(group);
-        this.wallRecords.push({
-          material: mat,
-          meshes,
-          centerX: frame.center[0],
-          centerZ: frame.center[1],
-          outwardX: -frame.inward[0],
-          outwardZ: -frame.inward[1],
-          opacity: 1,
-          targetOpacity: 1,
-          cut: 'fade'
-        });
+        if (dp.wall === wall) {
+          this.buildDoorDesign(group, dp.center, dp, rv);
+        }
+        if (group.children.length > 0) this.root.add(group);
       });
     }
 
     if (options.runs && options.runs.length > 0) {
       this.buildPanelRuns(rv, options.runs, options.selectedPanelId ?? null);
-    }
-  }
-
-  /**
-   * Coupe automatique : quand la caméra sort de la pièce, les murs qui la
-   * séparent de l'intérieur s'effacent (translucides ou retirés).
-   * `cutaway = false` fige les murs opaques (vue Face façade).
-   */
-  update(delta: number, cameraPosition: THREE.Vector3, cutaway = true): void {
-    if (!this.rv) return;
-    const outside = cutaway && !isInsideRoom(this.rv, cameraPosition.x, cameraPosition.z, -0.06);
-
-    for (const rec of this.wallRecords) {
-      const dx = cameraPosition.x - rec.centerX;
-      const dz = cameraPosition.z - rec.centerZ;
-      const shouldCut = outside && dx * rec.outwardX + dz * rec.outwardZ > 0.05;
-
-      if (rec.cut === 'hide') {
-        const visible = !shouldCut;
-        for (const mesh of rec.meshes) {
-          if (mesh.visible !== visible) mesh.visible = visible;
-          if (mesh.castShadow !== visible) mesh.castShadow = visible;
-        }
-        continue;
-      }
-
-      const target = shouldCut ? 0.14 : 1;
-      rec.targetOpacity = target;
-
-      const speed = Math.min(1, delta * 7);
-      if (Math.abs(rec.opacity - target) > 0.002) {
-        rec.opacity += (target - rec.opacity) * speed;
-      } else {
-        rec.opacity = target;
-      }
-
-      const fading = rec.opacity < 0.995;
-      const mat = rec.material;
-      if (Math.abs(mat.opacity - rec.opacity) > 0.002) {
-        mat.opacity = rec.opacity;
-      }
-      if (mat.transparent !== fading) {
-        mat.transparent = fading;
-        mat.depthWrite = !fading;
-        mat.needsUpdate = true;
-      }
-      for (const mesh of rec.meshes) {
-        const cast = !fading;
-        if (mesh.castShadow !== cast) mesh.castShadow = cast;
-      }
-    }
-
-    // Les panneaux posés sur un mur coupé s'effacent avec lui (pas de panneaux flottants)
-    for (const rec of this.panelRecords) {
-      const dx = cameraPosition.x - rec.x;
-      const dz = cameraPosition.z - rec.z;
-      const cut =
-        outside && dx * rec.outwardX + dz * rec.outwardZ > 0.05;
-      const visible = !cut;
-      if (rec.group.visible !== visible) rec.group.visible = visible;
     }
   }
 
@@ -284,12 +209,10 @@ export class RoomModel {
     this.root.add(ground);
   }
 
-  private buildCircleWall(
-    rv: ResolvedVenue,
-    wallBase: THREE.MeshStandardMaterial,
-    theta0: number,
-    halfArc: number
-  ): void {
+  private buildCircleWall(rv: ResolvedVenue, wallMat: THREE.MeshStandardMaterial): void {
+    const dp = getDoorPlacement(rv);
+    const theta0 = dp.theta ?? 0;
+    const halfArc = dp.halfArc ?? 0;
     const thetaStart = theta0 + halfArc;
     const thetaLen = Math.PI * 2 - halfArc * 2;
     if (thetaLen <= 0.01) return;
@@ -297,54 +220,33 @@ export class RoomModel {
     const innerR = rv.radius;
     const outerR = rv.radius + WALL_T;
     const H = rv.wallHeight;
-    const count = Math.max(10, Math.min(56, Math.round(thetaLen * 7)));
+    const shape = new THREE.Shape();
+    const samples = 72;
 
-    for (let i = 0; i < count; i++) {
-      const a0 = thetaStart + (thetaLen * i) / count;
-      const a1 = thetaStart + (thetaLen * (i + 1)) / count;
-      const angles = [a0, (a0 + a1) / 2, a1];
-
-      const shape = new THREE.Shape();
-      angles.forEach((th, idx) => {
-        const x = outerR * Math.sin(th);
-        const y = outerR * Math.cos(th);
-        if (idx === 0) shape.moveTo(x, y);
-        else shape.lineTo(x, y);
-      });
-      [...angles].reverse().forEach((th) => {
-        shape.lineTo(innerR * Math.sin(th), innerR * Math.cos(th));
-      });
-      shape.closePath();
-
-      const geo = this.geo(
-        new THREE.ExtrudeGeometry(shape, { depth: H, bevelEnabled: false, curveSegments: 1 })
-      );
-      geo.rotateX(-Math.PI / 2);
-
-      const mat = this.mat(wallBase.clone());
-      mat.side = THREE.DoubleSide;
-
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      this.root.add(mesh);
-
-      const mid = (a0 + a1) / 2;
-      this.wallRecords.push({
-        material: mat,
-        meshes: [mesh],
-        centerX: rv.radius * Math.sin(mid),
-        centerZ: -rv.radius * Math.cos(mid),
-        outwardX: Math.sin(mid),
-        outwardZ: -Math.cos(mid),
-        opacity: 1,
-        targetOpacity: 1,
-        cut: 'hide'
-      });
+    for (let i = 0; i <= samples; i++) {
+      const th = thetaStart + (thetaLen * i) / samples;
+      const x = outerR * Math.sin(th);
+      const y = outerR * Math.cos(th);
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
     }
+    for (let i = samples; i >= 0; i--) {
+      const th = thetaStart + (thetaLen * i) / samples;
+      shape.lineTo(innerR * Math.sin(th), innerR * Math.cos(th));
+    }
+    shape.closePath();
+
+    const geo = this.geo(
+      new THREE.ExtrudeGeometry(shape, { depth: H, bevelEnabled: false, curveSegments: 1 })
+    );
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, wallMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.root.add(mesh);
   }
 
-  // ── Entrée designée (Cadre / Portique / Arche / Tours) ────
+  // ── Entrée designée (Cadre / Portique / Arche / Tours / SVG) ──
 
   private buildDoorDesign(
     group: THREE.Group,
@@ -356,6 +258,16 @@ export class RoomModel {
     const width = dp.width;
     const height = dp.height;
     const hw = width / 2;
+
+    if (door.design === 'svg') {
+      try {
+        this.buildSvgDoor(group, sCenter, dp, rv);
+      } catch (err) {
+        console.warn('[Mockz Espace] Portail SVG ignoré :', err);
+      }
+      return;
+    }
+
     const zBase = -WALL_T / 2 + 0.01;
     const frameDepth = WALL_T + 0.09;
     const jambW = 0.07;
@@ -417,7 +329,6 @@ export class RoomModel {
       const signGeo = this.geo(new THREE.PlaneGeometry(w, h));
       const inner = new THREE.Mesh(signGeo, signMat);
       inner.position.set(x, y, zCenter + boxDepth / 2 + 0.003);
-      inner.userData.entity = { type: 'sign' };
       group.add(inner);
       const outer = new THREE.Mesh(signGeo, signMat);
       outer.position.set(x, y, zCenter - boxDepth / 2 - 0.003);
@@ -480,7 +391,7 @@ export class RoomModel {
       return;
     }
 
-    // tower — deux tours brandées + bandeau d'enseigne (référence Village Maggi)
+    // tower — deux tours brandées + bandeau d'enseigne
     const towerW = 0.5;
     const depth = 0.36;
     const zLocal = -WALL_T / 2 + 0.04;
@@ -503,7 +414,120 @@ export class RoomModel {
     addSignFaces(headerW - 0.16, headerH - 0.16, sCenter, headerCenterY, zLocal, 0.48);
   }
 
-  // ── Panneaux ──────────────────────────────────────────────
+  /**
+   * Portail vectoriel : le SVG importé (Illustrator) est extrudé en volume.
+   * Les formes pleines deviennent de la matière, chaque couleur de remplissage
+   * est conservée ; le SVG est mis à l'échelle sur `door.svgHeight`.
+   */
+  private buildSvgDoor(
+    group: THREE.Group,
+    sCenter: number,
+    dp: DoorPlacement,
+    rv: ResolvedVenue
+  ): void {
+    const door = rv.door;
+    const dataUrl = door.svgAssetId ? this.assetData[door.svgAssetId] : undefined;
+    if (!dataUrl) return;
+    const svgText = decodeSvgDataUrl(dataUrl);
+    if (!svgText) return;
+
+    let parsed: ReturnType<SVGLoader['parse']>;
+    try {
+      parsed = new SVGLoader().parse(svgText);
+    } catch {
+      return;
+    }
+
+    const brandColor = new THREE.Color(door.color || '#ffc300');
+    const byColor = new Map<string, THREE.Shape[]>();
+    for (const path of parsed.paths) {
+      const style = path.userData?.style as
+        | { fill?: string; fillOpacity?: number }
+        | undefined;
+      const fill = style?.fill;
+      if (!fill || fill === 'none') continue;
+      let shapes: THREE.Shape[] = [];
+      try {
+        shapes = SVGLoader.createShapes(path);
+      } catch {
+        shapes = [];
+      }
+      if (!shapes.length) continue;
+      const key = fill.startsWith('url(') ? '#fallback' : fill;
+      const existing = byColor.get(key) ?? [];
+      existing.push(...shapes);
+      byColor.set(key, existing);
+    }
+    if (byColor.size === 0) return;
+
+    const depth = 0.18;
+    const zLocal = -WALL_T / 2 + 0.03;
+    const targetHeight = THREE.MathUtils.clamp(door.svgHeight ?? dp.height + 0.5, 1.6, 5);
+
+    const built: Array<{ geo: THREE.ExtrudeGeometry; color: string }> = [];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [colorKey, shapes] of byColor) {
+      const geo = new THREE.ExtrudeGeometry(shapes, {
+        depth,
+        bevelEnabled: false,
+        curveSegments: 6
+      });
+      built.push({ geo, color: colorKey });
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      if (!bb) continue;
+      minX = Math.min(minX, bb.min.x);
+      maxX = Math.max(maxX, bb.max.x);
+      minY = Math.min(minY, bb.min.y);
+      maxY = Math.max(maxY, bb.max.y);
+    }
+    const srcH = Math.max(0.001, maxY - minY);
+    const scale = targetHeight / srcH;
+    const centerX = ((minX + maxX) / 2) * scale;
+
+    for (let layer = 0; layer < built.length; layer++) {
+      const { geo, color } = built[layer];
+      // Rotation X π : redresse le repère SVG (Y vers le bas) sans retourner les faces.
+      // Toutes les couches partagent le même repère (pas de recentrage par couleur) et
+      // sont légèrement décalées en profondeur (ordre de superposition du SVG).
+      geo.rotateX(Math.PI);
+      geo.scale(scale, scale, 1);
+      geo.translate(
+        sCenter - centerX,
+        maxY * scale,
+        zLocal + depth / 2 - layer * 0.003
+      );
+      this.geometries.push(geo);
+
+      let c = brandColor;
+      if (color !== '#fallback') {
+        try {
+          const parsedColor = new THREE.Color(color);
+          if (
+            Number.isFinite(parsedColor.r) &&
+            Number.isFinite(parsedColor.g) &&
+            Number.isFinite(parsedColor.b)
+          ) {
+            c = parsedColor;
+          }
+        } catch {
+          /* couleur non gérée : couleur de marque */
+        }
+      }
+      const mat = this.mat(
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.08 })
+      );
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+
+  // ── Panneaux (double-face) ────────────────────────────────
 
   private wallPose(
     rv: ResolvedVenue,
@@ -562,29 +586,8 @@ export class RoomModel {
         }
       }
 
-      const rectFrame = rv.shape === 'circle' ? null : getWallFrame(rv, run.wall);
-
       for (const placedPanel of placed) {
-        const outward: [number, number] = rectFrame
-          ? [-rectFrame.inward[0], -rectFrame.inward[1]]
-          : (() => {
-              const len = Math.hypot(placedPanel.x, placedPanel.z) || 1;
-              return [placedPanel.x / len, placedPanel.z / len];
-            })();
-
-        const group = this.buildPanel(
-          run,
-          placedPanel,
-          placedPanel.panel.id === selectedPanelId,
-          runsGroup
-        );
-        this.panelRecords.push({
-          group,
-          x: placedPanel.x,
-          z: placedPanel.z,
-          outwardX: outward[0],
-          outwardZ: outward[1]
-        });
+        this.buildPanel(run, placedPanel, placedPanel.panel.id === selectedPanelId, runsGroup);
       }
     }
   }
@@ -598,8 +601,6 @@ export class RoomModel {
     const panel = placed.panel;
     const spec = PANEL_MATERIALS[panel.material];
     const depth = run.depth;
-    const visual = panel.visual && panel.visual.assetId ? panel.visual : null;
-    const isCutout = !!visual && visual.alphaMode === 'cutout';
     const entity = { type: 'panel' as const, id: panel.id };
 
     const group = new THREE.Group();
@@ -607,8 +608,14 @@ export class RoomModel {
     group.rotation.y = placed.rotationY;
     group.userData.entity = entity;
 
-    // Corps du panneau (sauf découpe : seule la face imprimée existe)
-    if (!isCutout) {
+    const innerVisual = panel.visual && panel.visual.assetId ? panel.visual : null;
+    const outerVisual = panel.outerVisual && panel.outerVisual.assetId ? panel.outerVisual : null;
+    const innerCut = !!innerVisual && innerVisual.alphaMode === 'cutout';
+    const outerCut = !!outerVisual && outerVisual.alphaMode === 'cutout';
+    // Une face en découpe remplace le corps : le panneau devient une silhouette découpée
+    const hasBody = !innerCut && !outerCut;
+
+    if (hasBody) {
       const bodyMat = this.mat(
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(spec.baseColor),
@@ -626,57 +633,53 @@ export class RoomModel {
       group.add(body);
     }
 
-    // Face avant (visuel baké : impression opaque ou découpe alpha)
-    const frontTex =
-      visual && getCachedImage(visual.assetId)
-        ? getPanelFrontTexture({
-            assetId: visual.assetId,
-            panelWidth: panel.width,
-            panelHeight: panel.height,
-            fit: visual.fit,
-            alphaMode: visual.alphaMode,
-            baseColor: spec.baseColor
-          })
-        : null;
-
-    let frontMat: THREE.MeshStandardMaterial;
-    if (frontTex) {
-      frontMat = this.mat(
+    const addFace = (visual: PanelVisual | null, face: 'inner' | 'outer') => {
+      if (!visual || !visual.assetId || !getCachedImage(visual.assetId)) return;
+      const tex = getPanelFrontTexture({
+        assetId: visual.assetId,
+        panelWidth: panel.width,
+        panelHeight: panel.height,
+        fit: visual.fit,
+        alphaMode: visual.alphaMode,
+        baseColor: spec.baseColor
+      });
+      if (!tex) return;
+      const isCutout = visual.alphaMode === 'cutout';
+      const mat = this.mat(
         new THREE.MeshStandardMaterial({
-          map: frontTex,
+          map: tex,
           transparent: isCutout,
           alphaTest: isCutout ? 0.02 : 0,
           roughness: spec.roughness,
           metalness: spec.metalness,
           side: isCutout ? THREE.DoubleSide : THREE.FrontSide,
           emissive: panel.material === 'backlit' ? new THREE.Color(0xffffff) : undefined,
-          emissiveMap: panel.material === 'backlit' ? frontTex : null,
+          emissiveMap: panel.material === 'backlit' ? tex : null,
           emissiveIntensity: panel.material === 'backlit' ? 0.4 : 0
         })
       );
-    } else {
-      frontMat = this.mat(
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(spec.baseColor),
-          roughness: spec.roughness,
-          metalness: spec.metalness,
-          side: isCutout ? THREE.DoubleSide : THREE.FrontSide
-        })
+      const mesh = new THREE.Mesh(
+        this.geo(new THREE.PlaneGeometry(panel.width, panel.height)),
+        mat
       );
-    }
+      const z = depth / 2 + 0.002;
+      if (face === 'inner') {
+        mesh.position.set(0, 0, z);
+      } else {
+        mesh.position.set(0, 0, -z);
+        mesh.rotation.y = Math.PI;
+      }
+      mesh.castShadow = false;
+      mesh.receiveShadow = !isCutout;
+      mesh.userData.entity = entity;
+      mesh.userData.face = face;
+      group.add(mesh);
+    };
 
-    const frontZ = isCutout ? 0 : depth / 2 + 0.002;
-    const front = new THREE.Mesh(
-      this.geo(new THREE.PlaneGeometry(panel.width, panel.height)),
-      frontMat
-    );
-    front.position.set(0, 0, frontZ);
-    front.castShadow = false;
-    front.receiveShadow = !isCutout;
-    front.userData.entity = entity;
-    group.add(front);
+    addFace(innerVisual, 'inner');
+    addFace(outerVisual, 'outer');
 
-    // Bords (alu / bois) : cadre fin autour de la face avant
+    // Bords (alu / bois) : cadre périphérique visible des deux faces
     if (panel.trim !== 'none') {
       const trimSpec = PANEL_TRIMS[panel.trim];
       const trimMat = this.mat(
@@ -687,13 +690,13 @@ export class RoomModel {
         })
       );
       const bar = 0.035;
-      const zTrim = (isCutout ? 0 : depth / 2) + 0.012;
+      const barDepth = Math.max(depth, 0.05) + 0.02;
       const addTrim = (w: number, h: number, x: number, y: number) => {
         const mesh = new THREE.Mesh(
-          this.geo(new THREE.BoxGeometry(w, h, 0.026)),
+          this.geo(new THREE.BoxGeometry(w, h, barDepth)),
           trimMat
         );
-        mesh.position.set(x, y, zTrim);
+        mesh.position.set(x, y, 0);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.userData.entity = entity;
@@ -746,8 +749,6 @@ export class RoomModel {
     this.materials.forEach((m) => m.dispose());
     this.geometries = [];
     this.materials = [];
-    this.wallRecords = [];
-    this.panelRecords = [];
-    this.rv = null;
+    this.assetData = {};
   }
 }

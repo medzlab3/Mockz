@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AssetMeta, SpaceProject } from '../types';
 import { convertPdfToImages } from '../../utils/pdfProcessor';
+import { prepareSvgSource } from '../utils/svg';
 
 // ─────────────────────────────────────────────────────────────
 //  Bibliothèque de visuels : IndexedDB (images pleine résolution)
@@ -222,7 +223,25 @@ export async function importAssetFiles(files: File[]): Promise<ImportedAsset[]> 
   for (const file of files) {
     const isPdf =
       file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const isSvg =
+      file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
     try {
+      if (isSvg) {
+        const raw = await file.text();
+        const prep = prepareSvgSource(raw);
+        const id = await hashDataUrl(prep.dataUrl);
+        const meta: AssetMeta = {
+          id,
+          name: file.name,
+          mime: 'image/svg+xml',
+          width: prep.width,
+          height: prep.height,
+          hasAlpha: true
+        };
+        await putStoredAsset({ id, meta, dataUrl: prep.dataUrl });
+        results.push({ meta, dataUrl: prep.dataUrl });
+        continue;
+      }
       if (isPdf) {
         const pdf = await convertPdfToImages(file);
         for (let i = 0; i < pdf.pages.length; i++) {
@@ -268,23 +287,29 @@ export function useSpaceAssets(
 
   useEffect(() => {
     let cancelled = false;
+    const claimed: string[] = [];
     const missing = assetsMeta.filter((m) => !loadedRef.current.has(m.id));
     if (missing.length === 0) return;
     (async () => {
       for (const meta of missing) {
         loadedRef.current.add(meta.id);
+        claimed.push(meta.id);
         try {
           const stored = await getStoredAsset(meta.id);
           if (stored && !cancelled) {
             setAssetData((prev) => (prev[meta.id] ? prev : { ...prev, [meta.id]: stored.dataUrl }));
+          } else if (!stored) {
+            loadedRef.current.delete(meta.id);
           }
         } catch {
-          /* ignore */
+          loadedRef.current.delete(meta.id);
         }
       }
     })();
     return () => {
       cancelled = true;
+      // Libère les ids non confirmés pour que le prochain effet (StrictMode) les recharge
+      for (const id of claimed) loadedRef.current.delete(id);
     };
   }, [assetsMeta]);
 
@@ -327,8 +352,19 @@ export function useSpaceAssets(
         assets: prev.assets.filter((a) => a.id !== id),
         runs: prev.runs.map((run) => ({
           ...run,
-          panels: run.panels.map((p) => (p.visual?.assetId === id ? { ...p, visual: null } : p))
-        }))
+          panels: run.panels.map((p) => ({
+            ...p,
+            visual: p.visual?.assetId === id ? null : p.visual,
+            outerVisual: p.outerVisual?.assetId === id ? null : p.outerVisual ?? null
+          }))
+        })),
+        venue: {
+          ...prev.venue,
+          door:
+            prev.venue.door.svgAssetId === id
+              ? { ...prev.venue.door, svgAssetId: null }
+              : prev.venue.door
+        }
       }));
     },
     [mutateProject]

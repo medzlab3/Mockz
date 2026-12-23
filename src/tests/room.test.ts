@@ -196,6 +196,7 @@ describe('sanitizeVenue', () => {
       wallHeight: 1,
       floor: 'concrete',
       walls: 'white',
+      hiddenWalls: ['n', 'circle', 'n'],
       door: { ...DEFAULT_DOOR, wall: 'circle', offset: 2, width: 9, height: 5 }
     });
     expect(dirty.area).toBe(4);
@@ -205,6 +206,7 @@ describe('sanitizeVenue', () => {
     expect(dirty.door.width).toBeLessThanOrEqual(2.2);
     expect(dirty.door.height).toBeLessThanOrEqual(dirty.wallHeight);
     expect(dirty.door.offset).toBeLessThanOrEqual(1);
+    expect(dirty.hiddenWalls).toEqual(['n']);
   });
 
   it('passe le mur de porte à circle pour un espace circulaire', () => {

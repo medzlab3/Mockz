@@ -12,8 +12,8 @@ export type FloorMaterialId = 'concrete' | 'oak' | 'red' | 'dark';
 export type WallMaterialId = 'white' | 'warm';
 export type Ambience = 'studio' | 'gallery' | 'night';
 
-/** Entrée designée — aucune porte battante standard */
-export type DoorDesign = 'frame' | 'portal' | 'arch' | 'tower';
+/** Entrée designée — aucune porte battante standard. `svg` = portail vectoriel importé. */
+export type DoorDesign = 'frame' | 'portal' | 'arch' | 'tower' | 'svg';
 
 export interface DoorSpec {
   wall: WallId;
@@ -27,6 +27,10 @@ export interface DoorSpec {
   color: string;
   /** Enseigne affichée sur le bandeau (vide = pas d'enseigne) */
   sign: string;
+  /** Asset SVG (design === 'svg') — chemin vectoriel extrudé */
+  svgAssetId?: string | null;
+  /** Hauteur cible du portail SVG en mètres */
+  svgHeight?: number;
 }
 
 export interface VenueSpec {
@@ -39,6 +43,8 @@ export interface VenueSpec {
   door: DoorSpec;
   floor: FloorMaterialId;
   walls: WallMaterialId;
+  /** Murs de la pièce masqués (les panneaux font alors office de mur) */
+  hiddenWalls: WallId[];
 }
 
 // ── Entités prévues pour les phases suivantes (déjà typées) ──
@@ -60,7 +66,10 @@ export interface Panel {
   height: number;
   material: 'pvc' | 'forex' | 'wood' | 'acrylic' | 'backlit';
   trim: 'none' | 'alu' | 'wood';
+  /** Visuel face intérieure (pièce) */
   visual: PanelVisual | null;
+  /** Visuel face extérieure (hors pièce) — indépendant */
+  outerVisual?: PanelVisual | null;
   label?: string;
 }
 
@@ -156,7 +165,9 @@ export const DEFAULT_DOOR: DoorSpec = {
   height: 2.1,
   design: 'frame',
   color: '#ffc300',
-  sign: ''
+  sign: '',
+  svgAssetId: null,
+  svgHeight: 2.6
 };
 
 export const DEFAULT_VENUE: VenueSpec = {
@@ -167,6 +178,7 @@ export const DEFAULT_VENUE: VenueSpec = {
   door: { ...DEFAULT_DOOR },
   floor: 'concrete',
   walls: 'white',
+  hiddenWalls: []
 };
 
 export const DEFAULT_TOUR: Tour = {

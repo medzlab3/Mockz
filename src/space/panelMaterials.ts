@@ -35,11 +35,12 @@ export const PANEL_TRIMS: Record<Panel['trim'], { label: string; color: string; 
 
 export const PANEL_TRIM_ORDER: Array<Panel['trim']> = ['none', 'alu', 'wood'];
 
-export const DOOR_DESIGNS: Array<{ id: 'frame' | 'portal' | 'arch' | 'tower'; label: string }> = [
+export const DOOR_DESIGNS: Array<{ id: 'frame' | 'portal' | 'arch' | 'tower' | 'svg'; label: string }> = [
   { id: 'frame', label: 'Cadre' },
   { id: 'portal', label: 'Portique' },
   { id: 'arch', label: 'Arche' },
-  { id: 'tower', label: 'Tours' }
+  { id: 'tower', label: 'Tours' },
+  { id: 'svg', label: 'SVG' }
 ];
 
 export const DOOR_COLORS = [

@@ -120,7 +120,7 @@ export const SpaceStudio: React.FC = () => {
   }, []);
 
   const handleDropFilesOnPanel = useCallback(
-    async (panelId: string | null, files: File[]) => {
+    async (panelId: string | null, files: File[], face: 'inner' | 'outer') => {
       const metas = await importFiles(files);
       if (metas.length === 0) {
         showToast('Aucun visuel importable dans ce fichier');
@@ -130,14 +130,16 @@ export const SpaceStudio: React.FC = () => {
         const ids = metas.map((m) => m.id);
         mutateProject((prev) => ({
           ...prev,
-          runs: assignAssetsFromPanel(prev.runs, panelId, ids)
+          runs: assignAssetsFromPanel(prev.runs, panelId, ids, face)
         }));
         setSelectedPanelId(panelId);
         setSidebarTab('panels');
         showToast(
           metas.length > 1
             ? `${metas.length} visuels déposés à partir de ce panneau`
-            : 'Visuel déposé sur le panneau'
+            : face === 'outer'
+              ? 'Visuel déposé sur la face extérieure'
+              : 'Visuel déposé sur la face intérieure'
         );
       } else {
         setSidebarTab('assets');
@@ -187,7 +189,7 @@ export const SpaceStudio: React.FC = () => {
                 Mockz Espace
               </span>
               <span className="hidden rounded-full border border-gold-400/25 bg-gold-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-gold-400 sm:inline sm:text-[10px]">
-                Phase 2 · Panneaux &amp; visuels
+                Phase 3 · Panneaux double-face &amp; SVG
               </span>
             </div>
             <p className="hidden text-[11px] text-dark-400 md:block">
