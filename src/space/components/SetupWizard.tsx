@@ -10,9 +10,7 @@ import {
   Upload,
   Plus,
   Trash2,
-  Image as ImageIcon,
-  Eye,
-  EyeOff
+  Image as ImageIcon
 } from 'lucide-react';
 import {
   Ambience,
@@ -32,7 +30,6 @@ import {
   getDoorOffsetRange,
   getDoorPlacement,
   getWallFrame,
-  getWallIdsForShape,
   getWallLength,
   LIMITS,
   resolveVenue
@@ -43,6 +40,7 @@ import { CHECKER_STYLE } from './uiStyles';
 import { Collapsible } from './Collapsible';
 import { ColorField } from './ColorField';
 import { AssetPickerModal } from './AssetPickerModal';
+import { SidebarHeader } from './SidebarHeader';
 
 // ─────────────────────────────────────────────────────────────
 //  Assistant — Espace : forme, dimensions, entrées (multi-portes),
@@ -337,12 +335,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const sectionToggle = (id: 'space' | 'doors' | 'finish') => () =>
     setOpenSection((prev) => (prev === id ? null : id));
 
-  const allWallIds = getWallIdsForShape(venue.shape);
-  const allWallsHidden =
-    allWallIds.length > 0 && allWallIds.every((w) => venue.hiddenWalls.includes(w));
-  const toggleAllWalls = () =>
-    onVenue({ hiddenWalls: allWallsHidden ? [] : [...allWallIds] });
-
   useEffect(() => {
     if (activeDoorIndex > venue.doors.length - 1) {
       setActiveDoorIndex(Math.max(0, venue.doors.length - 1));
@@ -456,12 +448,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
   return (
     <div className="flex flex-col">
-      {/* En-tête */}
-      <div className="border-b border-dark-700/60 p-5 pb-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-            Configuration
-          </span>
+      <SidebarHeader
+        eyebrow="Configuration"
+        title="Espace & entrées"
+        description="Forme, entrées et finitions — mis à jour en direct."
+        action={
           <button
             type="button"
             onClick={() =>
@@ -470,21 +461,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 doors: DEFAULT_VENUE.doors.map((d) => ({ ...d }))
               })
             }
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
             title="Réinitialiser l'espace"
           >
             <RotateCcw className="h-3 w-3" />
             Réinitialiser
           </button>
-        </div>
-        <h2 className="mt-1.5 text-lg font-bold tracking-tight text-dark-50">Espace &amp; entrées</h2>
-        <p className="mt-1 text-xs leading-relaxed text-dark-400">
-          Forme, dimensions, portes et finitions — tout est personnalisable et mis à jour en
-          direct.
-        </p>
-      </div>
+        }
+      />
 
-      <div className="space-y-3 p-4">
+      <div className="px-4 pb-4 pt-1">
         {/* Espace */}
         <Collapsible
           title="Espace"
@@ -587,7 +573,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             )}
           </div>
 
-          <p className="mt-2 text-[10px] leading-relaxed text-dark-500">
+          <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
             {venue.shape === 'rect'
               ? `Emprise ${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m · ratio ${fmt(rv.width / rv.depth, 2)} · périmètre ${fmt(rv.perimeter, 1)} m`
               : venue.shape === 'square'
@@ -657,7 +643,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               onSelectDoor={setActiveDoorIndex}
               onDoor={onDoor}
             />
-            <p className="mt-2 text-[10px] leading-relaxed text-dark-500">
+            <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
               Cliquez sur le plan pour déplacer l'entrée active : le mur et la position
               s'ajustent. Les autres entrées restent visibles.
             </p>
@@ -687,7 +673,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           )}
 
           <div className="mt-3">
-            <span className="text-[10px] font-semibold text-dark-500">Style d'entrée</span>
+            <span className="text-[10px] font-semibold text-dark-400">Style d'entrée</span>
             <div className="mt-1.5 grid grid-cols-5 gap-1">
               {DOOR_DESIGNS.map((design) => {
                 const active = door.design === design.id;
@@ -698,7 +684,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     onClick={() => onDoor({ design: design.id })}
                     aria-pressed={active}
                     title={`Entrée ${design.label}`}
-                    className={`flex flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-[9px] font-semibold transition-colors ${
+                    className={`flex flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-[10px] font-semibold transition-colors ${
                       active
                         ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
                         : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
@@ -723,13 +709,44 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               </div>
 
               <div className="mt-3">
-                <span className="text-[10px] font-semibold text-dark-500">
-                  Enseigne du bandeau
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-dark-400">
+                    Enseigne du bandeau
+                  </span>
+                  <div className="flex rounded-lg border border-dark-800 bg-dark-950/60 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onDoor({ signAssetId: null })}
+                      aria-pressed={!door.signAssetId}
+                      className={`rounded-md px-2 py-1 text-[10px] font-bold transition-colors ${
+                        !door.signAssetId
+                          ? 'bg-gold-400/15 text-gold-400'
+                          : 'text-dark-400 hover:text-dark-100'
+                      }`}
+                    >
+                      Texte
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!door.signAssetId) setLogoPickerOpen(true);
+                      }}
+                      aria-pressed={!!door.signAssetId}
+                      className={`rounded-md px-2 py-1 text-[10px] font-bold transition-colors ${
+                        door.signAssetId
+                          ? 'bg-gold-400/15 text-gold-400'
+                          : 'text-dark-400 hover:text-dark-100'
+                      }`}
+                    >
+                      Logo
+                    </button>
+                  </div>
+                </div>
+
                 {door.signAssetId && signAsset ? (
-                  <div className="mt-1.5 flex items-center gap-2.5 rounded-xl border border-dark-700/70 bg-dark-950/60 p-2">
+                  <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-dark-700/70 bg-dark-950/60 p-2">
                     <div
-                      className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg"
+                      className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-lg"
                       style={CHECKER_STYLE}
                     >
                       {signAssetData && (
@@ -741,13 +758,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[11px] font-semibold text-dark-200">
+                      <p className="truncate text-[11px] font-semibold text-dark-100">
                         {signAsset.name}
                       </p>
-                      <p className="text-[9px] text-dark-500">
-                        Logo sur le bandeau · fond couleur de marque
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-3">
+                      <div className="mt-0.5 flex items-center gap-3">
                         <button
                           type="button"
                           onClick={() => setLogoPickerOpen(true)}
@@ -765,6 +779,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       </div>
                     </div>
                   </div>
+                ) : door.signAssetId ? (
+                  <button
+                    type="button"
+                    onClick={() => setLogoPickerOpen(true)}
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-dark-600 px-3 py-2.5 text-[11px] font-semibold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    Choisir un logo
+                  </button>
                 ) : (
                   <>
                     <input
@@ -773,7 +796,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       maxLength={42}
                       placeholder="Ex. VILLAGE MAGGI"
                       onChange={(e) => onDoor({ sign: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-sm font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-600 focus:border-gold-400/60"
+                      className="mt-2 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-[13px] font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-400 focus:border-gold-400/60"
                     />
                     <div className="mt-2.5">
                       <ColorField
@@ -782,14 +805,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                         onChange={(textColor) => onDoor({ textColor })}
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setLogoPickerOpen(true)}
-                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-dark-700/70 bg-dark-900 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-                    >
-                      <ImageIcon className="h-3 w-3" />
-                      Utiliser un logo / une image à la place du texte
-                    </button>
                   </>
                 )}
               </div>
@@ -798,7 +813,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
           {door.design === 'svg' && (
             <div className="mt-3">
-              <span className="text-[10px] font-semibold text-dark-500">
+              <span className="text-[10px] font-semibold text-dark-400">
                 Portail vectoriel SVG (Illustrator)
               </span>
               {door.svgAssetId && assetData[door.svgAssetId] ? (
@@ -817,7 +832,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     <p className="text-[11px] font-semibold text-dark-200">
                       Portail SVG importé
                     </p>
-                    <p className="text-[9px] leading-relaxed text-dark-500">
+                    <p className="text-[10px] leading-relaxed text-dark-400">
                       Extrudé en volume (18 cm) : formes pleines et couleurs conservées.
                     </p>
                     <div className="mt-1.5 flex items-center gap-3">
@@ -873,7 +888,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   />
                 </div>
               )}
-              <p className="mt-2 text-[9px] leading-relaxed text-dark-500">
+              <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
                 Dans Illustrator : textes convertis en contours, contours développés (formes
                 pleines). Les dégradés et images bitmap ne sont pas extrudés (la couleur de
                 marque prend le relais).
@@ -920,46 +935,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           </div>
         </Collapsible>
 
-        {/* Finitions & ambiance */}
+        {/* Finitions */}
         <Collapsible
-          title="Finitions & ambiance"
-          summary={`${FLOOR_LABELS[venue.floor]} · ${WALL_LABELS[venue.walls]} · ${AMBIENCE_LABELS[ambience]}${allWallsHidden ? ' · murs masqués' : ''}`}
+          title="Finitions"
+          summary={`${FLOOR_LABELS[venue.floor]} · ${WALL_LABELS[venue.walls]} · ${AMBIENCE_LABELS[ambience]}`}
           open={openSection === 'finish'}
           onToggle={sectionToggle('finish')}
         >
           <div className="space-y-3">
-            {/* Murs de la pièce : un seul clic masque tous les murs, quelle que soit la forme */}
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-dark-700/60 bg-dark-950/40 px-3 py-2">
-              <div className="min-w-0">
-                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-dark-300">
-                  {allWallsHidden ? (
-                    <EyeOff className="h-3.5 w-3.5 flex-shrink-0 text-gold-400" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5 flex-shrink-0 text-dark-400" />
-                  )}
-                  Murs de la pièce
-                </span>
-                <p className="text-[9px] leading-snug text-dark-500">
-                  {allWallsHidden
-                    ? 'Masqués : les panneaux font le mur (tailles conservées).'
-                    : 'Visibles derrière les panneaux. Un clic masque tous les murs.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={toggleAllWalls}
-                aria-pressed={allWallsHidden}
-                className={`flex-shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
-                  allWallsHidden
-                    ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
-                    : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
-                }`}
-              >
-                {allWallsHidden ? 'Masqués' : 'Visibles'}
-              </button>
-            </div>
             <div>
-              <span className="text-[10px] font-semibold text-dark-500">Sol</span>
+              <span className="text-[11px] font-semibold text-dark-400">Sol</span>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 {(Object.keys(FLOOR_LABELS) as Array<keyof typeof FLOOR_LABELS>).map((id) => (
                   <button
@@ -979,7 +964,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               </div>
             </div>
             <div>
-              <span className="text-[10px] font-semibold text-dark-500">Murs</span>
+              <span className="text-[10px] font-semibold text-dark-400">Murs</span>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 {(Object.keys(WALL_LABELS) as Array<keyof typeof WALL_LABELS>).map((id) => (
                   <button
@@ -999,7 +984,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               </div>
             </div>
             <div>
-              <span className="text-[10px] font-semibold text-dark-500">Ambiance lumineuse</span>
+              <span className="text-[10px] font-semibold text-dark-400">Ambiance lumineuse</span>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {AMBIENCES.map((item) => {
                   const Icon = item.icon;

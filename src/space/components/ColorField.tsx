@@ -40,7 +40,7 @@ export const ColorField: React.FC<ColorFieldProps> = ({
 
   return (
     <div>
-      <span className="text-[10px] font-semibold text-dark-500">{label}</span>
+      <span className="text-[10px] font-semibold text-dark-400">{label}</span>
       <div className="mt-1.5 flex items-center gap-1.5">
         {presets.map((preset) => {
           const active = safe.toLowerCase() === preset.value.toLowerCase();
@@ -80,7 +80,7 @@ export const ColorField: React.FC<ColorFieldProps> = ({
         </label>
 
         <div className="flex min-w-0 flex-1 items-center rounded-lg border border-dark-700/70 bg-dark-950/70 px-2 transition-colors focus-within:border-gold-400/60">
-          <span className="font-mono text-[10px] text-dark-500">#</span>
+          <span className="font-mono text-[10px] text-dark-400">#</span>
           <input
             type="text"
             value={draft}

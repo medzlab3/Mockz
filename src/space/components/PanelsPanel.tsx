@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
   Layers,
   Minus,
@@ -42,6 +44,7 @@ import { NumberField, fmtNumber } from './NumberField';
 import { CHECKER_STYLE, WALL_LABELS, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
 import { Collapsible } from './Collapsible';
+import { SidebarHeader } from './SidebarHeader';
 
 interface PanelsPanelProps {
   project: SpaceProject;
@@ -98,6 +101,15 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   useEffect(() => {
     setActiveFace('inner');
   }, [selectedPanelId]);
+
+  // Garder la vignette du panneau sélectionné visible dans la bande horizontale
+  useEffect(() => {
+    if (!selectedPanelId) return;
+    const el = document.querySelector(`[data-panel-card="${selectedPanelId}"]`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    }
+  }, [selectedPanelId, wall]);
 
   const run = project.runs.find((r) => r.wall === wall) ?? null;
   const layout = run ? layoutRun(rv, run) : null;
@@ -393,47 +405,42 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   };
 
   const totalOnWall = run?.panels.length ?? 0;
+  const totalPanels = project.runs.reduce((acc, r) => acc + r.panels.length, 0);
 
   return (
     <div className="flex flex-col">
-      {/* En-tête */}
-      <div className="border-b border-dark-700/60 p-5">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-              Habillage
-            </span>
-            <h2 className="mt-1.5 text-lg font-bold tracking-tight text-dark-50">Panneaux</h2>
-          </div>
+      <SidebarHeader
+        eyebrow="Habillage"
+        title="Panneaux"
+        meta={totalPanels > 0 ? `${totalPanels}` : undefined}
+        description="Visuels double-face, tailles et matériaux — cliquez un panneau en 3D ou ci-dessous."
+        action={
           <button
             type="button"
             onClick={loadDemo}
             disabled={demoBusy}
             title="Charger un exemple visuel complet"
-            className="mt-1 inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-gold-400/30 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-50"
+            className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
           >
             <Sparkles className="h-3 w-3" />
             {demoBusy ? '…' : 'Démo'}
           </button>
-        </div>
-        <p className="mt-1 text-xs leading-relaxed text-dark-400">
-          Panneaux éditables double-face (intérieur / extérieur), visuels et transparence.
-          Cliquez un panneau en 3D ou ci-dessous.
-        </p>
-      </div>
+        }
+      />
 
-      <div className="space-y-4 p-5">
+      <div className="pb-4">
         {project.runs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-dark-600 bg-dark-950/40 p-5 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-gold-400/20 bg-gold-400/10 text-gold-400">
+          <div className="p-4">
+          <div className="rounded-2xl border border-dashed border-dark-700/70 bg-dark-950/40 p-5 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-gold-400/20 bg-gold-400/10 text-gold-400">
               <Layers className="h-5 w-5" />
             </div>
             <p className="mt-3 text-sm font-bold text-dark-100">
               Aucun panneau pour l'instant
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-dark-400">
-              Créez automatiquement des panneaux de 1 m × 1 m sur tous les murs (la porte et son
-              entrée sont respectées), puis ajustez chaque panneau.
+              Créez des panneaux de 1 m sur tous les murs (entrées respectées), puis ajustez
+              chaque panneau.
             </p>
             <button
               type="button"
@@ -447,77 +454,91 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
               type="button"
               disabled={demoBusy}
               onClick={loadDemo}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-dark-700/70 bg-dark-900 px-4 py-2 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-[11px] font-semibold text-dark-300 transition-colors hover:text-gold-400 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
               {demoBusy ? 'Chargement de la démo…' : 'Charger une démo visuelle'}
             </button>
           </div>
+          </div>
         ) : (
           <>
-            {/* Murs */}
-            <div>
-              <span className="text-[10px] font-semibold text-dark-500">
-                {isCircle ? 'Mur de la pièce' : 'Mur'}
-              </span>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {walls.map((w) => {
-                  const wallRun = project.runs.find((r) => r.wall === w);
-                  const active = wall === w;
-                  const hidden = project.venue.hiddenWalls.includes(w);
-                  return (
+            {/* Mur actif + état global des murs */}
+            <div className="space-y-2 px-4 pt-4">
+              {!isCircle && (
+                <div className="grid grid-cols-4 gap-1 rounded-xl border border-dark-800/80 bg-dark-950/50 p-1">
+                  {walls.map((w) => {
+                    const wallRun = project.runs.find((r) => r.wall === w);
+                    const active = wall === w;
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setActiveWall(w)}
+                        aria-pressed={active}
+                        className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-gold-400/15 text-gold-400 shadow-sm'
+                            : 'text-dark-300 hover:bg-dark-800/70 hover:text-dark-100'
+                        }`}
+                      >
+                        <span className="truncate">{WALL_LABELS[w]}</span>
+                        {wallRun && (
+                          <span className="font-mono text-[10px] opacity-70">
+                            {wallRun.panels.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {run && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-[10px] text-dark-400">
+                    <span className="truncate font-semibold text-dark-300">
+                      {totalOnWall} panneau{totalOnWall > 1 ? 'x' : ''}
+                    </span>
+                    <span className="flex-shrink-0 font-mono">
+                      {fmtNumber(layout?.used ?? 0, 2)} / {fmtNumber(layout?.usable ?? 0, 2)} m
+                    </span>
+                  </div>
+                  <div className="flex flex-shrink-0 items-center gap-1">
                     <button
-                      key={w}
                       type="button"
-                      onClick={() => setActiveWall(w)}
-                      aria-pressed={active}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${
-                        active
+                      onClick={addPanel}
+                      title="Ajouter un panneau"
+                      aria-label="Ajouter un panneau"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 bg-dark-900 text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleAllWalls}
+                      aria-pressed={allWallsHidden}
+                      title={allWallsHidden ? 'Afficher tous les murs' : 'Masquer tous les murs'}
+                      className={`flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[10px] font-bold transition-colors ${
+                        allWallsHidden
                           ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
-                          : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                          : 'border-dark-700/70 bg-dark-900 text-dark-300 hover:border-dark-500 hover:text-dark-100'
                       }`}
                     >
-                      {WALL_LABELS[w]}
-                      {wallRun && (
-                        <span className="rounded bg-dark-950/60 px-1 font-mono text-[9px] opacity-80">
-                          {wallRun.panels.length}
-                        </span>
+                      {allWallsHidden ? (
+                        <EyeOff className="h-3 w-3" />
+                      ) : (
+                        <Eye className="h-3 w-3" />
                       )}
-                      {hidden && <span className="h-1.5 w-1.5 rounded-full bg-dark-500" />}
+                      {allWallsHidden ? 'Murs masqués' : 'Murs visibles'}
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Murs de la pièce : un seul clic masque / affiche tous les murs (toutes formes) */}
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-dark-700/60 bg-dark-950/40 px-3 py-2">
-              <div className="min-w-0">
-                <span className="text-[11px] font-semibold text-dark-300">
-                  Murs de la pièce
-                </span>
-                <p className="text-[9px] leading-snug text-dark-500">
-                  {allWallsHidden
-                    ? 'Masqués : les panneaux font le mur (tailles conservées).'
-                    : 'Un clic masque tous les murs, quelle que soit la forme.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={toggleAllWalls}
-                aria-pressed={allWallsHidden}
-                className={`flex-shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
-                  allWallsHidden
-                    ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
-                    : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
-                }`}
-              >
-                {allWallsHidden ? 'Masqués' : 'Visibles'}
-              </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {!run ? (
-              <div className="rounded-2xl border border-dashed border-dark-600 bg-dark-950/40 p-4 text-center">
+              <div className="mx-4 mt-4 rounded-2xl border border-dashed border-dark-700/70 bg-dark-950/40 p-4 text-center">
                 <p className="text-[11px] font-semibold text-dark-200">
                   Pas de panneaux sur ce mur
                 </p>
@@ -532,173 +553,142 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
               </div>
             ) : (
               <>
-                {/* Stats */}
-                <div className="flex items-center justify-between gap-2 text-[10px]">
-                  <span className="font-semibold text-dark-300">
-                    {totalOnWall} panneau{totalOnWall > 1 ? 'x' : ''}
-                  </span>
-                  <span className="font-mono text-dark-500">
-                    {fmtNumber(layout?.used ?? 0, 2)} / {fmtNumber(layout?.usable ?? 0, 2)} m
-                  </span>
-                </div>
-
-                {/* Débordement (sécurité — ne devrait plus arriver) */}
-                {layout && layout.overflow > 0.02 && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-2.5 text-[10px] text-red-300">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-                    <div className="flex-1">
-                      <p className="font-semibold">
-                        Débordement de {fmtNumber(layout.overflow, 2)} m sur ce mur.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={redistribute}
-                        className="mt-1 underline transition-colors hover:text-red-200"
-                      >
-                        Ajuster les largeurs automatiquement
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Bande de panneaux */}
-                <div className="custom-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
-                  {(layout?.placed ?? []).map((placed) => {
-                    const p = placed.panel;
-                    const active = p.id === selectedPanelId;
-                    const thumbVisual = p.visual ?? p.outerVisual ?? null;
-                    const dataUrl = thumbVisual ? assetData[thumbVisual.assetId] : undefined;
-                    return (
-                      <div key={p.id} className="relative h-[108px] w-[80px] flex-shrink-0">
+                {/* Débordement & bande de panneaux */}
+                <div className="space-y-2 px-4 pt-3">
+                  {layout && layout.overflow > 0.02 && (
+                    <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-2.5 text-[10px] text-red-300">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                      <div className="flex-1">
+                        <p className="font-semibold">
+                          Débordement de {fmtNumber(layout.overflow, 2)} m sur ce mur.
+                        </p>
                         <button
                           type="button"
-                          onClick={() => onSelectPanel(p.id)}
-                          title={`Panneau ${placed.index + 1} · ${fmtNumber(p.width * 100, 0)} × ${fmtNumber(p.height * 100, 0)} cm`}
-                          className={`flex h-full w-full flex-col rounded-xl border p-1.5 text-left transition-all ${
-                            active
-                              ? 'border-gold-400 bg-gold-400/10 shadow-lg shadow-gold-500/10'
-                              : placed.overflow
-                                ? 'border-red-500/50 bg-dark-950/50'
-                                : 'border-dark-700/70 bg-dark-950/50 hover:border-dark-500'
-                          }`}
+                          onClick={redistribute}
+                          className="mt-1 underline transition-colors hover:text-red-200"
                         >
-                          <div
-                            className="relative h-[72px] w-full overflow-hidden rounded-lg"
-                            style={CHECKER_STYLE}
-                          >
-                            {dataUrl ? (
-                              <img
-                                src={dataUrl}
-                                alt=""
-                                className="h-full w-full object-contain"
-                                draggable={false}
-                              />
-                            ) : (
-                              <div className="flex h-full items-center justify-center text-dark-600">
-                                <ImageIcon className="h-4 w-4" />
-                              </div>
-                            )}
-                            {p.outerVisual?.assetId && (
-                              <span
-                                className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-dark-950 bg-gold-400"
-                                title="Visuel face extérieure"
-                              />
-                            )}
-                          </div>
-                          <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] font-mono">
-                            <span className={active ? 'text-gold-400' : 'text-dark-400'}>
-                              #{placed.index + 1}
-                            </span>
-                            <span className="text-dark-500">
-                              {fmtNumber(p.width * 100, 0)}×{fmtNumber(p.height * 100, 0)}
-                            </span>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removePanelById(p.id);
-                          }}
-                          title={`Retirer le panneau ${placed.index + 1}`}
-                          aria-label={`Retirer le panneau ${placed.index + 1}`}
-                          className="absolute right-0.5 top-0.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-dark-700 bg-dark-950/90 text-dark-300 shadow transition-colors hover:border-red-500/50 hover:text-red-400"
-                        >
-                          <X className="h-3 w-3" />
+                          Ajuster les largeurs automatiquement
                         </button>
                       </div>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={addPanel}
-                    title="Ajouter un panneau"
-                    className="flex h-[108px] w-[80px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-dark-600 bg-dark-950/30 text-[10px] font-semibold text-dark-400 transition-colors hover:border-gold-400/50 hover:text-gold-400"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Ajouter
-                  </button>
+                    </div>
+                  )}
+
+                  <div className="relative">
+                    <div className="custom-scrollbar flex gap-2 overflow-x-auto pb-1.5 pr-4">
+                      {(layout?.placed ?? []).map((placed) => {
+                        const p = placed.panel;
+                        const active = p.id === selectedPanelId;
+                        const thumbVisual = p.visual ?? p.outerVisual ?? null;
+                        const dataUrl = thumbVisual ? assetData[thumbVisual.assetId] : undefined;
+                        return (
+                          <div
+                            key={p.id}
+                            data-panel-card={p.id}
+                            className="group relative h-[104px] w-[76px] flex-shrink-0"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectPanel(p.id)}
+                              title={`Panneau ${placed.index + 1} · ${fmtNumber(p.width * 100, 0)} × ${fmtNumber(p.height * 100, 0)} cm`}
+                              className={`flex h-full w-full flex-col rounded-xl border p-1 text-left transition-colors ${
+                                active
+                                  ? 'border-gold-400/80 bg-gold-400/[0.08]'
+                                  : placed.overflow
+                                    ? 'border-red-500/50 bg-dark-950/50'
+                                    : 'border-dark-800/80 bg-dark-950/50 hover:border-dark-600'
+                              }`}
+                            >
+                              <div
+                                className="relative h-[70px] w-full overflow-hidden rounded-lg"
+                                style={CHECKER_STYLE}
+                              >
+                                {dataUrl ? (
+                                  <img
+                                    src={dataUrl}
+                                    alt=""
+                                    className="h-full w-full object-contain"
+                                    draggable={false}
+                                  />
+                                ) : (
+                                  <div className="flex h-full items-center justify-center text-dark-600">
+                                    <ImageIcon className="h-4 w-4" />
+                                  </div>
+                                )}
+                                {p.outerVisual?.assetId && (
+                                  <span
+                                    className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-dark-950 bg-gold-400"
+                                    title="Visuel face extérieure"
+                                  />
+                                )}
+                              </div>
+                              <div className="mt-1 flex items-center justify-between px-0.5 font-mono text-[10px]">
+                                <span className={active ? 'text-gold-400' : 'text-dark-400'}>
+                                  #{placed.index + 1}
+                                </span>
+                                <span className="text-dark-400">
+                                  {fmtNumber(p.width * 100, 0)}×{fmtNumber(p.height * 100, 0)}
+                                </span>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removePanelById(p.id);
+                              }}
+                              title={`Retirer le panneau ${placed.index + 1}`}
+                              aria-label={`Retirer le panneau ${placed.index + 1}`}
+                              className={`absolute right-0.5 top-0.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-dark-700 bg-dark-950/90 text-dark-300 shadow transition-opacity hover:border-red-500/50 hover:text-red-400 focus-visible:opacity-100 ${
+                                active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                              }`}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {(layout?.placed.length ?? 0) > 4 && (
+                      <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-dark-900 to-transparent" />
+                    )}
+                  </div>
                 </div>
 
-                {/* Taille générale */}
+                <div className="px-4">
+                {/* Taille des panneaux */}
                 <Collapsible
-                  title="Taille générale"
-                  summary={`${fmtNumber((layout?.placed[0]?.panel.width ?? 1) * 100, 0)} × ${fmtNumber((layout?.placed[0]?.panel.height ?? 1) * 100, 0)} cm · ${sizeScope === 'all' ? 'tous les murs' : WALL_LABELS[wall]}`}
+                  title="Taille des panneaux"
+                  summary={`${fmtNumber((layout?.placed[0]?.panel.width ?? 1) * 100, 0)} × ${fmtNumber((layout?.placed[0]?.panel.height ?? 1) * 100, 0)} cm · ${
+                    isCircle ? 'mur circulaire' : sizeScope === 'all' ? 'tous les murs' : WALL_LABELS[wall]
+                  }`}
                 >
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-dark-700/60 bg-dark-950/50 p-1">
-                    {(
-                      [
-                        ['wall', WALL_LABELS[wall]],
-                        ['all', 'Tous les murs']
-                      ] as const
-                    ).map(([scope, label]) => (
-                      <button
-                        key={scope}
-                        type="button"
-                        onClick={() => setSizeScope(scope)}
-                        aria-pressed={sizeScope === scope}
-                        className={`rounded-lg px-2 py-1.5 text-[10px] font-bold transition-colors ${
-                          sizeScope === scope
-                            ? 'bg-gold-400 text-dark-950'
-                            : 'text-dark-300 hover:bg-dark-800 hover:text-dark-100'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-2.5">
-                    <span className="text-[10px] font-semibold text-dark-500">
-                      Nombre de panneaux {sizeScope === 'all' ? '(chaque mur)' : '(ce mur)'}
-                    </span>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => changeAllCounts(-1)}
-                        disabled={totalOnWall <= 1}
-                        title="Retirer un panneau"
-                        aria-label="Retirer un panneau"
-                        className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-dark-700/70 bg-dark-900 text-dark-200 transition-colors hover:border-red-500/40 hover:text-red-400 disabled:cursor-default disabled:opacity-30"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="min-w-0 flex-1 rounded-xl border border-dark-700/70 bg-dark-950/60 px-3 py-2 text-center font-mono text-sm font-bold text-dark-50">
-                        {totalOnWall}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => changeAllCounts(1)}
-                        title="Ajouter un panneau"
-                        aria-label="Ajouter un panneau"
-                        className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-gold-400/40 bg-gold-400/10 text-gold-400 transition-colors hover:bg-gold-400/20"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
+                  {!isCircle && (
+                    <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-dark-800 bg-dark-950/50 p-0.5">
+                      {(
+                        [
+                          ['wall', WALL_LABELS[wall]],
+                          ['all', 'Tous les murs']
+                        ] as const
+                      ).map(([scope, label]) => (
+                        <button
+                          key={scope}
+                          type="button"
+                          onClick={() => setSizeScope(scope)}
+                          aria-pressed={sizeScope === scope}
+                          className={`rounded-md px-2 py-1.5 text-[10px] font-bold transition-colors ${
+                            sizeScope === scope
+                              ? 'bg-gold-400/15 text-gold-400'
+                              : 'text-dark-400 hover:bg-dark-800 hover:text-dark-100'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                  </div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                  )}
+                  <div className={`grid grid-cols-2 gap-2.5 ${isCircle ? '' : 'mt-2.5'}`}>
                     <NumberField
-                      label="Largeur des panneaux"
+                      label="Largeur"
                       value={(layout?.placed[0]?.panel.width ?? 1) * 100}
                       onChange={applyAllWidths}
                       min={LIMITS.panelSizeMin * 100}
@@ -707,7 +697,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       decimals={0}
                     />
                     <NumberField
-                      label="Hauteur de tous"
+                      label="Hauteur"
                       value={(layout?.placed[0]?.panel.height ?? 1) * 100}
                       onChange={applyAllHeights}
                       min={LIMITS.panelSizeMin * 100}
@@ -716,37 +706,79 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       decimals={0}
                     />
                   </div>
-                  <p className="mt-1.5 text-[9px] leading-snug text-dark-500">
-                    <span className="font-semibold text-dark-400">Largeur :</span> chaque panneau
-                    vise cette largeur, le nombre s'adapte et le dernier panneau complète
-                    exactement le mur — les panneaux en trop sont retirés.{' '}
-                    <span className="font-semibold text-dark-400">Nombre :</span> largeurs
-                    réparties également. <span className="font-semibold text-dark-400">Hauteur :</span>{' '}
-                    libre de 5 cm à 15 m. Appliqué à{' '}
-                    {sizeScope === 'all' ? 'tous les murs' : `ce mur (${WALL_LABELS[wall]})`}.
+
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-dark-400">
+                      Nombre{sizeScope === 'all' && !isCircle ? ' par mur' : ''}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => changeAllCounts(-1)}
+                        disabled={totalOnWall <= 1}
+                        title="Retirer un panneau"
+                        aria-label="Retirer un panneau"
+                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-dark-800 bg-dark-900 text-dark-200 transition-colors hover:border-red-500/40 hover:text-red-400 disabled:cursor-default disabled:opacity-30"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-9 text-center font-mono text-[13px] font-bold text-dark-50">
+                        {totalOnWall}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => changeAllCounts(1)}
+                        title="Ajouter un panneau"
+                        aria-label="Ajouter un panneau"
+                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-dark-800 bg-dark-900 text-dark-200 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={redistribute}
+                        title="Répartir également sur le mur"
+                        aria-label="Répartir également sur le mur"
+                        className="ml-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-dark-800 bg-dark-900 text-dark-400 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                      >
+                        <Wand2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+                    <span className="font-semibold text-dark-300">Largeur</span> : le dernier panneau
+                    complète le mur.{' '}
+                    <span className="font-semibold text-dark-300">Nombre</span> : largeurs égales.
+                    Hauteur libre (5 cm – 15 m).
                   </p>
                 </Collapsible>
 
-                {/* Réglages du mur */}
+                {/* Options du mur */}
                 <Collapsible
-                  title="Réglages du mur"
-                  summary={`Piliers ${run.pillar ? `${fmtNumber(run.pillarWidth * 100, 0)} cm` : 'non'} · ${fmtNumber(layout?.usable ?? 0, 2)} m utiles`}
+                  title="Options du mur"
+                  summary={`Piliers ${run.pillar ? `${fmtNumber(run.pillarWidth * 100, 0)} cm` : 'non'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-dark-300">
+                    <span className="text-[11px] font-semibold text-dark-400">
                       Piliers entre panneaux
                     </span>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={run.pillar}
+                      aria-label="Piliers entre panneaux"
                       onClick={() => patchRun({ pillar: !run.pillar })}
-                      aria-pressed={run.pillar}
-                      className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                      className={`relative h-5 w-9 flex-shrink-0 rounded-full border transition-colors ${
                         run.pillar
-                          ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
-                          : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
+                          ? 'border-gold-400/60 bg-gold-400/25'
+                          : 'border-dark-700 bg-dark-900'
                       }`}
                     >
-                      {run.pillar ? 'Oui' : 'Non'}
+                      <span
+                        className={`absolute top-[2px] h-3.5 w-3.5 rounded-full transition-all ${
+                          run.pillar ? 'left-[18px] bg-gold-400' : 'left-[2px] bg-dark-400'
+                        }`}
+                      />
                     </button>
                   </div>
 
@@ -764,37 +796,33 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     </div>
                   )}
 
-                  <div className="mt-3 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={redistribute}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-                    >
-                      <Wand2 className="h-3.5 w-3.5" />
-                      Répartir sur le mur
-                    </button>
+                  <div className="mt-3 flex justify-end">
                     <button
                       type="button"
                       onClick={() => removeRunForWall(wall)}
-                      title="Retirer les panneaux de ce mur"
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2 text-[11px] font-semibold text-dark-300 transition-colors hover:border-red-500/40 hover:text-red-400"
+                      title="Retirer tous les panneaux de ce mur"
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] font-semibold text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
+                      Vider ce mur
                     </button>
                   </div>
                 </Collapsible>
 
                 {/* Inspecteur du panneau sélectionné */}
                 {selectedPanel && (
-                  <div className="rounded-2xl border border-gold-400/30 bg-dark-100/[0.03] p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-dark-50">
+                  <div className="mt-3 overflow-hidden rounded-2xl border border-dark-800 bg-dark-950/50">
+                    <div className="flex items-center justify-between gap-2 border-b border-dark-800/80 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-xs font-bold text-dark-50">
                           Panneau {selectedIndex + 1}
                         </span>
-                        <span className="text-[10px] text-dark-500">{WALL_LABELS[wall]}</span>
+                        <span className="truncate text-[10px] text-dark-400">
+                          {WALL_LABELS[wall]} · {fmtNumber(selectedPanel.width * 100, 0)} ×{' '}
+                          {fmtNumber(selectedPanel.height * 100, 0)} cm
+                        </span>
                         {selectedPlaced?.overflow && (
-                          <span className="rounded-full border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[9px] font-bold text-red-300">
+                          <span className="rounded-full border border-red-500/40 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
                             déborde
                           </span>
                         )}
@@ -829,7 +857,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    <div className="px-3 pb-2 pt-3">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <NumberField
                         label="Largeur"
                         value={selectedPanel.width * 100}
@@ -849,10 +878,9 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         decimals={0}
                       />
                     </div>
-                    <p className="mt-1 text-[9px] leading-snug text-dark-500">
-                      Élargir un panneau pousse les suivants ; s'il manque de place, ils se
-                      compriment pour rester dans le mur. La hauteur est libre (5 cm → 15 m),
-                      même au-delà du mur.
+                    <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                      Élargir pousse les panneaux suivants du même mur ; la hauteur reste libre
+                      (5 cm – 15 m), même au-delà du mur.
                     </p>
 
                     <div className="mt-3">
@@ -864,7 +892,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                             : `bords ${PANEL_TRIMS[selectedPanel.trim].label.toLowerCase()}`
                         }`}
                       >
-                        <span className="text-[10px] font-semibold text-dark-500">Matériau</span>
+                        <span className="text-[10px] font-semibold text-dark-400">Matériau</span>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {PANEL_MATERIAL_ORDER.map((m) => (
                             <button
@@ -879,7 +907,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                           ))}
                         </div>
                         <div className="mt-3">
-                          <span className="text-[10px] font-semibold text-dark-500">
+                          <span className="text-[10px] font-semibold text-dark-400">
                             Bords du panneau
                           </span>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -901,7 +929,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
 
                     {/* Face du panneau : intérieure / extérieure */}
                     <div className="mt-4">
-                      <span className="text-[10px] font-semibold text-dark-500">
+                      <span className="text-[10px] font-semibold text-dark-400">
                         Face à habiller
                       </span>
                       <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-dark-700/60 bg-dark-950/50 p-1">
@@ -936,7 +964,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     </div>
 
                     <div className="mt-3">
-                      <span className="text-[10px] font-semibold text-dark-500">
+                      <span className="text-[10px] font-semibold text-dark-400">
                         Visuel · {activeFace === 'inner' ? 'intérieur' : 'extérieur'}
                       </span>
                       {activeVisual && activeAsset ? (
@@ -957,7 +985,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                             <p className="truncate text-[11px] font-semibold text-dark-200">
                               {activeAsset.name}
                             </p>
-                            <p className="text-[9px] text-dark-500">
+                            <p className="text-[10px] text-dark-400">
                               {activeAsset.width}×{activeAsset.height}
                               {activeAsset.hasAlpha ? ' · transparence' : ''}
                             </p>
@@ -994,7 +1022,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     {activeVisual && (
                       <>
                         <div className="mt-3">
-                          <span className="text-[10px] font-semibold text-dark-500">
+                          <span className="text-[10px] font-semibold text-dark-400">
                             Ajustement
                           </span>
                           <div className="mt-1.5 grid grid-cols-3 gap-1.5">
@@ -1021,7 +1049,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         </div>
 
                         <div className="mt-3">
-                          <span className="text-[10px] font-semibold text-dark-500">
+                          <span className="text-[10px] font-semibold text-dark-400">
                             Transparence
                           </span>
                           <div className="mt-1.5 grid grid-cols-2 gap-1.5">
@@ -1063,22 +1091,24 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                                 >
                                   {label}
                                 </span>
-                                <span className="mt-0.5 block text-[9px] leading-snug text-dark-500">
+                                <span className="mt-0.5 block text-[10px] leading-snug text-dark-400">
                                   {hint}
                                 </span>
                               </button>
                             ))}
                           </div>
                           {activeAsset?.hasAlpha && (
-                            <p className="mt-1.5 text-[9px] text-gold-400/80">
+                            <p className="mt-1.5 text-[10px] text-gold-400/80">
                               Ce visuel contient de la transparence (PNG/SVG alpha).
                             </p>
                           )}
                         </div>
                       </>
                     )}
+                    </div>
                   </div>
                 )}
+                </div>
               </>
             )}
           </>

@@ -21,6 +21,8 @@ import {
 import { layoutRun } from '../geometry/panels';
 import { NumberField, fmtNumber } from './NumberField';
 import { WALL_LABELS } from './uiStyles';
+import { Collapsible } from './Collapsible';
+import { SidebarHeader } from './SidebarHeader';
 
 interface TourPanelProps {
   project: SpaceProject;
@@ -229,42 +231,33 @@ export const TourPanel: React.FC<TourPanelProps> = ({
 
   return (
     <div className="flex flex-col">
-      <div className="border-b border-dark-700/60 p-5 pb-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-              Visite
-            </span>
-            <h2 className="mt-1.5 text-lg font-bold tracking-tight text-dark-50">
-              Vues &amp; parcours
-            </h2>
-          </div>
-          {waypoints.length > 0 && (
+      <SidebarHeader
+        eyebrow="Visite"
+        title="Vues & parcours"
+        description="Tracez un parcours POV sur le plan, puis prévisualisez-le comme un client."
+        action={
+          waypoints.length > 0 ? (
             <button
               type="button"
               onClick={clearTour}
               title="Effacer tous les points du parcours"
-              className="mt-1 inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-400 transition-colors hover:border-red-500/40 hover:text-red-400"
+              className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-red-500/40 hover:text-red-400"
             >
               <Trash2 className="h-3 w-3" />
               Effacer
             </button>
-          )}
-        </div>
-        <p className="mt-1 text-xs leading-relaxed text-dark-400">
-          Enregistrez des vues de la caméra, tracez un parcours POV point par point et
-          prévisualisez-le comme le client.
-        </p>
-      </div>
+          ) : undefined
+        }
+      />
 
-      <div className="space-y-4 p-5">
+      <div className="space-y-3 px-4 pb-4 pt-4">
         {/* Plan du parcours */}
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-dark-300">
+        <div className="overflow-hidden rounded-2xl border border-dark-800 bg-dark-950/50">
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-dark-200">
               Parcours POV
             </span>
-            <span className="font-mono text-[10px] text-dark-500">
+            <span className="font-mono text-[10px] text-dark-400">
               {waypoints.length} point{waypoints.length > 1 ? 's' : ''}
               {path.total > 0 ? ` · ${fmtNumber(path.total, 1)} m` : ''}
             </span>
@@ -278,7 +271,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
             onPointerUp={handlePointerUp}
             role="img"
             aria-label="Plan du parcours — cliquez pour ajouter un point, glissez pour déplacer"
-            className="mt-2 w-full touch-none select-none rounded-2xl border border-dark-700/60 bg-dark-950/70 transition-colors hover:border-gold-400/30"
+            className="block w-full touch-none select-none border-y border-dark-800/80 bg-dark-950/70"
             style={{ aspectRatio: `${view.w} / ${view.h}`, cursor: drag ? 'grabbing' : 'crosshair' }}
           >
             {/* Contour de la pièce */}
@@ -403,11 +396,32 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               );
             })}
           </svg>
-          <p className="mt-2 text-[10px] leading-relaxed text-dark-500">
-            Cliquez sur le plan pour ajouter un point, glissez un point pour le déplacer. Les
-            points restent toujours à l'intérieur de la pièce.
+          <p className="px-3.5 py-2 text-[10px] leading-relaxed text-dark-400">
+            Cliquez sur le plan pour ajouter un point, glissez-le pour déplacer.
           </p>
         </div>
+
+        {/* Aperçu POV — action principale, juste sous le plan */}
+        {tourActive ? (
+          <button
+            type="button"
+            onClick={onStopTour}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-bold text-red-300 transition-colors hover:bg-red-500/20"
+          >
+            <Square className="h-3.5 w-3.5" />
+            Arrêter l'aperçu
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onStartTour}
+            disabled={waypoints.length === 0}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 disabled:cursor-default disabled:bg-dark-800 disabled:text-dark-400 disabled:shadow-none"
+          >
+            <Play className="h-3.5 w-3.5" />
+            {waypoints.length === 0 ? 'Ajoutez un point sur le plan' : "Lancer l'aperçu POV"}
+          </button>
+        )}
 
         {/* Liste des points */}
         {waypoints.length > 0 && (
@@ -429,7 +443,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <span
-                      className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-black ${
+                      className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
                         active ? 'bg-gold-400 text-dark-950' : 'bg-dark-800 text-gold-400'
                       }`}
                     >
@@ -442,7 +456,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                     >
                       {wp.label?.trim() || `Point ${i + 1}`}
                     </span>
-                    <span className="ml-auto flex-shrink-0 font-mono text-[9px] text-dark-500">
+                    <span className="ml-auto flex-shrink-0 font-mono text-[10px] text-dark-400">
                       {wp.pauseMs > 0 ? `${fmtNumber(wp.pauseMs / 1000, 1)} s` : '—'}
                     </span>
                   </button>
@@ -488,7 +502,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               <span className="text-[10px] font-bold uppercase tracking-wider text-dark-300">
                 Point {selectedIndex + 1}
               </span>
-              <span className="font-mono text-[9px] text-dark-500">
+              <span className="font-mono text-[10px] text-dark-400">
                 {fmtNumber(selectedWp.x, 2)} ; {fmtNumber(selectedWp.z, 2)} m
               </span>
             </div>
@@ -496,14 +510,14 @@ export const TourPanel: React.FC<TourPanelProps> = ({
             <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               <div className="col-span-2">
                 <label className="block">
-                  <span className="text-[10px] font-semibold text-dark-500">Libellé (optionnel)</span>
+                  <span className="text-[10px] font-semibold text-dark-400">Libellé (optionnel)</span>
                   <input
                     type="text"
                     value={selectedWp.label ?? ''}
                     maxLength={32}
                     placeholder={`Point ${selectedIndex + 1}`}
                     onChange={(e) => patchSelected({ label: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-600 focus:border-gold-400/60"
+                    className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
                   />
                 </label>
               </div>
@@ -517,7 +531,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                 decimals={1}
               />
               <div>
-                <span className="text-[10px] font-semibold text-dark-500">Regard</span>
+                <span className="text-[10px] font-semibold text-dark-400">Regard</span>
                 <div className="mt-1.5 grid grid-cols-3 gap-1">
                   {(
                     [
@@ -572,7 +586,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
 
             {selectedWp.target.kind === 'panel' && (
               <label className="mt-2.5 block">
-                <span className="text-[10px] font-semibold text-dark-500">Panneau visé</span>
+                <span className="text-[10px] font-semibold text-dark-400">Panneau visé</span>
                 <select
                   value={panelTargetId}
                   onChange={(e) => setSelectedTarget({ kind: 'panel', id: e.target.value })}
@@ -625,7 +639,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               </div>
             )}
 
-            <p className="mt-2 text-[9px] leading-snug text-dark-500">
+            <p className="mt-2 text-[10px] leading-snug text-dark-400">
               {selectedWp.target.kind === 'auto'
                 ? 'Le regard suit automatiquement la direction du chemin.'
                 : selectedWp.target.kind === 'panel'
@@ -638,65 +652,49 @@ export const TourPanel: React.FC<TourPanelProps> = ({
         )}
 
         {/* Réglages du parcours */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <NumberField
-            label="Hauteur d'œil"
-            value={project.tour.eyeHeight}
-            onChange={(v) => patchTour({ eyeHeight: v })}
-            min={0.3}
-            max={3}
-            unit="m"
-            decimals={2}
-          />
-          <NumberField
-            label="Vitesse de marche"
-            value={project.tour.speed}
-            onChange={(v) => patchTour({ speed: v })}
-            min={0.3}
-            max={5}
-            unit="m/s"
-            decimals={1}
-          />
-        </div>
-
-        {/* Aperçu */}
-        {tourActive ? (
-          <button
-            type="button"
-            onClick={onStopTour}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-bold text-red-300 transition-colors hover:bg-red-500/20"
-          >
-            <Square className="h-3.5 w-3.5" />
-            Arrêter l'aperçu
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onStartTour}
-            disabled={waypoints.length === 0}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 disabled:cursor-default disabled:bg-dark-800 disabled:text-dark-500 disabled:shadow-none"
-          >
-            <Play className="h-3.5 w-3.5" />
-            {waypoints.length === 0 ? 'Ajoutez un point pour commencer' : "Lancer l'aperçu POV"}
-          </button>
-        )}
+        <Collapsible
+          title="Réglages du parcours"
+          summary={`Œil ${fmtNumber(project.tour.eyeHeight, 2)} m · ${fmtNumber(project.tour.speed, 1)} m/s`}
+        >
+          <div className="grid grid-cols-2 gap-2.5">
+            <NumberField
+              label="Hauteur d'œil"
+              value={project.tour.eyeHeight}
+              onChange={(v) => patchTour({ eyeHeight: v })}
+              min={0.3}
+              max={3}
+              unit="m"
+              decimals={2}
+            />
+            <NumberField
+              label="Vitesse de marche"
+              value={project.tour.speed}
+              onChange={(v) => patchTour({ speed: v })}
+              min={0.3}
+              max={5}
+              unit="m/s"
+              decimals={1}
+            />
+          </div>
+        </Collapsible>
 
         {/* Vues enregistrées */}
-        <div className="border-t border-dark-800/70 pt-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-              Vues enregistrées
-            </span>
-            <span className="font-mono text-[10px] text-dark-500">{project.views.length}</span>
-          </div>
+        <Collapsible
+          title="Vues enregistrées"
+          summary={
+            project.views.length > 0
+              ? `${project.views.length} vue${project.views.length > 1 ? 's' : ''}`
+              : 'Aucune vue'
+          }
+        >
           {project.views.length === 0 ? (
-            <p className="mt-1.5 text-[10px] leading-relaxed text-dark-500">
-              Aucune vue pour l'instant. Positionnez la caméra puis cliquez le bouton{' '}
-              <span className="font-semibold text-dark-300">marque-page</span> dans la barre de
-              vues (en haut à droite) pour enregistrer la vue actuelle.
+            <p className="text-[10px] leading-relaxed text-dark-400">
+              Aucune vue pour l'instant. Positionnez la caméra puis cliquez l'icône{' '}
+              <span className="font-semibold text-dark-300">marque-page</span> dans la barre
+              de vues (en haut à droite).
             </p>
           ) : (
-            <div className="mt-2 space-y-1.5">
+            <div className="space-y-1.5">
               {project.views.map((v) => (
                 <div
                   key={v.id}
@@ -732,7 +730,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </Collapsible>
       </div>
     </div>
   );

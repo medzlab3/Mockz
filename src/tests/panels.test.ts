@@ -205,6 +205,68 @@ describe('taille générale & multi-portes', () => {
     expect(wide.panels[0].width).toBeCloseTo(1.26, 2);
   });
 
+  it('ajouter une porte ou ajuster le nombre ne fait jamais disparaître de panneau', () => {
+    const v1: VenueSpec = {
+      ...DEFAULT_VENUE,
+      shape: 'square',
+      area: 16,
+      aspect: 1,
+      doors: [{ ...DEFAULT_DOOR, wall: 's', offset: 0.3, width: 0.9 }]
+    };
+    const rv1 = resolveVenue(v1);
+    const run1 = setRunPanelCount(rv1, autoFillRun(rv1, 's', { count: 5 }), 5);
+    expect(run1.panels).toHaveLength(5);
+
+    // Ajout d'une deuxième porte sur le même mur
+    const v2: VenueSpec = {
+      ...v1,
+      doors: [
+        { ...DEFAULT_DOOR, wall: 's', offset: 0.3, width: 0.9 },
+        { ...DEFAULT_DOOR, wall: 's', offset: 0.7, width: 0.9 }
+      ]
+    };
+    const rv2 = resolveVenue(v2);
+    const fitted = fitRunsToVenue([run1], rv2)[0];
+    expect(fitted.panels).toHaveLength(5);
+    expect(fitted.panels.every((p) => p.width >= 0.05)).toBe(true);
+    expect(layoutRun(rv2, fitted).overflow).toBeCloseTo(0, 6);
+
+    // Ajustements de nombre : +1 puis +1 puis -1, tous les panneaux restent propres
+    const plus = setRunPanelCount(rv2, fitted, fitted.panels.length + 1);
+    expect(plus.panels).toHaveLength(6);
+    expect(plus.panels.every((p) => p.width >= 0.05)).toBe(true);
+    expect(layoutRun(rv2, plus).overflow).toBeCloseTo(0, 6);
+
+    const minus = setRunPanelCount(rv2, plus, plus.panels.length - 1);
+    expect(minus.panels).toHaveLength(5);
+    expect(layoutRun(rv2, minus).overflow).toBeCloseTo(0, 6);
+
+    // Cercle : 17 panneaux, ajout d'une 2e entrée → toujours 17 panneaux
+    const circle: VenueSpec = {
+      ...DEFAULT_VENUE,
+      shape: 'circle',
+      area: 100,
+      aspect: 1,
+      doors: [
+        { ...DEFAULT_DOOR, wall: 'circle', offset: 0.12, width: 1, height: 1, design: 'tower' }
+      ]
+    };
+    const rvc1 = resolveVenue(circle);
+    const c17 = setRunPanelCount(rvc1, autoFillRun(rvc1, 'circle', { targetWidth: 1.8 }), 17);
+    const circle2: VenueSpec = {
+      ...circle,
+      doors: [
+        ...circle.doors,
+        { ...DEFAULT_DOOR, wall: 'circle', offset: 0.55, width: 1, height: 1, design: 'tower' }
+      ]
+    };
+    const rvc2 = resolveVenue(circle2);
+    const cFitted = fitRunsToVenue([c17], rvc2)[0];
+    expect(cFitted.panels).toHaveLength(17);
+    expect(cFitted.panels.every((p) => p.width >= 0.05)).toBe(true);
+    expect(layoutRun(rvc2, cFitted).overflow).toBeCloseTo(0, 6);
+  });
+
   it('gère plusieurs portes sur le même mur (segments libres)', () => {
     const v: VenueSpec = {
       ...DEFAULT_VENUE,
@@ -272,7 +334,7 @@ describe('largeur imposée & nombre de panneaux', () => {
 
     const two = setRunPanelCount(rvFreeS, base, 2);
     expect(two.panels).toHaveLength(2);
-    expect(two.panels[0].width).toBeCloseTo(1.89, 2);
+    expect(two.panels[0].width).toBeCloseTo(1.895, 3);
     expect(layoutRun(rvFreeS, two).overflow).toBeCloseTo(0, 6);
 
     expect(setRunPanelCount(rvFreeS, base, 0).panels).toHaveLength(1);

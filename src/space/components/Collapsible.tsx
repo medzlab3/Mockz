@@ -32,30 +32,30 @@ export const Collapsible: React.FC<CollapsibleProps> = ({
   };
 
   return (
-    <div className={`rounded-2xl border border-dark-700/50 bg-dark-950/25 ${className}`}>
+    <div className={`border-b border-dark-800/70 last:border-b-0 ${className}`}>
       <button
         type="button"
         onClick={handleToggle}
         aria-expanded={isOpen}
-        className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left transition-colors hover:bg-dark-800/30"
+        className="group flex w-full items-center justify-between gap-2 py-3 text-left transition-colors"
       >
         <span className="min-w-0">
-          <span className="block text-[11px] font-bold uppercase tracking-wider text-dark-200">
+          <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-dark-200 transition-colors group-hover:text-dark-50">
             {title}
           </span>
           {summary && !isOpen && (
-            <span className="mt-0.5 block truncate text-[10px] font-normal text-dark-500">
+            <span className="mt-0.5 block truncate text-[10px] font-normal normal-case tracking-normal text-dark-400">
               {summary}
             </span>
           )}
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 flex-shrink-0 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-gold-400' : 'text-dark-400'
+            isOpen ? 'rotate-180 text-gold-400' : 'text-dark-400 group-hover:text-dark-200'
           }`}
         />
       </button>
-      {isOpen && <div className="border-t border-dark-800/70 px-3.5 py-3.5">{children}</div>}
+      {isOpen && <div className="pb-3.5 pt-0.5">{children}</div>}
     </div>
   );
 };

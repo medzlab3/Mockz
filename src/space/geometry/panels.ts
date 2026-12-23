@@ -258,17 +258,160 @@ export function layoutRun(rv: ResolvedVenue, run: PanelRun): RunLayout {
   return { placed, usable, used, overflow, spans, gapStep };
 }
 
-/** Répartit des largeurs égales sur toute la longueur utile. */
-export function redistributeRun(rv: ResolvedVenue, run: PanelRun): PanelRun {
-  const n = run.panels.length;
-  if (n === 0) return run;
-  const usable = getRunUsable(rv, run);
+// ── Répartition multi-segments (portes multiples) ──────────
+
+function activeSpans(rv: ResolvedVenue, run: PanelRun): Array<{ start: number; end: number }> {
+  return getFreeSpans(rv, run.wall, run.margin).filter((s) => s.end - s.start > 1e-6);
+}
+
+function capacityOfSpan(length: number, step: number, minW: number): number {
+  return Math.max(0, Math.floor((length + step) / (minW + step)));
+}
+
+function runCapacity(rv: ResolvedVenue, run: PanelRun, step: number): number {
+  return activeSpans(rv, run).reduce(
+    (acc, s) => acc + capacityOfSpan(s.end - s.start, step, LIMITS.panelSizeMin),
+    0
+  );
+}
+
+/** Répartit `n` panneaux entre segments proportionnellement à leur longueur, sans dépasser leur capacité. */
+function allocateCounts(lengths: number[], caps: number[], n: number): number[] {
+  const counts = lengths.map(() => 0);
+  if (n <= 0 || lengths.length === 0) return counts;
+  const totalLen = lengths.reduce((a, b) => a + b, 0);
+  if (totalLen <= 0) return counts;
+  const exact = lengths.map((L) => (n * L) / totalLen);
+  for (let j = 0; j < lengths.length; j++) {
+    counts[j] = Math.min(caps[j], Math.floor(exact[j]));
+  }
+  let assigned = counts.reduce((a, b) => a + b, 0);
+  while (assigned < n) {
+    let best = -1;
+    let bestScore = -Infinity;
+    for (let j = 0; j < lengths.length; j++) {
+      if (counts[j] >= caps[j]) continue;
+      // plus grand écart au quota, puis segment le plus long
+      const score = (exact[j] - counts[j]) * 1000 + lengths[j];
+      if (score > bestScore) {
+        bestScore = score;
+        best = j;
+      }
+    }
+    if (best === -1) break;
+    counts[best] += 1;
+    assigned += 1;
+  }
+  return counts;
+}
+
+/**
+ * Dispose les panneaux (dans l'ordre, visuels conservés) sur tous les segments
+ * libres du mur : chaque segment reçoit une part proportionnelle de panneaux,
+ * largeurs quasi égales et dernier panneau ajusté pour couvrir le segment.
+ * Aucun panneau plus étroit que 5 cm, aucun débordement. Si le nombre dépasse
+ * la capacité totale (cas extrême), seuls les panneaux en trop sont retirés.
+ */
+export function distributeRunAcrossSpans(
+  rv: ResolvedVenue,
+  run: PanelRun,
+  sourcePanels: Panel[]
+): PanelRun {
+  const spans = activeSpans(rv, run);
   const step = getRunStep(run);
-  const width = Math.max(0.05, floor2((usable - (n - 1) * step) / n));
-  return {
-    ...run,
-    panels: run.panels.map((p) => ({ ...p, width }))
-  };
+  const minW = LIMITS.panelSizeMin;
+  if (spans.length === 0) return { ...run, panels: [] };
+
+  const lengths = spans.map((s) => s.end - s.start);
+  const caps = lengths.map((L) => capacityOfSpan(L, step, minW));
+  const capacity = caps.reduce((a, b) => a + b, 0);
+  const panels = sourcePanels.slice(0, capacity);
+  const n = panels.length;
+  if (n === 0) return { ...run, panels: [] };
+
+  const counts = allocateCounts(lengths, caps, n);
+  const out: Panel[] = [];
+  let idx = 0;
+  for (let j = 0; j < spans.length; j++) {
+    const cnt = counts[j];
+    if (cnt <= 0) continue;
+    const L = lengths[j];
+    const base = Math.max(minW, floor3((L - (cnt - 1) * step) / cnt));
+    for (let k = 0; k < cnt && idx < n; k++) {
+      const p = panels[idx++];
+      let w = base;
+      if (k === cnt - 1) {
+        // Dernier panneau du segment : absorbe le reste pour couvrir exactement
+        const used = (cnt - 1) * base + (cnt - 1) * step;
+        w = Math.max(minW, floor3(L - used));
+      }
+      out.push({ ...p, width: w });
+    }
+  }
+  return { ...run, panels: out };
+}
+
+/**
+ * Tente de conserver les largeurs existantes : chaque panneau (sauf le dernier)
+ * doit tenir tel quel dans un segment ; le dernier peut être légèrement réduit.
+ * Renvoie null si ce n'est pas possible proprement (→ répartition par segment).
+ */
+function tryPreserveWidths(rv: ResolvedVenue, run: PanelRun): PanelRun | null {
+  const spans = activeSpans(rv, run);
+  if (spans.length === 0) return null;
+  const step = getRunStep(run);
+  const minW = LIMITS.panelSizeMin;
+  const panels = run.panels;
+  const out: Panel[] = [];
+  let spanIdx = 0;
+  let cursor = spans[0].start;
+  let hasPanel = false;
+
+  for (let i = 0; i < panels.length; i++) {
+    const p = panels[i];
+    const isLast = i === panels.length - 1;
+    let placed = false;
+    while (spanIdx < spans.length) {
+      const span = spans[spanIdx];
+      const start = hasPanel ? cursor + step : span.start;
+      const avail = span.end - start;
+      if (p.width <= avail + 1e-6) {
+        out.push(p);
+        cursor = start + p.width;
+        hasPanel = true;
+        placed = true;
+        break;
+      }
+      if (!isLast) {
+        if (spanIdx + 1 < spans.length) {
+          spanIdx += 1;
+          cursor = spans[spanIdx].start;
+          hasPanel = false;
+          continue;
+        }
+        return null;
+      }
+      // Dernier panneau : réduit pour tenir dans le segment courant, mais pas
+      // au point de devenir un moignon (on préfère alors une répartition propre)
+      if (avail >= Math.max(minW, p.width * 0.5) - 1e-6) {
+        out.push({ ...p, width: Math.max(minW, floor2(avail)) });
+        cursor = start + out[out.length - 1].width;
+        hasPanel = true;
+        placed = true;
+        break;
+      }
+      return null;
+    }
+    if (!placed) return null;
+  }
+  const candidate = { ...run, panels: out };
+  return layoutRun(rv, candidate).overflow <= 0.001 ? candidate : null;
+}
+
+/** Répartit les panneaux sur toute la longueur utile (par segment libre). */
+export function redistributeRun(rv: ResolvedVenue, run: PanelRun): PanelRun {
+  if (run.panels.length === 0) return run;
+  return distributeRunAcrossSpans(rv, run, run.panels);
 }
 
 /** Applique une largeur identique à tous les panneaux d'un mur (bornée pour tenir). */
@@ -355,11 +498,10 @@ export function setRunPanelCount(
   run: PanelRun,
   requestedCount: number
 ): PanelRun {
-  const usable = getRunUsable(rv, run);
   const step = getRunStep(run);
-  const minW = LIMITS.panelSizeMin;
-  const maxCount = Math.max(1, Math.floor((usable + step) / (minW + step)));
-  const count = Math.max(1, Math.min(maxCount, Math.round(requestedCount)));
+  const capacity = runCapacity(rv, run, step);
+  if (capacity <= 0) return { ...run, panels: [] };
+  const count = Math.max(1, Math.min(capacity, Math.round(requestedCount)));
   const template = run.panels[run.panels.length - 1];
   const panels: Panel[] = [];
   for (let i = 0; i < count; i++) {
@@ -377,10 +519,7 @@ export function setRunPanelCount(
       );
     }
   }
-  const width = Math.max(minW, floor2((usable - (count - 1) * step) / count));
-  const even: PanelRun = { ...run, panels: panels.map((p) => ({ ...p, width })) };
-  if (layoutRun(rv, even).overflow > 0.001) return fitRunsToVenue([even], rv)[0];
-  return even;
+  return distributeRunAcrossSpans(rv, run, panels);
 }
 
 /** Applique une hauteur identique à tous les panneaux d'un mur. */
@@ -406,17 +545,33 @@ export function resizePanelWidthWithPush(
   panelId: string,
   requestedWidth: number
 ): PanelRun {
-  const n = run.panels.length;
   const idx = run.panels.findIndex((p) => p.id === panelId);
-  if (idx === -1 || n === 0) return run;
-
-  const usable = getRunUsable(rv, run);
+  if (idx === -1 || run.panels.length === 0) return run;
+  const spans = activeSpans(rv, run);
+  if (spans.length === 0) return run;
   const step = getRunStep(run);
-  const gapsTotal = step * Math.max(0, n - 1);
-  const minW = 0.05;
+  const minW = LIMITS.panelSizeMin;
 
-  const beforeSum = run.panels.slice(0, idx).reduce((acc, p) => acc + p.width, 0);
-  const after = run.panels.slice(idx + 1);
+  // Bloc contigu de panneaux placés dans le même segment libre que le panneau ciblé
+  const layout = layoutRun(rv, run);
+  const spanIndex = Math.min(spans.length - 1, layout.placed[idx]?.spanIndex ?? 0);
+  const span = spans[spanIndex];
+  let blockStart = idx;
+  while (blockStart > 0 && layout.placed[blockStart - 1]?.spanIndex === spanIndex) blockStart -= 1;
+  let blockEnd = idx;
+  while (
+    blockEnd < run.panels.length - 1 &&
+    layout.placed[blockEnd + 1]?.spanIndex === spanIndex
+  ) {
+    blockEnd += 1;
+  }
+
+  const usable = span.end - span.start;
+  const blockLen = blockEnd - blockStart + 1;
+  const gapsTotal = step * Math.max(0, blockLen - 1);
+  const before = run.panels.slice(blockStart, idx);
+  const after = run.panels.slice(idx + 1, blockEnd + 1);
+  const beforeSum = before.reduce((acc, p) => acc + p.width, 0);
   const afterMin = after.length * minW;
   const maxW = Math.max(minW, usable - gapsTotal - beforeSum - afterMin);
   const width = Math.min(Math.max(requestedWidth, minW), maxW);
@@ -437,60 +592,29 @@ export function resizePanelWidthWithPush(
   }
 
   const panels = run.panels.map((p, i) => {
-    if (i === idx) return { ...p, width: floor2(width) };
-    if (i > idx) return { ...p, width: round2(afterWidths[i - idx - 1]) };
+    if (i === idx) return { ...p, width: Math.max(minW, floor2(width)) };
+    if (i > idx && i <= blockEnd) {
+      return { ...p, width: round2(afterWidths[i - idx - 1]) };
+    }
     return p;
   });
 
   return { ...run, panels };
 }
 
-/** Garantit qu'aucun mur de panneaux ne déborde (réajuste après changement de pièce). */
+/**
+ * Garantit qu'aucun mur de panneaux ne déborde (après changement de pièce,
+ * d'entrée ou de largeur). Conserve les largeurs existantes si possible
+ * (seul le dernier panneau peut être réduit), sinon répartit les panneaux sur
+ * les segments libres sans jamais créer de panneau < 5 cm ni en supprimer.
+ */
 export function fitRunsToVenue(runs: PanelRun[], rv: ResolvedVenue): PanelRun[] {
   return runs.map((run) => {
     if (run.panels.length === 0) return run;
     if (layoutRun(rv, run).overflow <= 0.001) return run;
-    const redistributed = redistributeRun(rv, run);
-    if (layoutRun(rv, redistributed).overflow <= 0.001) return redistributed;
-
-    const step = getRunStep(run);
-    const usable = getRunUsable(rv, run);
-    const minW = 0.05;
-    const maxCount = Math.max(1, Math.floor((usable + step) / (minW + step)));
-    const trimmed: PanelRun = { ...run, panels: redistributed.panels.slice(0, maxCount) };
-    if (layoutRun(rv, trimmed).overflow <= 0.001) return trimmed;
-
-    // Dernier recours (plusieurs portes sur un même mur) : comprime chaque panneau
-    // à la place réellement disponible dans le segment où il tombe.
-    const spans = getFreeSpans(rv, run.wall, run.margin);
-    if (spans.length === 0) return { ...trimmed, panels: [] };
-    let spanIdx = 0;
-    let cursor = spans[0].start;
-    let hasPanel = false;
-    const panels = trimmed.panels.map((p) => {
-      for (let attempt = 0; attempt <= spans.length; attempt++) {
-        const span = spans[spanIdx];
-        const start = cursor + (hasPanel ? step : 0);
-        const avail = span.end - start;
-        if (p.width <= avail + 1e-6) {
-          cursor = start + p.width;
-          hasPanel = true;
-          return p;
-        }
-        if (spanIdx + 1 < spans.length) {
-          spanIdx += 1;
-          cursor = spans[spanIdx].start;
-          hasPanel = false;
-          continue;
-        }
-        const width = Math.max(0.02, floor2(Math.max(0, avail)));
-        cursor = start + width;
-        hasPanel = true;
-        return { ...p, width };
-      }
-      return p;
-    });
-    return { ...trimmed, panels };
+    const preserved = tryPreserveWidths(rv, run);
+    if (preserved) return preserved;
+    return distributeRunAcrossSpans(rv, run, run.panels);
   });
 }
 

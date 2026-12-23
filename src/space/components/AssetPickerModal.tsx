@@ -89,14 +89,14 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
               handleFiles(files);
             }}
           />
-          <span className="text-[10px] text-dark-500">PNG · JPG · WebP · SVG · PDF</span>
+          <span className="text-[10px] text-dark-400">PNG · JPG · WebP · SVG · PDF</span>
         </div>
 
         {/* Grille */}
         <div className="custom-scrollbar flex-1 overflow-y-auto p-4">
           {assets.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-700/70 bg-dark-950/60 text-dark-500">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-700/70 bg-dark-950/60 text-dark-400">
                 <ImageIcon className="h-5 w-5" />
               </div>
               <p className="text-sm font-bold text-dark-200">Aucun visuel pour l'instant</p>
@@ -133,7 +133,7 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
                       <p className="truncate text-[10px] font-semibold text-dark-200">
                         {asset.name}
                       </p>
-                      <p className="text-[9px] text-dark-500">
+                      <p className="text-[9px] text-dark-400">
                         {asset.width}×{asset.height}
                         {asset.hasAlpha ? ' · alpha' : ''}
                       </p>

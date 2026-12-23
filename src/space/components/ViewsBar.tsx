@@ -14,6 +14,8 @@ import { SavedView } from '../types';
 
 interface ViewsBarProps {
   active: StudioView;
+  /** Vue enregistrée actuellement affichée (surlignage) */
+  activeSavedId?: string | null;
   onChange: (kind: ViewKind) => void;
   /** Vues enregistrées par le concepteur */
   savedViews?: SavedView[];
@@ -37,6 +39,7 @@ const ITEMS: Array<{
 
 export const ViewsBar: React.FC<ViewsBarProps> = ({
   active,
+  activeSavedId = null,
   onChange,
   savedViews = [],
   onApplySaved,
@@ -45,13 +48,13 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
 }) => {
   return (
     <div
-      className="custom-scrollbar pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-1 overflow-x-auto rounded-2xl border border-dark-700/70 bg-dark-900/85 p-1 shadow-2xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]"
+      className="custom-scrollbar pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]"
       role="toolbar"
       aria-label="Vues de la pièce"
     >
       {ITEMS.map((item) => {
         const Icon = item.icon;
-        const isActive = active === item.kind;
+        const isActive = active === item.kind && !activeSavedId;
         return (
           <button
             key={item.kind}
@@ -59,56 +62,67 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
             onClick={() => onChange(item.kind)}
             title={`Vue ${item.label}`}
             aria-pressed={isActive}
-            className={`flex flex-shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-all active:scale-95 sm:px-3 sm:text-xs ${
+            className={`flex h-8 flex-shrink-0 items-center gap-1.5 rounded-xl px-2 text-[11px] font-semibold transition-colors active:scale-95 xl:px-2.5 ${
               isActive
-                ? 'bg-gold-400 text-dark-950 shadow-lg shadow-gold-500/20'
+                ? 'bg-gold-400 text-dark-950 shadow-md shadow-gold-500/20'
                 : 'text-dark-300 hover:bg-dark-800 hover:text-gold-400'
             }`}
           >
             <Icon className="h-3.5 w-3.5 flex-shrink-0" />
-            <span className="hidden sm:inline">{item.label}</span>
+            <span className="hidden xl:inline">{item.label}</span>
           </button>
         );
       })}
 
       {/* Vues enregistrées */}
       {(savedViews.length > 0 || onSaveCurrent) && (
-        <span className="mx-0.5 h-5 w-px flex-shrink-0 bg-dark-700/70" />
+        <span className="mx-0.5 h-5 w-px flex-shrink-0 bg-dark-700/80" />
       )}
-      {savedViews.map((view) => (
-        <div
-          key={view.id}
-          className="flex flex-shrink-0 items-center rounded-xl bg-dark-800/70 text-dark-300"
-        >
-          <button
-            type="button"
-            onClick={() => onApplySaved?.(view)}
-            title={`Vue enregistrée : ${view.name}`}
-            className="flex items-center gap-1 rounded-l-xl px-2 py-2 text-[11px] font-semibold transition-colors hover:text-gold-400"
+      {savedViews.map((view) => {
+        const isActive = activeSavedId === view.id;
+        return (
+          <div
+            key={view.id}
+            className={`flex h-8 flex-shrink-0 items-center rounded-xl border transition-colors ${
+              isActive
+                ? 'border-gold-400/40 bg-gold-400/10 text-gold-300'
+                : 'border-transparent text-dark-300 hover:border-dark-700/70 hover:bg-dark-800/70'
+            }`}
           >
-            <Bookmark className="h-3 w-3 flex-shrink-0 text-gold-400/80" />
-            <span className="max-w-[84px] truncate">{view.name}</span>
-          </button>
-          {onDeleteSaved && (
             <button
               type="button"
-              onClick={() => onDeleteSaved(view.id)}
-              title={`Supprimer la vue « ${view.name} »`}
-              aria-label={`Supprimer la vue ${view.name}`}
-              className="rounded-r-xl px-1.5 py-2 text-dark-500 transition-colors hover:text-red-400"
+              onClick={() => onApplySaved?.(view)}
+              title={`Vue enregistrée : ${view.name}`}
+              aria-pressed={isActive}
+              className="flex h-full items-center gap-1.5 rounded-l-xl pl-2 pr-1 text-[11px] font-semibold transition-colors hover:text-gold-400"
             >
-              <X className="h-3 w-3" />
+              <Bookmark
+                className="h-3 w-3 flex-shrink-0 text-gold-400"
+                fill={isActive ? 'currentColor' : 'none'}
+              />
+              <span className="hidden max-w-[84px] truncate xl:inline">{view.name}</span>
             </button>
-          )}
-        </div>
-      ))}
+            {onDeleteSaved && (
+              <button
+                type="button"
+                onClick={() => onDeleteSaved(view.id)}
+                title={`Supprimer la vue « ${view.name} »`}
+                aria-label={`Supprimer la vue ${view.name}`}
+                className="flex h-full items-center rounded-r-xl pl-0.5 pr-1.5 text-dark-400 transition-colors hover:text-red-400"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        );
+      })}
       {onSaveCurrent && (
         <button
           type="button"
           onClick={onSaveCurrent}
           title="Enregistrer la vue actuelle"
           aria-label="Enregistrer la vue actuelle"
-          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-dark-700/70 text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-dark-300 transition-colors hover:bg-dark-800 hover:text-gold-400"
         >
           <BookmarkPlus className="h-3.5 w-3.5" />
         </button>

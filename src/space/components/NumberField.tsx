@@ -86,7 +86,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
           className="w-full min-w-0 bg-transparent py-2 text-sm font-semibold text-dark-50 outline-none"
         />
         {unit && (
-          <span className="ml-1 flex-shrink-0 text-[11px] font-semibold text-dark-500">
+          <span className="ml-1 flex-shrink-0 text-[11px] font-semibold text-dark-400">
             {unit}
           </span>
         )}
