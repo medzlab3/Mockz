@@ -32,6 +32,15 @@ describe('fitDistance', () => {
 });
 
 describe('getViewPreset', () => {
+  it('abaisse la caméra quand les murs sont très bas (0,5 m)', () => {
+    const low = resolveVenue({ ...venue('square', 16), wallHeight: 0.5 });
+    const entrance = getViewPreset(low, 'entrance', 1.6);
+    expect(entrance.position[1]).toBeLessThanOrEqual(0.5);
+    expect(entrance.position[1]).toBeGreaterThan(0);
+    const face = getViewPreset(low, 'face', 1.6);
+    expect(face.position[1]).toBeLessThanOrEqual(0.5);
+  });
+
   it('renvoie des coordonnées finies pour toutes les formes et vues', () => {
     for (const shape of SHAPES) {
       const rv = resolveVenue(venue(shape, 20, 's'));

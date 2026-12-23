@@ -193,7 +193,7 @@ describe('sanitizeVenue', () => {
       shape: 'square',
       area: 0,
       aspect: 3,
-      wallHeight: 1,
+      wallHeight: 0.2,
       floor: 'concrete',
       walls: 'white',
       hiddenWalls: ['n', 'circle', 'n'],
@@ -201,13 +201,21 @@ describe('sanitizeVenue', () => {
     });
     expect(dirty.area).toBe(4);
     expect(dirty.aspect).toBe(1);
-    expect(dirty.wallHeight).toBe(1.5);
+    expect(dirty.wallHeight).toBe(0.5);
     expect(dirty.doors).toHaveLength(1);
     expect(dirty.doors[0].wall).toBe('s');
     expect(dirty.doors[0].width).toBeLessThanOrEqual(2);
     expect(dirty.doors[0].height).toBeLessThanOrEqual(dirty.wallHeight);
     expect(dirty.doors[0].offset).toBeLessThanOrEqual(1);
     expect(dirty.hiddenWalls).toEqual(['n']);
+  });
+
+  it('accepte des murs très bas (0,5 m) et adapte la porte', () => {
+    const low = sanitizeVenue(venue({ wallHeight: 0.5 }, { height: 2.1 }));
+    expect(low.wallHeight).toBe(0.5);
+    expect(low.doors[0].height).toBeGreaterThan(0);
+    expect(low.doors[0].height).toBeLessThanOrEqual(0.5);
+    expect(resolveVenue(low).wallHeight).toBe(0.5);
   });
 
   it('passe le mur de porte à circle pour un espace circulaire', () => {

@@ -66,10 +66,10 @@ function elevationView(
     ) *
       1.05 +
     0.35;
-  const eyeY = Math.min(1.75, rv.wallHeight * 0.62);
+  const eyeY = Math.min(1.75, Math.max(0.2, rv.wallHeight * 0.62));
   return {
     position: [cx + outward[0] * back, eyeY, cz + outward[1] * back],
-    target: [cx, rv.wallHeight * 0.45, cz]
+    target: [cx, Math.max(0.05, rv.wallHeight * 0.45), cz]
   };
 }
 
@@ -146,13 +146,15 @@ export function getViewPreset(
     const inradius =
       rv.shape === 'circle' ? rv.radius : Math.min(rv.width, rv.depth) / 2;
     const inDist = Math.min(1.35, Math.max(0.35, inradius * 0.5));
+    // Œil humain (1,62 m), abaissé automatiquement pour les murs très bas
+    const eyeY = Math.min(1.62, Math.max(0.2, rv.wallHeight * 0.82));
     return {
       position: [
         door.x - door.outward[0] * inDist,
-        1.62,
+        eyeY,
         door.z - door.outward[1] * inDist
       ],
-      target: [0, Math.min(1.25, rv.wallHeight * 0.48), 0]
+      target: [0, Math.max(0.1, Math.min(1.25, rv.wallHeight * 0.48)), 0]
     };
   }
 

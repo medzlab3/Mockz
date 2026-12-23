@@ -11,7 +11,9 @@ import {
   redistributeRun,
   resizePanelWidthWithPush,
   setAllPanelsHeight,
-  setAllPanelsWidth
+  setAllPanelsWidth,
+  setRunPanelCount,
+  tileRunByWidth
 } from '../space/geometry/panels';
 
 function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['doors'][number]> = {}): VenueSpec {
@@ -224,6 +226,59 @@ describe('taille générale & multi-portes', () => {
     const fitted = fitRunsToVenue([run], rv);
     expect(fitted[0].panels.length).toBeGreaterThanOrEqual(1);
     expect(layoutRun(rv, fitted[0]).overflow).toBeCloseTo(0, 6);
+  });
+});
+
+describe('largeur imposée & nombre de panneaux', () => {
+  it('largeur 2 m sur 3,8 m utiles : 2 m + dernier ajusté à 1,79 m', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 4, gap: 0.01, margin: 0.1 });
+    const tiled = tileRunByWidth(rvFreeS, base, 2);
+    expect(tiled.panels).toHaveLength(2);
+    expect(tiled.panels[0].width).toBeCloseTo(2, 3);
+    expect(tiled.panels[1].width).toBeCloseTo(1.79, 3);
+    const layout = layoutRun(rvFreeS, tiled);
+    expect(layout.overflow).toBeCloseTo(0, 6);
+    expect(layout.used).toBeCloseTo(3.8, 1);
+    // Les panneaux existants (et leurs visuels) sont réutilisés dans l'ordre, le surplus retiré
+    expect(tiled.panels[0].id).toBe(base.panels[0].id);
+    expect(tiled.panels[1].id).toBe(base.panels[1].id);
+  });
+
+  it('largeur 3 m : 3 m + complément de 0,79 m', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 2, gap: 0.01, margin: 0.1 });
+    const tiled = tileRunByWidth(rvFreeS, base, 3);
+    expect(tiled.panels).toHaveLength(2);
+    expect(tiled.panels[0].width).toBeCloseTo(3, 3);
+    expect(tiled.panels[1].width).toBeCloseTo(0.79, 3);
+    expect(layoutRun(rvFreeS, tiled).overflow).toBeCloseTo(0, 6);
+  });
+
+  it('largeur 1 m : 3 panneaux de 1 m + dernier ajusté à 0,77 m', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 1, gap: 0.01, margin: 0.1 });
+    const tiled = tileRunByWidth(rvFreeS, base, 1);
+    expect(tiled.panels).toHaveLength(4);
+    expect(tiled.panels.slice(0, 3).every((p) => Math.abs(p.width - 1) < 1e-3)).toBe(true);
+    expect(tiled.panels[3].width).toBeCloseTo(0.77, 3);
+    expect(layoutRun(rvFreeS, tiled).overflow).toBeCloseTo(0, 6);
+  });
+
+  it('impose un nombre de panneaux et répartit les largeurs', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+    const five = setRunPanelCount(rvFreeS, base, 5);
+    expect(five.panels).toHaveLength(5);
+    expect(five.panels[0].id).toBe(base.panels[0].id);
+    expect(five.panels.every((p) => Math.abs(p.width - 0.75) < 0.011)).toBe(true);
+    expect(layoutRun(rvFreeS, five).overflow).toBeCloseTo(0, 6);
+
+    const two = setRunPanelCount(rvFreeS, base, 2);
+    expect(two.panels).toHaveLength(2);
+    expect(two.panels[0].width).toBeCloseTo(1.89, 2);
+    expect(layoutRun(rvFreeS, two).overflow).toBeCloseTo(0, 6);
+
+    expect(setRunPanelCount(rvFreeS, base, 0).panels).toHaveLength(1);
+    const maxed = setRunPanelCount(rvFreeS, base, 999);
+    expect(maxed.panels.length).toBeLessThanOrEqual(63);
+    expect(layoutRun(rvFreeS, maxed).overflow).toBeCloseTo(0, 6);
   });
 });
 

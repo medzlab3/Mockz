@@ -3,10 +3,12 @@ import type { DragEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Ambience, PanelRun, VenueSpec } from '../types';
+import { Ambience, PanelRun, Stand, Tour, VenueSpec } from '../types';
 import { resolveVenue } from '../geometry/room';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
+import { prepareTourPlayerData } from '../geometry/tourMath';
 import { RoomModel } from '../scene/SceneBuilder';
+import { TourController, TourLiveState } from '../scene/TourController';
 import { ensureImagesLoaded } from '../scene/textures';
 
 // ─────────────────────────────────────────────────────────────
@@ -17,11 +19,28 @@ import { ensureImagesLoaded } from '../scene/textures';
 export interface SpaceCanvasHandle {
   setView: (kind: ViewKind, animate?: boolean) => void;
   exportImage: (format?: 'png' | 'jpeg') => string | null;
+  /** Pose courante de la caméra (pour enregistrer une vue). */
+  getCameraPose: () => {
+    position: [number, number, number];
+    target: [number, number, number];
+  } | null;
+  /** Vol animé vers une pose caméra (vue enregistrée). */
+  applyCameraPose: (
+    position: [number, number, number],
+    target: [number, number, number],
+    animate?: boolean
+  ) => void;
+  /** Démarre le lecteur POV du parcours (false si aucun point). */
+  startTour: () => boolean;
+  stopTour: () => void;
+  tourControl: (action: 'toggle' | 'next' | 'prev' | 'exit' | 'replay') => void;
 }
 
 interface SpaceCanvasProps {
   venue: VenueSpec;
   runs: PanelRun[];
+  stands: Stand[];
+  tour: Tour;
   ambience: Ambience;
   assetData: Record<string, string>;
   selectedPanelId?: string | null;
@@ -32,6 +51,7 @@ interface SpaceCanvasProps {
     face: 'inner' | 'outer'
   ) => void;
   onUserOrbit?: () => void;
+  onTourState?: (state: TourLiveState | null) => void;
 }
 
 interface CameraTween {
@@ -65,12 +85,15 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     {
       venue,
       runs,
+      stands,
+      tour,
       ambience,
       assetData,
       selectedPanelId,
       onSelectPanel,
       onDropFilesOnPanel,
-      onUserOrbit
+      onUserOrbit,
+      onTourState
     },
     ref
   ) => {
@@ -97,6 +120,15 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const onDropRef = useRef(onDropFilesOnPanel);
     onDropRef.current = onDropFilesOnPanel;
     const prevVenueRef = useRef<VenueSpec | null>(null);
+    const tourRef = useRef<TourController | null>(null);
+    const tourSpecRef = useRef(tour);
+    tourSpecRef.current = tour;
+    const runsRef = useRef(runs);
+    runsRef.current = runs;
+    const standsRef = useRef(stands);
+    standsRef.current = stands;
+    const onTourStateRef = useRef(onTourState);
+    onTourStateRef.current = onTourState;
     const [assetTick, setAssetTick] = useState(0);
     const [dragOver, setDragOver] = useState(false);
 
@@ -150,6 +182,78 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const applyViewRef = useRef(applyView);
     applyViewRef.current = applyView;
 
+    // ── Pose libre (vues enregistrées) ───────────────────────
+    const applyPose = useCallback(
+      (
+        position: [number, number, number],
+        target: [number, number, number],
+        animate = true
+      ) => {
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        if (!camera || !controls) return;
+        activeViewRef.current = 'free';
+        if (!animate) {
+          tweenRef.current = null;
+          controls.enabled = true;
+          applyingViewRef.current = true;
+          camera.position.set(...position);
+          controls.target.set(...target);
+          controls.update();
+          applyingViewRef.current = false;
+          return;
+        }
+        tweenRef.current = {
+          start: performance.now(),
+          duration: 520,
+          fromPos: camera.position.clone(),
+          toPos: new THREE.Vector3(...position),
+          fromTarget: controls.target.clone(),
+          toTarget: new THREE.Vector3(...target)
+        };
+        controls.enabled = false;
+      },
+      []
+    );
+    const applyPoseRef = useRef(applyPose);
+    applyPoseRef.current = applyPose;
+    void applyPoseRef;
+
+    // ── Parcours POV : lecteur ───────────────────────────────
+    const startTour = useCallback((): boolean => {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!camera || !controls) return false;
+      if (tourRef.current) return true;
+      const rv = resolveVenue(venueRef.current);
+      const spec = tourSpecRef.current;
+      const data = prepareTourPlayerData(
+        spec.waypoints,
+        rv,
+        runsRef.current,
+        standsRef.current,
+        spec.eyeHeight,
+        spec.speed
+      );
+      if (!data) return false;
+      tweenRef.current = null;
+      const controller = new TourController(camera, controls, data, (state) =>
+        onTourStateRef.current?.(state)
+      );
+      tourRef.current = controller;
+      controller.start();
+      return true;
+    }, []);
+
+    const stopTour = useCallback(() => {
+      const controller = tourRef.current;
+      if (!controller) return;
+      tourRef.current = null;
+      controller.exit();
+      controller.dispose();
+      activeViewRef.current = 'free';
+    }, []);
+
     // ── Picking d'un panneau sous le pointeur ────────────────
     const pickPanelAt = useCallback(
       (
@@ -199,9 +303,31 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           if (!renderer || !scene || !camera) return null;
           renderer.render(scene, camera);
           return renderer.domElement.toDataURL(`image/${format}`, 0.95);
+        },
+        getCameraPose: () => {
+          const camera = cameraRef.current;
+          const controls = controlsRef.current;
+          if (!camera || !controls) return null;
+          return {
+            position: [camera.position.x, camera.position.y, camera.position.z],
+            target: [controls.target.x, controls.target.y, controls.target.z]
+          };
+        },
+        applyCameraPose: (position, target, animate = true) =>
+          applyPose(position, target, animate),
+        startTour,
+        stopTour,
+        tourControl: (action) => {
+          const controller = tourRef.current;
+          if (!controller) return;
+          if (action === 'toggle') controller.toggle();
+          else if (action === 'next') controller.next();
+          else if (action === 'prev') controller.prev();
+          else if (action === 'replay') controller.replay();
+          else if (action === 'exit') stopTour();
         }
       }),
-      [applyView]
+      [applyView, applyPose, startTour, stopTour]
     );
 
     // ── Montage unique scène / renderer / lumières / controls ─
@@ -282,6 +408,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const dy = e.clientY - downPos.y;
         downPos = null;
         if (Math.hypot(dx, dy) > 6) return;
+        if (tourRef.current?.isActive()) return;
         const cb = onSelectRef.current;
         if (!cb) return;
         const hit = pickPanelAtRef.current(e.clientX, e.clientY);
@@ -319,7 +446,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
-        if (activeViewRef.current !== 'free') {
+        if (activeViewRef.current !== 'free' && !tourRef.current?.isActive()) {
           applyViewRef.current(activeViewRef.current, false);
         }
       };
@@ -327,22 +454,31 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       ro.observe(container);
 
       let raf = 0;
+      let lastNow = performance.now();
       const animate = (now: number) => {
-        const tw = tweenRef.current;
-        let justFinished = false;
-        if (tw) {
-          const t = Math.min(1, (now - tw.start) / tw.duration);
-          const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-          camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
-          controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
-          if (t >= 1) justFinished = true;
-        }
-        if (justFinished) applyingViewRef.current = true;
-        controls.update();
-        if (justFinished) {
-          tweenRef.current = null;
-          controls.enabled = true;
-          applyingViewRef.current = false;
+        const dt = Math.max(0, Math.min(0.1, (now - lastNow) / 1000));
+        lastNow = now;
+        const tourCtl = tourRef.current;
+        if (tourCtl && tourCtl.isActive()) {
+          // POV : la caméra suit le parcours, OrbitControls est suspendu
+          tourCtl.update(dt);
+        } else {
+          const tw = tweenRef.current;
+          let justFinished = false;
+          if (tw) {
+            const t = Math.min(1, (now - tw.start) / tw.duration);
+            const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+            controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
+            if (t >= 1) justFinished = true;
+          }
+          if (justFinished) applyingViewRef.current = true;
+          controls.update();
+          if (justFinished) {
+            tweenRef.current = null;
+            controls.enabled = true;
+            applyingViewRef.current = false;
+          }
         }
 
         renderer.render(scene, camera);
@@ -358,6 +494,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         canvas.removeEventListener('pointerdown', handlePointerDown);
         canvas.removeEventListener('pointerup', handlePointerUp);
         controls.dispose();
+        tourRef.current?.dispose();
+        tourRef.current = null;
         model.dispose();
         if (scene.environment === envTex) scene.environment = null;
         envTex.dispose();
@@ -457,6 +595,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       if (!onDropRef.current) return;
       e.preventDefault();
       setDragOver(false);
+      if (tourRef.current?.isActive()) return;
       const files = Array.from(e.dataTransfer?.files || []);
       if (files.length === 0) return;
       const hit = pickPanelAt(e.clientX, e.clientY);

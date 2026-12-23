@@ -41,6 +41,7 @@ export interface RunLayout {
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const floor2 = (v: number) => Math.floor(v * 100) / 100;
+const floor3 = (v: number) => Math.floor((v + 1e-9) * 1000) / 1000;
 
 export type PanelFace = 'inner' | 'outer';
 
@@ -286,6 +287,100 @@ export function setAllPanelsWidth(
     floor2(Math.min(Math.max(requestedWidth, LIMITS.panelSizeMin), Math.max(LIMITS.panelSizeMin, maxEach)))
   );
   return { ...run, panels: run.panels.map((p) => ({ ...p, width })) };
+}
+
+/**
+ * Répartit les panneaux par largeur : chaque panneau vise `requestedWidth`, le
+ * nombre s'adapte pour couvrir chaque segment libre et le dernier panneau du
+ * segment est ajusté pour remplir exactement la place (aucun débordement).
+ * Les panneaux existants sont réutilisés dans l'ordre (visuels conservés), le
+ * surplus est retiré et les panneaux manquants sont créés.
+ */
+export function tileRunByWidth(
+  rv: ResolvedVenue,
+  run: PanelRun,
+  requestedWidth: number
+): PanelRun {
+  const spans = getFreeSpans(rv, run.wall, run.margin);
+  const step = getRunStep(run);
+  const minW = LIMITS.panelSizeMin;
+  const w = Math.min(LIMITS.panelWidthMax, Math.max(minW, floor3(requestedWidth)));
+  const widths: number[] = [];
+
+  for (const span of spans) {
+    const avail = span.end - span.start;
+    if (avail < minW) continue;
+    const k = Math.floor((avail + step) / (w + step));
+    if (k <= 0) {
+      // Segment plus court que la largeur demandée : un seul panneau ajusté
+      widths.push(Math.max(minW, floor3(avail)));
+      continue;
+    }
+    const usedByFull = k * w + (k - 1) * step;
+    const remainder = avail - usedByFull;
+    if (remainder >= step + minW) {
+      for (let i = 0; i < k; i++) widths.push(w);
+      widths.push(Math.max(minW, floor3(remainder - step)));
+    } else if (remainder > 1e-4) {
+      // Le dernier panneau absorbe le reste pour couvrir exactement le segment
+      for (let i = 0; i < k - 1; i++) widths.push(w);
+      widths.push(Math.max(minW, floor3(w + remainder)));
+    } else {
+      for (let i = 0; i < k; i++) widths.push(w);
+    }
+  }
+
+  const template = run.panels[run.panels.length - 1];
+  const panels: Panel[] = widths.map((width, i) => {
+    const existing = run.panels[i];
+    if (existing) return { ...existing, width };
+    return createPanel({
+      width,
+      height: template?.height ?? run.height,
+      material: template?.material ?? 'pvc',
+      trim: template?.trim ?? 'none'
+    });
+  });
+
+  return { ...run, panels };
+}
+
+/**
+ * Impose un nombre de panneaux : les largeurs sont réparties équitablement
+ * sur la longueur utile. Les panneaux au-delà du nombre sont retirés, les
+ * manquants sont créés (visuels des panneaux conservés dans l'ordre).
+ */
+export function setRunPanelCount(
+  rv: ResolvedVenue,
+  run: PanelRun,
+  requestedCount: number
+): PanelRun {
+  const usable = getRunUsable(rv, run);
+  const step = getRunStep(run);
+  const minW = LIMITS.panelSizeMin;
+  const maxCount = Math.max(1, Math.floor((usable + step) / (minW + step)));
+  const count = Math.max(1, Math.min(maxCount, Math.round(requestedCount)));
+  const template = run.panels[run.panels.length - 1];
+  const panels: Panel[] = [];
+  for (let i = 0; i < count; i++) {
+    const existing = run.panels[i];
+    if (existing) {
+      panels.push(existing);
+    } else {
+      panels.push(
+        createPanel({
+          width: 1,
+          height: template?.height ?? run.height,
+          material: template?.material ?? 'pvc',
+          trim: template?.trim ?? 'none'
+        })
+      );
+    }
+  }
+  const width = Math.max(minW, floor2((usable - (count - 1) * step) / count));
+  const even: PanelRun = { ...run, panels: panels.map((p) => ({ ...p, width })) };
+  if (layoutRun(rv, even).overflow > 0.001) return fitRunsToVenue([even], rv)[0];
+  return even;
 }
 
 /** Applique une hauteur identique à tous les panneaux d'un mur. */

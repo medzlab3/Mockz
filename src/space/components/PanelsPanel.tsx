@@ -5,16 +5,17 @@ import {
   ChevronRight,
   Image as ImageIcon,
   Layers,
+  Minus,
   Plus,
   Sparkles,
   Trash2,
-  Wand2
+  Wand2,
+  X
 } from 'lucide-react';
 import { AssetMeta, Panel, PanelRun, PanelVisual, SpaceProject, WallId } from '../types';
-import { LIMITS, resolveVenue, sanitizeVenue } from '../geometry/room';
+import { getWallIdsForShape, LIMITS, resolveVenue, sanitizeVenue } from '../geometry/room';
 import {
   autoFillRun,
-  createPanel,
   findPanelInRuns,
   fitRunsToVenue,
   getPanelVisual,
@@ -25,7 +26,8 @@ import {
   removePanelFromRuns,
   resizePanelWidthWithPush,
   setAllPanelsHeight,
-  setAllPanelsWidth,
+  setRunPanelCount,
+  tileRunByWidth,
   updatePanelInRuns,
   type PanelFace
 } from '../geometry/panels';
@@ -99,7 +101,9 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
 
   const run = project.runs.find((r) => r.wall === wall) ?? null;
   const layout = run ? layoutRun(rv, run) : null;
-  const wallHidden = project.venue.hiddenWalls.includes(wall);
+  const allWallIds = getWallIdsForShape(rv.shape);
+  const allWallsHidden =
+    allWallIds.length > 0 && allWallIds.every((w) => project.venue.hiddenWalls.includes(w));
   const selectedInfo = selectedPanelId ? findPanelInRuns(project.runs, selectedPanelId) : null;
   const selectedPanel =
     selectedInfo && selectedInfo.run.wall === wall ? selectedInfo.panel : null;
@@ -175,21 +179,22 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     }));
   };
 
-  /** Mur de la pièce visible ou masqué — les panneaux gardent leur taille. */
-  const toggleWallVisibility = () => {
+  /** Murs de la pièce masqués / affichés en un seul clic — quelle que soit la forme. */
+  const toggleAllWalls = () => {
     mutateProject((prev) => {
-      const has = prev.venue.hiddenWalls.includes(wall);
-      const nextHidden = has
-        ? prev.venue.hiddenWalls.filter((w) => w !== wall)
-        : [...prev.venue.hiddenWalls, wall];
+      const ids = getWallIdsForShape(prev.venue.shape);
+      const hiddenNow = ids.length > 0 && ids.every((w) => prev.venue.hiddenWalls.includes(w));
       return {
         ...prev,
-        venue: sanitizeVenue({ ...prev.venue, hiddenWalls: nextHidden })
+        venue: sanitizeVenue({ ...prev.venue, hiddenWalls: hiddenNow ? [] : ids })
       };
     });
   };
 
-  /** Taille générale : même largeur pour tous les panneaux (mur courant ou tous les murs). */
+  /**
+   * Taille générale : largeur cible pour tous les panneaux. Le nombre s'adapte
+   * pour couvrir le mur et le dernier panneau est ajusté (aucun débordement).
+   */
   const applyAllWidths = (widthCm: number) => {
     mutateProject((prev) => {
       const rv2 = resolveVenue(prev.venue);
@@ -197,7 +202,22 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         ...prev,
         runs: prev.runs.map((r) =>
           r.wall === wall || sizeScope === 'all'
-            ? setAllPanelsWidth(rv2, r, widthCm / 100)
+            ? tileRunByWidth(rv2, r, widthCm / 100)
+            : r
+        )
+      };
+    });
+  };
+
+  /** Nombre de panneaux : ajoute ou retire, puis répartit les largeurs également. */
+  const changeAllCounts = (delta: number) => {
+    mutateProject((prev) => {
+      const rv2 = resolveVenue(prev.venue);
+      return {
+        ...prev,
+        runs: prev.runs.map((r) =>
+          r.wall === wall || sizeScope === 'all'
+            ? setRunPanelCount(rv2, r, r.panels.length + delta)
             : r
         )
       };
@@ -223,17 +243,23 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
 
   const addPanel = () => {
     if (!run) return;
-    const panel: Panel = createPanel({
-      width: run.panels[0]?.width ?? 1,
-      height: run.height
-    });
+    const next = setRunPanelCount(rv, run, run.panels.length + 1);
+    if (next.panels.length <= run.panels.length) return;
+    const added = next.panels[next.panels.length - 1];
     mutateProject((prev) => ({
       ...prev,
-      runs: prev.runs.map((r) =>
-        r.wall === wall ? { ...r, panels: [...r.panels, panel] } : r
-      )
+      runs: prev.runs.map((r) => (r.wall === wall ? next : r))
     }));
-    onSelectPanel(panel.id);
+    onSelectPanel(added.id);
+  };
+
+  /** Retire un panneau précis (croix sur la vignette). */
+  const removePanelById = (panelId: string) => {
+    mutateProject((prev) => ({
+      ...prev,
+      runs: removePanelFromRuns(prev.runs, panelId)
+    }));
+    if (selectedPanelId === panelId) onSelectPanel(null);
   };
 
   const updateSelected = (patch: Partial<Panel>) => {
@@ -464,29 +490,29 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
               </div>
             </div>
 
-            {/* Mur de la pièce : visible ou masqué */}
+            {/* Murs de la pièce : un seul clic masque / affiche tous les murs (toutes formes) */}
             <div className="flex items-center justify-between gap-2 rounded-xl border border-dark-700/60 bg-dark-950/40 px-3 py-2">
               <div className="min-w-0">
                 <span className="text-[11px] font-semibold text-dark-300">
-                  Mur de la pièce
+                  Murs de la pièce
                 </span>
                 <p className="text-[9px] leading-snug text-dark-500">
-                  {wallHidden
-                    ? 'Masqué : les panneaux font le mur et gardent leur taille.'
-                    : 'Visible derrière les panneaux.'}
+                  {allWallsHidden
+                    ? 'Masqués : les panneaux font le mur (tailles conservées).'
+                    : 'Un clic masque tous les murs, quelle que soit la forme.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={toggleWallVisibility}
-                aria-pressed={wallHidden}
+                onClick={toggleAllWalls}
+                aria-pressed={allWallsHidden}
                 className={`flex-shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
-                  wallHidden
+                  allWallsHidden
                     ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
                     : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
                 }`}
               >
-                {wallHidden ? 'Masqué' : 'Visible'}
+                {allWallsHidden ? 'Masqués' : 'Visibles'}
               </button>
             </div>
 
@@ -543,51 +569,64 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     const thumbVisual = p.visual ?? p.outerVisual ?? null;
                     const dataUrl = thumbVisual ? assetData[thumbVisual.assetId] : undefined;
                     return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => onSelectPanel(p.id)}
-                        title={`Panneau ${placed.index + 1} · ${fmtNumber(p.width * 100, 0)} × ${fmtNumber(p.height * 100, 0)} cm`}
-                        className={`flex h-[108px] w-[80px] flex-shrink-0 flex-col rounded-xl border p-1.5 text-left transition-all ${
-                          active
-                            ? 'border-gold-400 bg-gold-400/10 shadow-lg shadow-gold-500/10'
-                            : placed.overflow
-                              ? 'border-red-500/50 bg-dark-950/50'
-                              : 'border-dark-700/70 bg-dark-950/50 hover:border-dark-500'
-                        }`}
-                      >
-                        <div
-                          className="relative h-[72px] w-full overflow-hidden rounded-lg"
-                          style={CHECKER_STYLE}
+                      <div key={p.id} className="relative h-[108px] w-[80px] flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPanel(p.id)}
+                          title={`Panneau ${placed.index + 1} · ${fmtNumber(p.width * 100, 0)} × ${fmtNumber(p.height * 100, 0)} cm`}
+                          className={`flex h-full w-full flex-col rounded-xl border p-1.5 text-left transition-all ${
+                            active
+                              ? 'border-gold-400 bg-gold-400/10 shadow-lg shadow-gold-500/10'
+                              : placed.overflow
+                                ? 'border-red-500/50 bg-dark-950/50'
+                                : 'border-dark-700/70 bg-dark-950/50 hover:border-dark-500'
+                          }`}
                         >
-                          {dataUrl ? (
-                            <img
-                              src={dataUrl}
-                              alt=""
-                              className="h-full w-full object-contain"
-                              draggable={false}
-                            />
-                          ) : (
-                            <div className="flex h-full items-center justify-center text-dark-600">
-                              <ImageIcon className="h-4 w-4" />
-                            </div>
-                          )}
-                          {p.outerVisual?.assetId && (
-                            <span
-                              className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-dark-950 bg-gold-400"
-                              title="Visuel face extérieure"
-                            />
-                          )}
-                        </div>
-                        <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] font-mono">
-                          <span className={active ? 'text-gold-400' : 'text-dark-400'}>
-                            #{placed.index + 1}
-                          </span>
-                          <span className="text-dark-500">
-                            {fmtNumber(p.width * 100, 0)}×{fmtNumber(p.height * 100, 0)}
-                          </span>
-                        </div>
-                      </button>
+                          <div
+                            className="relative h-[72px] w-full overflow-hidden rounded-lg"
+                            style={CHECKER_STYLE}
+                          >
+                            {dataUrl ? (
+                              <img
+                                src={dataUrl}
+                                alt=""
+                                className="h-full w-full object-contain"
+                                draggable={false}
+                              />
+                            ) : (
+                              <div className="flex h-full items-center justify-center text-dark-600">
+                                <ImageIcon className="h-4 w-4" />
+                              </div>
+                            )}
+                            {p.outerVisual?.assetId && (
+                              <span
+                                className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-dark-950 bg-gold-400"
+                                title="Visuel face extérieure"
+                              />
+                            )}
+                          </div>
+                          <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] font-mono">
+                            <span className={active ? 'text-gold-400' : 'text-dark-400'}>
+                              #{placed.index + 1}
+                            </span>
+                            <span className="text-dark-500">
+                              {fmtNumber(p.width * 100, 0)}×{fmtNumber(p.height * 100, 0)}
+                            </span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removePanelById(p.id);
+                          }}
+                          title={`Retirer le panneau ${placed.index + 1}`}
+                          aria-label={`Retirer le panneau ${placed.index + 1}`}
+                          className="absolute right-0.5 top-0.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-dark-700 bg-dark-950/90 text-dark-300 shadow transition-colors hover:border-red-500/50 hover:text-red-400"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
                     );
                   })}
                   <button
@@ -628,9 +667,38 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       </button>
                     ))}
                   </div>
+                  <div className="mt-2.5">
+                    <span className="text-[10px] font-semibold text-dark-500">
+                      Nombre de panneaux {sizeScope === 'all' ? '(chaque mur)' : '(ce mur)'}
+                    </span>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => changeAllCounts(-1)}
+                        disabled={totalOnWall <= 1}
+                        title="Retirer un panneau"
+                        aria-label="Retirer un panneau"
+                        className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-dark-700/70 bg-dark-900 text-dark-200 transition-colors hover:border-red-500/40 hover:text-red-400 disabled:cursor-default disabled:opacity-30"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="min-w-0 flex-1 rounded-xl border border-dark-700/70 bg-dark-950/60 px-3 py-2 text-center font-mono text-sm font-bold text-dark-50">
+                        {totalOnWall}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => changeAllCounts(1)}
+                        title="Ajouter un panneau"
+                        aria-label="Ajouter un panneau"
+                        className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-gold-400/40 bg-gold-400/10 text-gold-400 transition-colors hover:bg-gold-400/20"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                   <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                     <NumberField
-                      label="Largeur de tous"
+                      label="Largeur des panneaux"
                       value={(layout?.placed[0]?.panel.width ?? 1) * 100}
                       onChange={applyAllWidths}
                       min={LIMITS.panelSizeMin * 100}
@@ -649,9 +717,13 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     />
                   </div>
                   <p className="mt-1.5 text-[9px] leading-snug text-dark-500">
-                    Applique la même taille à tous les panneaux{' '}
-                    {sizeScope === 'all' ? 'de tous les murs' : 'de ce mur'}. La largeur se
-                    borne pour ne jamais déborder.
+                    <span className="font-semibold text-dark-400">Largeur :</span> chaque panneau
+                    vise cette largeur, le nombre s'adapte et le dernier panneau complète
+                    exactement le mur — les panneaux en trop sont retirés.{' '}
+                    <span className="font-semibold text-dark-400">Nombre :</span> largeurs
+                    réparties également. <span className="font-semibold text-dark-400">Hauteur :</span>{' '}
+                    libre de 5 cm à 15 m. Appliqué à{' '}
+                    {sizeScope === 'all' ? 'tous les murs' : `ce mur (${WALL_LABELS[wall]})`}.
                   </p>
                 </Collapsible>
 

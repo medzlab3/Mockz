@@ -1,12 +1,13 @@
 import React from 'react';
-import { Box, Image as ImageIcon, Layers } from 'lucide-react';
-import { AssetMeta, SpaceProject, VenueSpec } from '../types';
+import { Box, Image as ImageIcon, Layers, Route } from 'lucide-react';
+import { AssetMeta, SavedView, SpaceProject, VenueSpec } from '../types';
 import { totalPanelCount } from '../geometry/panels';
 import { SetupWizard } from './SetupWizard';
 import { PanelsPanel } from './PanelsPanel';
 import { AssetsPanel } from './AssetsPanel';
+import { TourPanel } from './TourPanel';
 
-export type SidebarTab = 'space' | 'panels' | 'assets';
+export type SidebarTab = 'space' | 'panels' | 'assets' | 'tour';
 
 interface SpaceSidebarProps {
   tab: SidebarTab;
@@ -21,6 +22,10 @@ interface SpaceSidebarProps {
   removeAsset: (id: string) => void;
   selectedPanelId: string | null;
   onSelectPanel: (id: string | null) => void;
+  onStartTour: () => void;
+  onStopTour: () => void;
+  tourActive: boolean;
+  onApplyView: (view: SavedView) => void;
 }
 
 export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
@@ -35,10 +40,15 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
   importFiles,
   removeAsset,
   selectedPanelId,
-  onSelectPanel
+  onSelectPanel,
+  onStartTour,
+  onStopTour,
+  tourActive,
+  onApplyView
 }) => {
   const panelCount = totalPanelCount(project.runs);
   const assetCount = project.assets.length;
+  const waypointCount = project.tour.waypoints.length;
 
   const tabs: Array<{
     id: SidebarTab;
@@ -48,13 +58,14 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
   }> = [
     { id: 'space', label: 'Espace', icon: Box },
     { id: 'panels', label: 'Panneaux', icon: Layers, badge: panelCount },
-    { id: 'assets', label: 'Visuels', icon: ImageIcon, badge: assetCount }
+    { id: 'assets', label: 'Visuels', icon: ImageIcon, badge: assetCount },
+    { id: 'tour', label: 'Visite', icon: Route, badge: waypointCount }
   ];
 
   return (
     <div className="flex min-h-full flex-col">
       {/* Onglets */}
-      <div className="sticky top-0 z-20 grid grid-cols-3 gap-1 border-b border-dark-700/60 bg-dark-900/95 p-2 backdrop-blur-xl">
+      <div className="sticky top-0 z-20 grid grid-cols-4 gap-1 border-b border-dark-700/60 bg-dark-900/95 p-2 backdrop-blur-xl">
         {tabs.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -121,11 +132,21 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
         />
       )}
 
+      {tab === 'tour' && (
+        <TourPanel
+          project={project}
+          mutateProject={mutateProject}
+          onStartTour={onStartTour}
+          onStopTour={onStopTour}
+          tourActive={tourActive}
+          onApplyView={onApplyView}
+        />
+      )}
+
       <div className="mt-auto border-t border-dark-800/80 px-5 py-4">
         <p className="text-[10px] leading-relaxed text-dark-500">
-          <span className="font-semibold text-dark-300">Édition libre · multi-entrées.</span>{' '}
-          Cliquez un panneau en 3D, ou déposez une image directement dessus. Prochaine étape :
-          les stands.
+          <span className="font-semibold text-dark-300">Vues &amp; parcours POV.</span>{' '}
+          Enregistrez la caméra, tracez votre visite point par point et lancez l'aperçu.
         </p>
       </div>
     </div>

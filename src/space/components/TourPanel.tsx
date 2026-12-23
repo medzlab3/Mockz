@@ -1,0 +1,741 @@
+import React, { useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Play,
+  Square,
+  Trash2
+} from 'lucide-react';
+import { SavedView, SpaceProject, Tour, Waypoint } from '../types';
+import {
+  clampWaypointPosition,
+  buildTourPath,
+  wallSegmentToWorld
+} from '../geometry/tourMath';
+import {
+  getDoorPlacement,
+  getRoomBounds,
+  resolveVenue
+} from '../geometry/room';
+import { layoutRun } from '../geometry/panels';
+import { NumberField, fmtNumber } from './NumberField';
+import { WALL_LABELS } from './uiStyles';
+
+interface TourPanelProps {
+  project: SpaceProject;
+  mutateProject: (updater: (p: SpaceProject) => SpaceProject) => void;
+  onStartTour: () => void;
+  onStopTour: () => void;
+  tourActive: boolean;
+  onApplyView: (view: SavedView) => void;
+}
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+export const TourPanel: React.FC<TourPanelProps> = ({
+  project,
+  mutateProject,
+  onStartTour,
+  onStopTour,
+  tourActive,
+  onApplyView
+}) => {
+  const rv = resolveVenue(project.venue);
+  const waypoints = project.tour.waypoints;
+  const [selectedId, setSelectedId] = useState<string | null>(waypoints[0]?.id ?? null);
+  const [drag, setDrag] = useState<{ id: string; x: number; z: number } | null>(null);
+  const dragMovedRef = useRef(false);
+  const dragStartRef = useRef<{ x: number; z: number } | null>(null);
+  const suppressClickRef = useRef(false);
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  const selectedIndex = waypoints.findIndex((w) => w.id === selectedId);
+  const selectedWp = selectedIndex >= 0 ? waypoints[selectedIndex] : null;
+  const panelTargetId =
+    selectedWp && selectedWp.target.kind === 'panel' ? selectedWp.target.id : '';
+
+  // Positions affichées (bornées dans la pièce, avec le glisser en cours)
+  const positions = waypoints.map((w) => {
+    const wx = drag && drag.id === w.id ? drag.x : w.x;
+    const wz = drag && drag.id === w.id ? drag.z : w.z;
+    const [x, z] = clampWaypointPosition(rv, wx, wz);
+    return { x, z };
+  });
+  const path = buildTourPath(positions);
+
+  const bounds = getRoomBounds(rv);
+  const pad = Math.max(0.35, Math.max(rv.width, rv.depth) * 0.06);
+  const view = {
+    x: bounds.minX - pad,
+    y: bounds.minZ - pad,
+    w: bounds.maxX - bounds.minX + pad * 2,
+    h: bounds.maxZ - bounds.minZ + pad * 2
+  };
+  const markerR = Math.max(0.1, view.w * 0.022);
+  const markerFont = markerR * 1.1;
+
+  const panelOptions = project.runs.flatMap((run) =>
+    layoutRun(rv, run).placed.map((pp) => ({
+      id: pp.panel.id,
+      label: `#${pp.index + 1} · ${WALL_LABELS[run.wall]}`
+    }))
+  );
+
+  // ── Mutations ─────────────────────────────────────────────
+
+  const setWaypoints = (updater: (wps: Waypoint[]) => Waypoint[]) => {
+    if (tourActive) onStopTour();
+    mutateProject((prev) => ({
+      ...prev,
+      tour: { ...prev.tour, waypoints: updater(prev.tour.waypoints) }
+    }));
+  };
+
+  const patchTour = (patch: Partial<Tour>) => {
+    if (tourActive) onStopTour();
+    mutateProject((prev) => ({ ...prev, tour: { ...prev.tour, ...patch } }));
+  };
+
+  const addWaypointAt = (wx: number, wz: number) => {
+    const [x, z] = clampWaypointPosition(rv, wx, wz);
+    const wp: Waypoint = {
+      id: `wp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      x: round3(x),
+      z: round3(z),
+      pauseMs: 1500,
+      label: '',
+      target: { kind: 'auto' }
+    };
+    setWaypoints((wps) => [...wps, wp]);
+    setSelectedId(wp.id);
+  };
+
+  const patchSelected = (patch: Partial<Waypoint>) => {
+    if (!selectedWp) return;
+    setWaypoints((wps) => wps.map((w) => (w.id === selectedWp.id ? { ...w, ...patch } : w)));
+  };
+
+  const setSelectedTarget = (target: Waypoint['target']) => patchSelected({ target });
+
+  const moveWaypoint = (id: string, dir: -1 | 1) => {
+    setWaypoints((wps) => {
+      const i = wps.findIndex((w) => w.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= wps.length) return wps;
+      const next = [...wps];
+      const [moved] = next.splice(i, 1);
+      next.splice(j, 0, moved);
+      return next;
+    });
+  };
+
+  const removeWaypoint = (id: string) => {
+    const i = waypoints.findIndex((w) => w.id === id);
+    const next = waypoints.filter((w) => w.id !== id);
+    setWaypoints(() => next);
+    setSelectedId(next[Math.max(0, Math.min(i, next.length - 1))]?.id ?? null);
+  };
+
+  const clearTour = () => {
+    setWaypoints(() => []);
+    setSelectedId(null);
+  };
+
+  const renameView = (id: string, name: string) => {
+    mutateProject((prev) => ({
+      ...prev,
+      views: prev.views.map((v) => (v.id === id ? { ...v, name } : v))
+    }));
+  };
+
+  const deleteView = (id: string) => {
+    mutateProject((prev) => ({ ...prev, views: prev.views.filter((v) => v.id !== id) }));
+  };
+
+  // ── Plan : clic pour ajouter, glisser pour déplacer ───────
+
+  const clientToWorld = (clientX: number, clientY: number): [number, number] | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+    return [pt.x, pt.y];
+  };
+
+  const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (tourActive) return;
+    const w = clientToWorld(e.clientX, e.clientY);
+    if (!w) return;
+    addWaypointAt(w[0], w[1]);
+  };
+
+  const startDrag = (e: React.PointerEvent<SVGGElement>, wpId: string) => {
+    e.stopPropagation();
+    setSelectedId(wpId);
+    if (tourActive) return;
+    const idx = waypoints.findIndex((w) => w.id === wpId);
+    const pos = positions[idx];
+    if (!pos) return;
+    setDrag({ id: wpId, x: pos.x, z: pos.z });
+    dragStartRef.current = { x: pos.x, z: pos.z };
+    dragMovedRef.current = false;
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!drag) return;
+    const w = clientToWorld(e.clientX, e.clientY);
+    if (!w) return;
+    const [x, z] = clampWaypointPosition(rv, w[0], w[1]);
+    const start = dragStartRef.current;
+    if (start && Math.hypot(x - start.x, z - start.z) > Math.max(0.04, rv.width * 0.008)) {
+      dragMovedRef.current = true;
+    }
+    setDrag({ id: drag.id, x, z });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!drag) return;
+    const d = drag;
+    const moved = dragMovedRef.current;
+    setDrag(null);
+    try {
+      svgRef.current?.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (moved) {
+      setWaypoints((wps) =>
+        wps.map((w) => (w.id === d.id ? { ...w, x: round3(d.x), z: round3(d.z) } : w))
+      );
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 80);
+    }
+  };
+
+  // ── Rendu ─────────────────────────────────────────────────
+
+  return (
+    <div className="flex flex-col">
+      <div className="border-b border-dark-700/60 p-5 pb-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
+              Visite
+            </span>
+            <h2 className="mt-1.5 text-lg font-bold tracking-tight text-dark-50">
+              Vues &amp; parcours
+            </h2>
+          </div>
+          {waypoints.length > 0 && (
+            <button
+              type="button"
+              onClick={clearTour}
+              title="Effacer tous les points du parcours"
+              className="mt-1 inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-400 transition-colors hover:border-red-500/40 hover:text-red-400"
+            >
+              <Trash2 className="h-3 w-3" />
+              Effacer
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-dark-400">
+          Enregistrez des vues de la caméra, tracez un parcours POV point par point et
+          prévisualisez-le comme le client.
+        </p>
+      </div>
+
+      <div className="space-y-4 p-5">
+        {/* Plan du parcours */}
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-dark-300">
+              Parcours POV
+            </span>
+            <span className="font-mono text-[10px] text-dark-500">
+              {waypoints.length} point{waypoints.length > 1 ? 's' : ''}
+              {path.total > 0 ? ` · ${fmtNumber(path.total, 1)} m` : ''}
+            </span>
+          </div>
+          <svg
+            ref={svgRef}
+            viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+            preserveAspectRatio="xMidYMid meet"
+            onClick={handleSvgClick}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            role="img"
+            aria-label="Plan du parcours — cliquez pour ajouter un point, glissez pour déplacer"
+            className="mt-2 w-full touch-none select-none rounded-2xl border border-dark-700/60 bg-dark-950/70 transition-colors hover:border-gold-400/30"
+            style={{ aspectRatio: `${view.w} / ${view.h}`, cursor: drag ? 'grabbing' : 'crosshair' }}
+          >
+            {/* Contour de la pièce */}
+            {rv.shape === 'circle' ? (
+              <circle
+                cx={0}
+                cy={0}
+                r={rv.radius}
+                fill="rgba(255,195,0,0.035)"
+                stroke="#52452f"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : (
+              <rect
+                x={-rv.width / 2}
+                y={-rv.depth / 2}
+                width={rv.width}
+                height={rv.depth}
+                fill="rgba(255,195,0,0.035)"
+                stroke="#52452f"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+
+            {/* Bandes de panneaux */}
+            {project.runs.map((run) =>
+              layoutRun(rv, run).placed.map((pp) => {
+                const seg = wallSegmentToWorld(rv, run.wall, pp.sStart, pp.sEnd);
+                return (
+                  <line
+                    key={`${run.wall}-${pp.panel.id}`}
+                    x1={seg.x1}
+                    y1={seg.z1}
+                    x2={seg.x2}
+                    y2={seg.z2}
+                    stroke="#b89140"
+                    strokeWidth={5}
+                    strokeLinecap="butt"
+                    vectorEffect="non-scaling-stroke"
+                    opacity={0.6}
+                  />
+                );
+              })
+            )}
+
+            {/* Entrées */}
+            {rv.doors.map((door, i) => {
+              const dp = getDoorPlacement(rv, door);
+              const seg = wallSegmentToWorld(
+                rv,
+                dp.isCircle ? 'circle' : dp.wall,
+                dp.start,
+                dp.end
+              );
+              return (
+                <line
+                  key={`door-${i}`}
+                  x1={seg.x1}
+                  y1={seg.z1}
+                  x2={seg.x2}
+                  y2={seg.z2}
+                  stroke="#e0512e"
+                  strokeWidth={6}
+                  strokeLinecap="butt"
+                  vectorEffect="non-scaling-stroke"
+                  opacity={0.85}
+                />
+              );
+            })}
+
+            {/* Chemin lissé */}
+            {path.points.length > 1 && (
+              <polyline
+                points={path.points.map((p) => `${p.x},${p.z}`).join(' ')}
+                fill="none"
+                stroke="#ffc300"
+                strokeWidth={2}
+                strokeDasharray="5 4"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+                opacity={0.8}
+              />
+            )}
+
+            {/* Points de passage */}
+            {waypoints.map((wp, i) => {
+              const pos = positions[i];
+              const active = wp.id === selectedId;
+              return (
+                <g
+                  key={wp.id}
+                  onPointerDown={(e) => startDrag(e, wp.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedId(wp.id);
+                  }}
+                  style={{ cursor: 'grab' }}
+                >
+                  <circle
+                    cx={pos.x}
+                    cy={pos.z}
+                    r={markerR}
+                    fill={active ? '#ffc300' : '#241f18'}
+                    stroke={active ? '#fff3c9' : '#ffc300'}
+                    strokeWidth={active ? 2 : 1.5}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <text
+                    x={pos.x}
+                    y={pos.z + markerFont * 0.36}
+                    textAnchor="middle"
+                    fontSize={markerFont}
+                    fontWeight="800"
+                    fill={active ? '#17130c' : '#ffc300'}
+                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                  >
+                    {i + 1}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+          <p className="mt-2 text-[10px] leading-relaxed text-dark-500">
+            Cliquez sur le plan pour ajouter un point, glissez un point pour le déplacer. Les
+            points restent toujours à l'intérieur de la pièce.
+          </p>
+        </div>
+
+        {/* Liste des points */}
+        {waypoints.length > 0 && (
+          <div className="space-y-1.5">
+            {waypoints.map((wp, i) => {
+              const active = wp.id === selectedId;
+              return (
+                <div
+                  key={wp.id}
+                  className={`flex items-center gap-1 rounded-xl border px-2 py-1.5 transition-colors ${
+                    active
+                      ? 'border-gold-400/50 bg-gold-400/10'
+                      : 'border-dark-700/60 bg-dark-950/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(wp.id)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <span
+                      className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-black ${
+                        active ? 'bg-gold-400 text-dark-950' : 'bg-dark-800 text-gold-400'
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                    <span
+                      className={`truncate text-[11px] font-semibold ${
+                        active ? 'text-gold-300' : 'text-dark-200'
+                      }`}
+                    >
+                      {wp.label?.trim() || `Point ${i + 1}`}
+                    </span>
+                    <span className="ml-auto flex-shrink-0 font-mono text-[9px] text-dark-500">
+                      {wp.pauseMs > 0 ? `${fmtNumber(wp.pauseMs / 1000, 1)} s` : '—'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveWaypoint(wp.id, -1)}
+                    disabled={i === 0}
+                    title="Monter le point"
+                    aria-label="Monter le point"
+                    className="rounded-lg p-1 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:opacity-30"
+                  >
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveWaypoint(wp.id, 1)}
+                    disabled={i === waypoints.length - 1}
+                    title="Descendre le point"
+                    aria-label="Descendre le point"
+                    className="rounded-lg p-1 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:opacity-30"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeWaypoint(wp.id)}
+                    title="Supprimer le point"
+                    aria-label="Supprimer le point"
+                    className="rounded-lg p-1 text-dark-400 transition-colors hover:bg-dark-800 hover:text-red-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Éditeur du point sélectionné */}
+        {selectedWp && (
+          <div className="rounded-2xl border border-dark-700/60 bg-dark-950/35 p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-dark-300">
+                Point {selectedIndex + 1}
+              </span>
+              <span className="font-mono text-[9px] text-dark-500">
+                {fmtNumber(selectedWp.x, 2)} ; {fmtNumber(selectedWp.z, 2)} m
+              </span>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+              <div className="col-span-2">
+                <label className="block">
+                  <span className="text-[10px] font-semibold text-dark-500">Libellé (optionnel)</span>
+                  <input
+                    type="text"
+                    value={selectedWp.label ?? ''}
+                    maxLength={32}
+                    placeholder={`Point ${selectedIndex + 1}`}
+                    onChange={(e) => patchSelected({ label: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-600 focus:border-gold-400/60"
+                  />
+                </label>
+              </div>
+              <NumberField
+                label="Pause sur ce point"
+                value={selectedWp.pauseMs / 1000}
+                onChange={(v) => patchSelected({ pauseMs: Math.round(Math.max(0, v) * 1000) })}
+                min={0}
+                max={10}
+                unit="s"
+                decimals={1}
+              />
+              <div>
+                <span className="text-[10px] font-semibold text-dark-500">Regard</span>
+                <div className="mt-1.5 grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ['auto', 'Auto', true],
+                      ['panel', 'Panneau', panelOptions.length > 0],
+                      ['point', 'Point', true],
+                      ['stand', 'Stand', project.stands.length > 0]
+                    ] as Array<[Waypoint['target']['kind'], string, boolean]>
+                  )
+                    .filter(([, , available]) => available)
+                    .map(([kind, label]) => {
+                      const active = selectedWp.target.kind === kind;
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => {
+                            if (kind === 'auto') setSelectedTarget({ kind: 'auto' });
+                            else if (kind === 'panel')
+                              setSelectedTarget({
+                                kind: 'panel',
+                                id:
+                                  selectedWp.target.kind === 'panel'
+                                    ? selectedWp.target.id
+                                    : panelOptions[0].id
+                              });
+                            else if (kind === 'point')
+                              setSelectedTarget({ kind: 'point', x: 0, z: 0 });
+                            else
+                              setSelectedTarget({
+                                kind: 'stand',
+                                id:
+                                  selectedWp.target.kind === 'stand'
+                                    ? selectedWp.target.id
+                                    : project.stands[0].id
+                              });
+                          }}
+                          aria-pressed={active}
+                          className={`rounded-lg border px-1.5 py-1.5 text-[10px] font-semibold transition-colors ${
+                            active
+                              ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
+                              : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+
+            {selectedWp.target.kind === 'panel' && (
+              <label className="mt-2.5 block">
+                <span className="text-[10px] font-semibold text-dark-500">Panneau visé</span>
+                <select
+                  value={panelTargetId}
+                  onChange={(e) => setSelectedTarget({ kind: 'panel', id: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none focus:border-gold-400/60"
+                >
+                  {!panelOptions.some((p) => p.id === panelTargetId) && (
+                    <option value={panelTargetId}>Panneau supprimé</option>
+                  )}
+                  {panelOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {selectedWp.target.kind === 'point' && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                <NumberField
+                  label="Point visé — X"
+                  value={selectedWp.target.x}
+                  onChange={(v) =>
+                    setSelectedTarget({
+                      kind: 'point',
+                      x: round3(v),
+                      z: (selectedWp.target as { x: number; z: number }).z
+                    })
+                  }
+                  min={-120}
+                  max={120}
+                  unit="m"
+                  decimals={2}
+                />
+                <NumberField
+                  label="Point visé — Z"
+                  value={selectedWp.target.z}
+                  onChange={(v) =>
+                    setSelectedTarget({
+                      kind: 'point',
+                      x: (selectedWp.target as { x: number; z: number }).x,
+                      z: round3(v)
+                    })
+                  }
+                  min={-120}
+                  max={120}
+                  unit="m"
+                  decimals={2}
+                />
+              </div>
+            )}
+
+            <p className="mt-2 text-[9px] leading-snug text-dark-500">
+              {selectedWp.target.kind === 'auto'
+                ? 'Le regard suit automatiquement la direction du chemin.'
+                : selectedWp.target.kind === 'panel'
+                  ? 'La caméra tourne son regard vers le panneau choisi en arrivant sur ce point.'
+                  : selectedWp.target.kind === 'stand'
+                    ? 'La caméra tourne son regard vers le stand choisi.'
+                    : 'La caméra regarde ce point de la pièce en arrivant (coordonnées en mètres, 0 = centre).'}
+            </p>
+          </div>
+        )}
+
+        {/* Réglages du parcours */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <NumberField
+            label="Hauteur d'œil"
+            value={project.tour.eyeHeight}
+            onChange={(v) => patchTour({ eyeHeight: v })}
+            min={0.3}
+            max={3}
+            unit="m"
+            decimals={2}
+          />
+          <NumberField
+            label="Vitesse de marche"
+            value={project.tour.speed}
+            onChange={(v) => patchTour({ speed: v })}
+            min={0.3}
+            max={5}
+            unit="m/s"
+            decimals={1}
+          />
+        </div>
+
+        {/* Aperçu */}
+        {tourActive ? (
+          <button
+            type="button"
+            onClick={onStopTour}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-bold text-red-300 transition-colors hover:bg-red-500/20"
+          >
+            <Square className="h-3.5 w-3.5" />
+            Arrêter l'aperçu
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onStartTour}
+            disabled={waypoints.length === 0}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 disabled:cursor-default disabled:bg-dark-800 disabled:text-dark-500 disabled:shadow-none"
+          >
+            <Play className="h-3.5 w-3.5" />
+            {waypoints.length === 0 ? 'Ajoutez un point pour commencer' : "Lancer l'aperçu POV"}
+          </button>
+        )}
+
+        {/* Vues enregistrées */}
+        <div className="border-t border-dark-800/70 pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
+              Vues enregistrées
+            </span>
+            <span className="font-mono text-[10px] text-dark-500">{project.views.length}</span>
+          </div>
+          {project.views.length === 0 ? (
+            <p className="mt-1.5 text-[10px] leading-relaxed text-dark-500">
+              Aucune vue pour l'instant. Positionnez la caméra puis cliquez le bouton{' '}
+              <span className="font-semibold text-dark-300">marque-page</span> dans la barre de
+              vues (en haut à droite) pour enregistrer la vue actuelle.
+            </p>
+          ) : (
+            <div className="mt-2 space-y-1.5">
+              {project.views.map((v) => (
+                <div
+                  key={v.id}
+                  className="flex items-center gap-1 rounded-xl border border-dark-700/60 bg-dark-950/40 p-1"
+                >
+                  <input
+                    type="text"
+                    value={v.name}
+                    maxLength={24}
+                    onChange={(e) => renameView(v.id, e.target.value)}
+                    aria-label="Nom de la vue"
+                    className="min-w-0 flex-1 rounded-lg bg-transparent px-1.5 py-1.5 text-[11px] font-semibold text-dark-100 outline-none focus:bg-dark-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onApplyView(v)}
+                    title="Afficher cette vue"
+                    aria-label={`Afficher la vue ${v.name}`}
+                    className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-gold-400"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteView(v.id)}
+                    title="Supprimer la vue"
+                    aria-label={`Supprimer la vue ${v.name}`}
+                    className="rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-800 hover:text-red-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default TourPanel;

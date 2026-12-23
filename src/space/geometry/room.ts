@@ -11,7 +11,7 @@ export const LIMITS = {
   areaMax: 12000,
   aspectMin: 0.2,
   aspectMax: 5,
-  wallHeightMin: 1.5,
+  wallHeightMin: 0.5,
   wallHeightMax: 12,
   doorWidthMin: 0.3,
   doorWidthMax: 30,
@@ -111,8 +111,9 @@ function sanitizeOneDoor(
   const len = wallLength(wall);
   const maxW = Math.max(LIMITS.doorWidthMin, Math.min(len - 0.24, LIMITS.doorWidthMax));
   const width = clamp(round(src.width ?? DEFAULT_DOOR.width, 2), LIMITS.doorWidthMin, maxW);
-  const maxH = Math.max(LIMITS.doorHeightMin, wallHeight - 0.02);
-  const height = clamp(round(src.height ?? DEFAULT_DOOR.height, 2), LIMITS.doorHeightMin, maxH);
+  const maxH = Math.max(0.05, wallHeight - 0.02);
+  const minH = Math.min(LIMITS.doorHeightMin, maxH);
+  const height = clamp(round(src.height ?? DEFAULT_DOOR.height, 2), minH, maxH);
 
   const design: DoorDesign = (
     ['frame', 'portal', 'arch', 'tower', 'svg'] as DoorDesign[]
@@ -151,6 +152,11 @@ function extractRawDoors(v: VenueSpec): Array<Partial<DoorSpec>> {
   return [DEFAULT_DOOR];
 }
 
+/** Murs structurels existants pour une forme donnée (cercle = un seul mur continu). */
+export function getWallIdsForShape(shape: SpaceShape): WallId[] {
+  return shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
+}
+
 export function resolveVenue(v: VenueSpec): ResolvedVenue {
   const area = Math.max(0.1, v.area);
   const aspect = v.aspect > 0 ? v.aspect : 1;
@@ -169,7 +175,7 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
     .map((d) => sanitizeOneDoor(d, v.shape, wallLen, wallHeight));
   if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, v.shape, wallLen, wallHeight));
 
-  const validWalls: WallId[] = v.shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
+  const validWalls = getWallIdsForShape(v.shape);
   const hiddenWalls = (Array.isArray(v.hiddenWalls) ? v.hiddenWalls : []).filter(
     (w, i, arr) => validWalls.includes(w) && arr.indexOf(w) === i
   );
@@ -550,7 +556,7 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
     .map((d) => sanitizeOneDoor(d, shape, wallLen, wallHeight));
   if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, shape, wallLen, wallHeight));
 
-  const validWalls: WallId[] = shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
+  const validWalls = getWallIdsForShape(shape);
   const hiddenWalls = (Array.isArray(input.hiddenWalls) ? input.hiddenWalls : []).filter(
     (w, i, arr) => validWalls.includes(w) && arr.indexOf(w) === i
   );

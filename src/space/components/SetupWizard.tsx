@@ -10,7 +10,9 @@ import {
   Upload,
   Plus,
   Trash2,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import {
   Ambience,
@@ -30,6 +32,7 @@ import {
   getDoorOffsetRange,
   getDoorPlacement,
   getWallFrame,
+  getWallIdsForShape,
   getWallLength,
   LIMITS,
   resolveVenue
@@ -329,6 +332,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const svgInputRef = useRef<HTMLInputElement>(null);
   const [svgBusy, setSvgBusy] = useState(false);
   const [logoPickerOpen, setLogoPickerOpen] = useState(false);
+  // Accordéon exclusif : une seule section ouverte dans l'onglet Espace
+  const [openSection, setOpenSection] = useState<'space' | 'doors' | 'finish' | null>('space');
+  const sectionToggle = (id: 'space' | 'doors' | 'finish') => () =>
+    setOpenSection((prev) => (prev === id ? null : id));
+
+  const allWallIds = getWallIdsForShape(venue.shape);
+  const allWallsHidden =
+    allWallIds.length > 0 && allWallIds.every((w) => venue.hiddenWalls.includes(w));
+  const toggleAllWalls = () =>
+    onVenue({ hiddenWalls: allWallsHidden ? [] : [...allWallIds] });
 
   useEffect(() => {
     if (activeDoorIndex > venue.doors.length - 1) {
@@ -476,7 +489,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         <Collapsible
           title="Espace"
           summary={`${fmt(rv.area, 1)} m² · ${dimsSummary} · H ${fmt(venue.wallHeight, 2)} m`}
-          defaultOpen
+          open={openSection === 'space'}
+          onToggle={sectionToggle('space')}
         >
           <div className="grid grid-cols-3 gap-2">
             {SHAPES.map((shape) => {
@@ -512,7 +526,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               decimals={1}
             />
             <NumberField
-              label="Hauteur sous plafond"
+              label="Hauteur des murs"
               value={venue.wallHeight}
               onChange={(v) => onVenue({ wallHeight: v })}
               min={LIMITS.wallHeightMin}
@@ -583,7 +597,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         </Collapsible>
 
         {/* Entrées */}
-        <Collapsible title="Entrées" summary={doorsSummary}>
+        <Collapsible
+          title="Entrées"
+          summary={doorsSummary}
+          open={openSection === 'doors'}
+          onToggle={sectionToggle('doors')}
+        >
           {/* Liste des portes */}
           <div className="flex flex-wrap items-center gap-1.5">
             {venue.doors.map((d, i) => {
@@ -876,8 +895,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               label="Hauteur de porte"
               value={door.height}
               onChange={(v) => onDoor({ height: v })}
-              min={LIMITS.doorHeightMin}
-              max={Math.max(LIMITS.doorHeightMin, venue.wallHeight - 0.02)}
+              min={Math.min(LIMITS.doorHeightMin, Math.max(0.1, venue.wallHeight - 0.02))}
+              max={Math.max(0.1, venue.wallHeight - 0.02)}
               unit="m"
               decimals={2}
             />
@@ -904,9 +923,41 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         {/* Finitions & ambiance */}
         <Collapsible
           title="Finitions & ambiance"
-          summary={`${FLOOR_LABELS[venue.floor]} · ${WALL_LABELS[venue.walls]} · ${AMBIENCE_LABELS[ambience]}`}
+          summary={`${FLOOR_LABELS[venue.floor]} · ${WALL_LABELS[venue.walls]} · ${AMBIENCE_LABELS[ambience]}${allWallsHidden ? ' · murs masqués' : ''}`}
+          open={openSection === 'finish'}
+          onToggle={sectionToggle('finish')}
         >
           <div className="space-y-3">
+            {/* Murs de la pièce : un seul clic masque tous les murs, quelle que soit la forme */}
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-dark-700/60 bg-dark-950/40 px-3 py-2">
+              <div className="min-w-0">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-dark-300">
+                  {allWallsHidden ? (
+                    <EyeOff className="h-3.5 w-3.5 flex-shrink-0 text-gold-400" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5 flex-shrink-0 text-dark-400" />
+                  )}
+                  Murs de la pièce
+                </span>
+                <p className="text-[9px] leading-snug text-dark-500">
+                  {allWallsHidden
+                    ? 'Masqués : les panneaux font le mur (tailles conservées).'
+                    : 'Visibles derrière les panneaux. Un clic masque tous les murs.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={toggleAllWalls}
+                aria-pressed={allWallsHidden}
+                className={`flex-shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                  allWallsHidden
+                    ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
+                    : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
+                }`}
+              >
+                {allWallsHidden ? 'Masqués' : 'Visibles'}
+              </button>
+            </div>
             <div>
               <span className="text-[10px] font-semibold text-dark-500">Sol</span>
               <div className="mt-1.5 grid grid-cols-2 gap-2">

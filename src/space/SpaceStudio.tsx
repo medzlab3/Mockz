@@ -5,6 +5,9 @@ import { useSpaceAssets } from './state/assetsStore';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
 import { SpaceSidebar, SidebarTab } from './components/SpaceSidebar';
 import { ViewsBar } from './components/ViewsBar';
+import { TourHud } from './components/TourHud';
+import { TourLiveState } from './scene/TourController';
+import { SavedView } from './types';
 import { getViewLabel, StudioView, ViewKind } from './geometry/views';
 import { resolveVenue } from './geometry/room';
 import {
@@ -45,6 +48,7 @@ export const SpaceStudio: React.FC = () => {
   const [viewKind, setViewKind] = useState<StudioView>('perspective');
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('space');
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
+  const [tourState, setTourState] = useState<TourLiveState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -103,6 +107,81 @@ export const SpaceStudio: React.FC = () => {
     setViewKind(kind);
     canvasRef.current?.setView(kind, true);
   }, []);
+
+  // ── Vues enregistrées ─────────────────────────────────────
+  const handleSaveView = useCallback(() => {
+    const pose = canvasRef.current?.getCameraPose();
+    if (!pose) return;
+    const view: SavedView = {
+      id: `view-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      name: `Vue ${project.views.length + 1}`,
+      position: pose.position,
+      target: pose.target
+    };
+    updateProject({ views: [...project.views, view] });
+    showToast(`Vue « ${view.name} » enregistrée`);
+  }, [project.views, updateProject, showToast]);
+
+  const handleApplySavedView = useCallback(
+    (view: SavedView) => {
+      canvasRef.current?.applyCameraPose(view.position, view.target, true);
+      setViewKind('free');
+      showToast(`Vue « ${view.name} »`);
+    },
+    [showToast]
+  );
+
+  const handleDeleteSavedView = useCallback(
+    (id: string) => {
+      updateProject({ views: project.views.filter((v) => v.id !== id) });
+    },
+    [project.views, updateProject]
+  );
+
+  // ── Parcours POV ──────────────────────────────────────────
+  const handleStartTour = useCallback(() => {
+    if (project.tour.waypoints.length === 0) {
+      setSidebarTab('tour');
+      showToast('Ajoutez au moins un point au parcours');
+      return;
+    }
+    const ok = canvasRef.current?.startTour();
+    if (ok) setViewKind('free');
+  }, [project.tour.waypoints.length, showToast]);
+
+  const handleStopTour = useCallback(() => {
+    canvasRef.current?.stopTour();
+    setTourState(null);
+  }, []);
+
+  // Clavier en mode parcours : Espace = play/pause, ←/→ = points, Échap = quitter
+  useEffect(() => {
+    if (!tourState) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        canvasRef.current?.tourControl('toggle');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        canvasRef.current?.tourControl('next');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        canvasRef.current?.tourControl('prev');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleStopTour();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tourState, handleStopTour]);
 
   const handleExport = useCallback(() => {
     const dataUrl = canvasRef.current?.exportImage('png');
@@ -189,11 +268,12 @@ export const SpaceStudio: React.FC = () => {
                 Mockz Espace
               </span>
               <span className="hidden rounded-full border border-gold-400/25 bg-gold-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-gold-400 sm:inline sm:text-[10px]">
-                Édition libre · multi-entrées
+                Vues &amp; parcours POV
               </span>
             </div>
             <p className="hidden text-[11px] text-dark-400 md:block">
-              {getViewLabel(viewKind)} · {fmt(rv.area, 1)} m² · {dimsLabel}
+              {tourState ? 'Parcours POV' : getViewLabel(viewKind)} · {fmt(rv.area, 1)} m² ·{' '}
+              {dimsLabel}
               {panelCount > 0 ? ` · ${panelCount} panneaux` : ''}
             </p>
           </div>
@@ -256,6 +336,10 @@ export const SpaceStudio: React.FC = () => {
             removeAsset={removeAsset}
             selectedPanelId={selectedPanelId}
             onSelectPanel={setSelectedPanelId}
+            onStartTour={handleStartTour}
+            onStopTour={handleStopTour}
+            tourActive={!!tourState}
+            onApplyView={handleApplySavedView}
           />
         </aside>
 
@@ -265,16 +349,19 @@ export const SpaceStudio: React.FC = () => {
             ref={canvasRef}
             venue={venue}
             runs={project.runs}
+            stands={project.stands}
+            tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
             selectedPanelId={selectedPanelId}
             onSelectPanel={handleSelectPanel}
             onDropFilesOnPanel={handleDropFilesOnPanel}
             onUserOrbit={() => setViewKind('free')}
+            onTourState={setTourState}
           />
 
           {/* Dimensions badge */}
-          <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded-xl border border-dark-700/60 bg-dark-900/80 px-3 py-1.5 text-[10px] font-semibold text-dark-200 shadow-xl backdrop-blur-xl sm:left-4 sm:top-4 sm:text-[11px]">
+          <div className="pointer-events-none absolute left-3 top-3 z-10 hidden items-center gap-2 rounded-xl border border-dark-700/60 bg-dark-900/80 px-3 py-1.5 text-[10px] font-semibold text-dark-200 shadow-xl backdrop-blur-xl sm:left-4 sm:top-4 sm:flex sm:text-[11px]">
             <span className="text-gold-400">{fmt(rv.area, 1)} m²</span>
             <span className="h-3 w-px bg-dark-700" />
             <span>{dimsLabel}</span>
@@ -283,18 +370,46 @@ export const SpaceStudio: React.FC = () => {
           </div>
 
           {/* Vues */}
-          <div className="absolute right-3 top-3 z-10 sm:right-4 sm:top-4">
-            <ViewsBar active={viewKind} onChange={handleSetView} />
-          </div>
+          {!tourState && (
+            <div className="absolute right-3 top-3 z-10 sm:right-4 sm:top-4">
+              <ViewsBar
+                active={viewKind}
+                onChange={handleSetView}
+                savedViews={project.views}
+                onApplySaved={handleApplySavedView}
+                onDeleteSaved={handleDeleteSavedView}
+                onSaveCurrent={handleSaveView}
+              />
+            </div>
+          )}
+
+          {/* HUD Parcours POV */}
+          {tourState && (
+            <TourHud
+              state={tourState}
+              onToggle={() => {
+                if (tourState.phase === 'done') canvasRef.current?.tourControl('replay');
+                else canvasRef.current?.tourControl('toggle');
+              }}
+              onPrev={() => canvasRef.current?.tourControl('prev')}
+              onNext={() => canvasRef.current?.tourControl('next')}
+              onExit={handleStopTour}
+              onReplay={() => canvasRef.current?.tourControl('replay')}
+            />
+          )}
 
           {/* Hint */}
-          <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden items-center gap-2 rounded-xl border border-dark-700/50 bg-dark-900/70 px-3 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:flex">
-            Cliquez un panneau pour l'éditer · Glissez pour orbiter · Déposez une image sur un
-            panneau
-          </div>
-          <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-xl border border-dark-700/50 bg-dark-900/70 px-2.5 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:hidden">
-            Glissez pour explorer
-          </div>
+          {!tourState && (
+            <>
+              <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden items-center gap-2 rounded-xl border border-dark-700/50 bg-dark-900/70 px-3 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:flex">
+                Cliquez un panneau pour l'éditer · Glissez pour orbiter · Déposez une image sur
+                un panneau
+              </div>
+              <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-xl border border-dark-700/50 bg-dark-900/70 px-2.5 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:hidden">
+                Glissez pour explorer
+              </div>
+            </>
+          )}
         </main>
       </div>
     </div>
