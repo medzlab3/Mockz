@@ -147,10 +147,17 @@ function hexLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Bandeau d'enseigne : texte centré, couleur de texte contrastée automatiquement. */
-export function getSignTexture(text: string, bgColor: string): THREE.CanvasTexture {
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Bandeau d'enseigne : texte centré, couleur de texte choisie (ou contraste auto). */
+export function getSignTexture(
+  text: string,
+  bgColor: string,
+  textColor?: string
+): THREE.CanvasTexture {
   const clean = text.trim().toUpperCase().slice(0, 42);
-  const key = `${clean}|${bgColor}`;
+  const explicit = textColor && HEX_RE.test(textColor) ? textColor : '';
+  const key = `${clean}|${bgColor}|${explicit}`;
   const cached = signTexCache.get(key);
   if (cached) return cached;
 
@@ -163,8 +170,11 @@ export function getSignTexture(text: string, bgColor: string): THREE.CanvasTextu
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, W, H);
 
-  const light = hexLuminance(bgColor) > 0.6;
-  const textColor = light ? '#17130c' : '#fffdf6';
+  const textColorFinal = explicit
+    ? explicit
+    : hexLuminance(bgColor) > 0.6
+      ? '#17130c'
+      : '#fffdf6';
 
   if (clean) {
     let fontSize = 150;
@@ -179,10 +189,10 @@ export function getSignTexture(text: string, bgColor: string): THREE.CanvasTextu
     }
     ctx.font = `900 ${fontSize}px ${family}`;
 
-    // Léger relief : ombre douce sous le texte
+    const light = hexLuminance(bgColor) > 0.6;
     ctx.fillStyle = light ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)';
     ctx.fillText(clean, W / 2 + 2, H / 2 + 4);
-    ctx.fillStyle = textColor;
+    ctx.fillStyle = textColorFinal;
     ctx.fillText(clean, W / 2, H / 2 + 2);
   }
 
@@ -198,6 +208,58 @@ export function getSignTexture(text: string, bgColor: string): THREE.CanvasTextu
     }
   }
   signTexCache.set(key, tex);
+  return tex;
+}
+
+// ── Enseigne logo (image/SVG) sur bandeau coloré ────────────
+
+const logoTexCache = new Map<string, THREE.CanvasTexture>();
+
+/** Bandeau avec un logo/image contenu sur la couleur de marque (alpha préservé). */
+export function getLogoSignTexture(assetId: string, bgColor: string): THREE.CanvasTexture | null {
+  const img = imageCache.get(assetId);
+  if (!img) return null;
+  const key = `logo|${assetId}|${bgColor}`;
+  const cached = logoTexCache.get(key);
+  if (cached) return cached;
+
+  const W = 1024;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, W, H);
+
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const iar = iw / ih;
+  const maxW = W * 0.78;
+  const maxH = H * 0.76;
+  let dw = maxW;
+  let dh = dw / iar;
+  if (dh > maxH) {
+    dh = maxH;
+    dw = dh * iar;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  if (logoTexCache.size > 40) {
+    const firstKey = logoTexCache.keys().next().value;
+    if (firstKey) {
+      logoTexCache.get(firstKey)?.dispose();
+      logoTexCache.delete(firstKey);
+    }
+  }
+  logoTexCache.set(key, tex);
   return tex;
 }
 

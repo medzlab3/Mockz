@@ -1,8 +1,28 @@
 import { DoorDesign, DoorSpec, SpaceShape, VenueSpec, WallId } from '../types';
+import { DEFAULT_DOOR } from '../types';
 
 // ─────────────────────────────────────────────────────────────
 //  Géométrie pure de la pièce — aucune dépendance Three.js
 // ─────────────────────────────────────────────────────────────
+
+/** Bornes de liberté de l'éditeur (1 unité = 1 m). */
+export const LIMITS = {
+  areaMin: 4,
+  areaMax: 12000,
+  aspectMin: 0.2,
+  aspectMax: 5,
+  wallHeightMin: 1.5,
+  wallHeightMax: 12,
+  doorWidthMin: 0.3,
+  doorWidthMax: 30,
+  doorHeightMin: 0.5,
+  doorSvgHeightMin: 0.8,
+  doorSvgHeightMax: 12,
+  maxDoors: 8,
+  panelSizeMin: 0.05,
+  panelWidthMax: 30,
+  panelHeightMax: 15
+};
 
 export interface ResolvedVenue {
   shape: SpaceShape;
@@ -13,6 +33,9 @@ export interface ResolvedVenue {
   area: number;
   aspect: number;
   perimeter: number;
+  /** Toutes les entrées */
+  doors: DoorSpec[];
+  /** Entrée principale (première) — raccourci pratique */
   door: DoorSpec;
   floor: VenueSpec['floor'];
   walls: VenueSpec['walls'];
@@ -60,45 +83,91 @@ export const round = (v: number, decimals = 3) => {
   return Math.round(v * f) / f;
 };
 
+function computeDims(shape: SpaceShape, area: number, aspect: number) {
+  if (shape === 'rect') {
+    const width = Math.sqrt(area * aspect);
+    const depth = Math.sqrt(area / aspect);
+    return { width, depth, radius: 0, perimeter: 2 * (width + depth) };
+  }
+  if (shape === 'square') {
+    const width = Math.sqrt(area);
+    return { width, depth: width, radius: 0, perimeter: 4 * width };
+  }
+  const radius = Math.sqrt(area / Math.PI);
+  return { width: radius * 2, depth: radius * 2, radius, perimeter: 2 * Math.PI * radius };
+}
+
+function sanitizeOneDoor(
+  raw: Partial<DoorSpec> | undefined,
+  shape: SpaceShape,
+  wallLength: (wall: WallId) => number,
+  wallHeight: number
+): DoorSpec {
+  const src = raw ?? {};
+  let wall: WallId = (src.wall as WallId) ?? 's';
+  if (shape === 'circle') wall = 'circle';
+  else if (wall === 'circle' || !['n', 'e', 's', 'w'].includes(wall)) wall = 's';
+
+  const len = wallLength(wall);
+  const maxW = Math.max(LIMITS.doorWidthMin, Math.min(len - 0.24, LIMITS.doorWidthMax));
+  const width = clamp(round(src.width ?? DEFAULT_DOOR.width, 2), LIMITS.doorWidthMin, maxW);
+  const maxH = Math.max(LIMITS.doorHeightMin, wallHeight - 0.02);
+  const height = clamp(round(src.height ?? DEFAULT_DOOR.height, 2), LIMITS.doorHeightMin, maxH);
+
+  const design: DoorDesign = (
+    ['frame', 'portal', 'arch', 'tower', 'svg'] as DoorDesign[]
+  ).includes(src.design as DoorDesign)
+    ? (src.design as DoorDesign)
+    : 'frame';
+  const color = /^#[0-9a-fA-F]{6}$/.test(src.color || '') ? (src.color as string) : '#ffc300';
+  const textColor = /^#[0-9a-fA-F]{6}$/.test(src.textColor || '')
+    ? (src.textColor as string)
+    : '#17130c';
+
+  return {
+    wall,
+    offset: clamp(src.offset ?? 0.5, 0, 1),
+    width,
+    height,
+    design,
+    color,
+    sign: typeof src.sign === 'string' ? src.sign.slice(0, 42) : '',
+    textColor,
+    signAssetId:
+      typeof src.signAssetId === 'string' && src.signAssetId ? src.signAssetId : null,
+    svgAssetId: typeof src.svgAssetId === 'string' && src.svgAssetId ? src.svgAssetId : null,
+    svgHeight: clamp(
+      round(src.svgHeight ?? 2.6, 2),
+      LIMITS.doorSvgHeightMin,
+      LIMITS.doorSvgHeightMax
+    )
+  };
+}
+
+function extractRawDoors(v: VenueSpec): Array<Partial<DoorSpec>> {
+  const legacy = v as unknown as { door?: DoorSpec };
+  if (Array.isArray(v.doors) && v.doors.length > 0) return v.doors;
+  if (legacy.door) return [legacy.door];
+  return [DEFAULT_DOOR];
+}
+
 export function resolveVenue(v: VenueSpec): ResolvedVenue {
   const area = Math.max(0.1, v.area);
   const aspect = v.aspect > 0 ? v.aspect : 1;
+  const dims = computeDims(v.shape, area, aspect);
+  const wallHeight = clamp(v.wallHeight, LIMITS.wallHeightMin, LIMITS.wallHeightMax);
+  const wallLen = (wall: WallId) =>
+    wall === 'circle' || v.shape === 'circle'
+      ? dims.perimeter
+      : wall === 'n' || wall === 's'
+        ? dims.width
+        : dims.depth;
 
-  let width = 0;
-  let depth = 0;
-  let radius = 0;
-  let perimeter = 0;
-
-  if (v.shape === 'rect') {
-    width = Math.sqrt(area * aspect);
-    depth = Math.sqrt(area / aspect);
-    perimeter = 2 * (width + depth);
-  } else if (v.shape === 'square') {
-    width = depth = Math.sqrt(area);
-    perimeter = 4 * width;
-  } else {
-    radius = Math.sqrt(area / Math.PI);
-    width = depth = radius * 2;
-    perimeter = 2 * Math.PI * radius;
-  }
-
-  const wallHeight = clamp(v.wallHeight, 2, 6);
-  const wall: WallId =
-    v.shape === 'circle' ? 'circle' : v.door.wall === 'circle' ? 's' : v.door.wall;
-
-  const door: DoorSpec = {
-    wall,
-    offset: clamp(v.door.offset, 0, 1),
-    width: clamp(v.door.width, 0.5, 2.4),
-    height: clamp(v.door.height, 1.6, wallHeight - 0.15),
-    design: (['frame', 'portal', 'arch', 'tower', 'svg'] as DoorDesign[]).includes(v.door.design)
-      ? v.door.design
-      : 'frame',
-    color: v.door.color || '#ffc300',
-    sign: typeof v.door.sign === 'string' ? v.door.sign : '',
-    svgAssetId: v.door.svgAssetId ?? null,
-    svgHeight: clamp(v.door.svgHeight ?? 2.6, 1.6, 5)
-  };
+  const raw = extractRawDoors(v);
+  const doors = raw
+    .slice(0, LIMITS.maxDoors)
+    .map((d) => sanitizeOneDoor(d, v.shape, wallLen, wallHeight));
+  if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, v.shape, wallLen, wallHeight));
 
   const validWalls: WallId[] = v.shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
   const hiddenWalls = (Array.isArray(v.hiddenWalls) ? v.hiddenWalls : []).filter(
@@ -107,14 +176,15 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
 
   return {
     shape: v.shape,
-    width,
-    depth,
-    radius,
+    width: dims.width,
+    depth: dims.depth,
+    radius: dims.radius,
     wallHeight,
     area,
     aspect,
-    perimeter,
-    door,
+    perimeter: dims.perimeter,
+    doors,
+    door: doors[0],
     floor: v.floor,
     walls: v.walls,
     hiddenWalls
@@ -122,7 +192,7 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
 }
 
 export function getWallLength(rv: ResolvedVenue, wall: WallId): number {
-  if (wall === 'circle') return rv.perimeter;
+  if (wall === 'circle' || rv.shape === 'circle') return rv.perimeter;
   if (wall === 'n' || wall === 's') return rv.width;
   return rv.depth;
 }
@@ -206,7 +276,7 @@ export function getCirclePoint(rv: ResolvedVenue, s: number): CirclePoint {
 
 export function getDoorPlacement(rv: ResolvedVenue, door: DoorSpec = rv.door): DoorPlacement {
   if (rv.shape === 'circle') {
-    const width = clamp(door.width, 0.4, Math.max(0.4, rv.perimeter * 0.6));
+    const width = clamp(door.width, 0.1, Math.max(0.1, rv.perimeter * 0.9));
     const theta = clamp(door.offset, 0, 1) * Math.PI * 2;
     const halfArc = width / 2 / rv.radius;
     const center = theta * rv.radius;
@@ -226,19 +296,25 @@ export function getDoorPlacement(rv: ResolvedVenue, door: DoorSpec = rv.door): D
   const wall: WallId = door.wall === 'circle' ? 's' : door.wall;
   const frame = getWallFrame(rv, wall);
   const margin = 0.12;
-  const minC = Math.min(frame.length / 2, door.width / 2 + margin);
-  const maxC = Math.max(frame.length / 2, frame.length - door.width / 2 - margin);
+  const w = Math.min(door.width, Math.max(0.1, frame.length - 0.02));
+  const minC = Math.min(frame.length / 2, w / 2 + margin);
+  const maxC = Math.max(frame.length / 2, frame.length - w / 2 - margin);
   const center = clamp(clamp(door.offset, 0, 1) * frame.length, minC, maxC);
 
   return {
     wall,
     isCircle: false,
     center,
-    start: center - door.width / 2,
-    end: center + door.width / 2,
-    width: door.width,
+    start: center - w / 2,
+    end: center + w / 2,
+    width: w,
     height: door.height,
   };
+}
+
+/** Positions de toutes les entrées (pratique pour le rendu / le plan). */
+export function getDoorPlacements(rv: ResolvedVenue): DoorPlacement[] {
+  return rv.doors.map((door) => getDoorPlacement(rv, door));
 }
 
 /** Plage valide de l'offset (0..1) pour que la porte reste dans le mur. */
@@ -247,7 +323,7 @@ export function getDoorOffsetRange(rv: ResolvedVenue, door: DoorSpec): { min: nu
   const wall: WallId = door.wall === 'circle' ? 's' : door.wall;
   const length = getWallLength(rv, wall);
   const margin = 0.12;
-  const half = door.width / 2 + margin;
+  const half = Math.min(length / 2, door.width / 2 + margin);
   if (length <= half * 2 + 0.01) return { min: 0.5, max: 0.5 };
   const min = half / length;
   return { min, max: 1 - min };
@@ -269,50 +345,111 @@ export function getDoorClearance(design: DoorDesign): number {
   }
 }
 
+function mergeIntervals(intervals: Array<[number, number]>): Array<[number, number]> {
+  const sorted = [...intervals]
+    .map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 1e-6) {
+      last[1] = Math.max(last[1], b);
+    } else {
+      out.push([a, b]);
+    }
+  }
+  return out;
+}
+
 /**
- * Segments libres d'un mur (hors porte et hors décor d'entrée), en coordonnées
- * locales le long du mur. Utilisé pour poser les panneaux.
+ * Segments libres d'un mur : hors de toutes les portes (et de leur décor),
+ * avec la marge demandée autour des portes et aux extrémités du mur.
  */
 export function getFreeSpans(
   rv: ResolvedVenue,
   wall: WallId,
-  door: DoorSpec = rv.door,
   margin = 0.1
 ): Array<{ start: number; end: number }> {
   const length = getWallLength(rv, wall);
-  const usableStart = Math.min(margin, length / 2);
-  const usableEnd = Math.max(length - margin, length / 2);
-  const spans: Array<{ start: number; end: number }> = [];
-  const clearance = getDoorClearance(door.design);
+  const blocked: Array<[number, number]> = [];
 
-  if (wall === 'circle') {
+  for (const door of rv.doors) {
+    const dp = getDoorPlacement(rv, door);
     if (rv.shape === 'circle') {
-      const dp = getDoorPlacement(rv, door);
-      const free = Math.max(0, length - dp.width - 2 * clearance - 2 * margin);
-      if (free > 0.001) {
-        // L'arc libre démarre après la porte et fait le tour ; il peut dépasser `length`
-        // (coordonnées d'arc continues, à ramener modulo le périmètre par le consommateur).
-        const start = dp.end + clearance + margin;
-        spans.push({ start, end: start + free });
+      if (wall !== 'circle') continue;
+      const clearance = getDoorClearance(door.design) + margin;
+      const theta = dp.theta ?? 0;
+      const halfArc = (dp.width / 2 + clearance) / Math.max(0.001, rv.radius);
+      let a = theta - halfArc;
+      let b = theta + halfArc;
+      while (a < 0) {
+        a += Math.PI * 2;
+        b += Math.PI * 2;
       }
-      return spans;
+      while (a >= Math.PI * 2) {
+        a -= Math.PI * 2;
+        b -= Math.PI * 2;
+      }
+      const s0 = (a / (Math.PI * 2)) * length;
+      const s1 = (b / (Math.PI * 2)) * length;
+      if (s1 > length) {
+        blocked.push([s0, length]);
+        blocked.push([0, s1 - length]);
+      } else {
+        blocked.push([s0, s1]);
+      }
+    } else {
+      if (dp.wall !== wall) continue;
+      const clearance = getDoorClearance(door.design) + margin;
+      blocked.push([dp.start - clearance, dp.end + clearance]);
     }
-    return [{ start: usableStart, end: usableEnd }];
   }
 
-  const isDoorWall = rv.shape !== 'circle' && ((door.wall === 'circle' ? 's' : door.wall) === wall);
+  if (blocked.length === 0) {
+    if (rv.shape === 'circle') {
+      return length > margin * 2 ? [{ start: margin, end: length - margin }] : [];
+    }
+    const a = Math.min(margin, length / 2);
+    const b = Math.max(length - margin, length / 2);
+    return b - a > 0.001 ? [{ start: a, end: b }] : [];
+  }
 
-  if (!isDoorWall) {
-    if (usableEnd - usableStart > 0.001) spans.push({ start: usableStart, end: usableEnd });
+  const merged = mergeIntervals(blocked);
+  const spans: Array<{ start: number; end: number }> = [];
+
+  if (rv.shape === 'circle' && wall === 'circle') {
+    const free: Array<[number, number]> = [];
+    let cursor = 0;
+    for (const [a, b] of merged) {
+      if (a - cursor > 0.001) free.push([cursor, Math.min(a, length)]);
+      cursor = Math.max(cursor, b);
+    }
+    if (length - cursor > 0.001) free.push([cursor, length]);
+    // Fusionne l'arc qui passe par le raccord 0 / périmètre en un seul segment continu
+    if (
+      free.length >= 2 &&
+      free[0][0] <= 1e-6 &&
+      free[free.length - 1][1] >= length - 1e-6
+    ) {
+      const first = free.shift()!;
+      const last = free.pop()!;
+      free.push([last[0], first[1] + length]);
+    }
+    for (const [a, b] of free) {
+      if (b - a > 0.001) spans.push({ start: a, end: b });
+    }
     return spans;
   }
 
-  const dp = getDoorPlacement(rv, door);
-  const leftEnd = dp.start - clearance - margin;
-  const rightStart = dp.end + clearance + margin;
-
-  if (leftEnd - usableStart > 0.001) spans.push({ start: usableStart, end: leftEnd });
-  if (usableEnd - rightStart > 0.001) spans.push({ start: rightStart, end: usableEnd });
+  const usableStart = Math.min(margin, length / 2);
+  const usableEnd = Math.max(length - margin, length / 2);
+  let cursor = usableStart;
+  for (const [a, b] of merged) {
+    const end = Math.min(usableEnd, a);
+    if (end - cursor > 0.001) spans.push({ start: cursor, end });
+    cursor = Math.max(cursor, b);
+  }
+  if (usableEnd - cursor > 0.001) spans.push({ start: cursor, end: usableEnd });
   return spans;
 }
 
@@ -391,36 +528,27 @@ export function getDoorWorld(
 }
 
 /**
- * Nettoie une VenueSpec : bornes, cohérence de forme, porte dans les murs.
+ * Nettoie une VenueSpec : bornes, cohérence de forme, portes dans les murs.
  */
 export function sanitizeVenue(input: VenueSpec): VenueSpec {
   const shape = input.shape;
-  const area = clamp(round(input.area, 2), 4, 400);
-  let aspect = clamp(input.aspect > 0 ? input.aspect : 1.6, 0.3, 3.5);
+  const area = clamp(round(input.area, 2), LIMITS.areaMin, LIMITS.areaMax);
+  let aspect = clamp(input.aspect > 0 ? input.aspect : 1.6, LIMITS.aspectMin, LIMITS.aspectMax);
   if (shape === 'square') aspect = 1;
-  const wallHeight = clamp(round(input.wallHeight, 2), 2, 6);
+  const wallHeight = clamp(round(input.wallHeight, 2), LIMITS.wallHeightMin, LIMITS.wallHeightMax);
+  const dims = computeDims(shape, area, aspect);
+  const wallLen = (wall: WallId) =>
+    shape === 'circle'
+      ? dims.perimeter
+      : wall === 'n' || wall === 's'
+        ? dims.width
+        : dims.depth;
 
-  let wall: WallId = input.door.wall;
-  if (shape === 'circle') wall = 'circle';
-  else if (wall === 'circle') wall = 's';
-
-  const doorWidth = clamp(round(input.door.width, 2), 0.6, 2.2);
-  const doorHeight = clamp(round(input.door.height, 2), 1.8, wallHeight - 0.2);
-  const doorDesign: DoorDesign = (
-    ['frame', 'portal', 'arch', 'tower', 'svg'] as DoorDesign[]
-  ).includes(input.door.design)
-    ? input.door.design
-    : 'frame';
-  const doorColor = /^#[0-9a-fA-F]{6}$/.test(input.door.color || '')
-    ? input.door.color
-    : '#ffc300';
-  const doorSign =
-    typeof input.door.sign === 'string' ? input.door.sign.slice(0, 42) : '';
-  const doorSvgAssetId =
-    typeof input.door.svgAssetId === 'string' && input.door.svgAssetId
-      ? input.door.svgAssetId
-      : null;
-  const doorSvgHeight = clamp(round(input.door.svgHeight ?? 2.6, 2), 1.6, 5);
+  const raw = extractRawDoors(input);
+  const doors = raw
+    .slice(0, LIMITS.maxDoors)
+    .map((d) => sanitizeOneDoor(d, shape, wallLen, wallHeight));
+  if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, shape, wallLen, wallHeight));
 
   const validWalls: WallId[] = shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
   const hiddenWalls = (Array.isArray(input.hiddenWalls) ? input.hiddenWalls : []).filter(
@@ -428,28 +556,21 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
   );
 
   const draft: VenueSpec = {
-    ...input,
     shape,
     area,
     aspect: round(aspect, 4),
     wallHeight,
-    hiddenWalls,
-    door: {
-      wall,
-      offset: clamp(input.door.offset, 0, 1),
-      width: doorWidth,
-      height: doorHeight,
-      design: doorDesign,
-      color: doorColor,
-      sign: doorSign,
-      svgAssetId: doorSvgAssetId,
-      svgHeight: doorSvgHeight
-    }
+    doors,
+    floor: input.floor,
+    walls: input.walls,
+    hiddenWalls
   };
 
   const rv = resolveVenue(draft);
-  const range = getDoorOffsetRange(rv, draft.door);
-  draft.door.offset = round(clamp(draft.door.offset, range.min, range.max), 4);
+  draft.doors = draft.doors.map((door) => {
+    const range = getDoorOffsetRange(rv, door);
+    return { ...door, offset: round(clamp(door.offset, range.min, range.max), 4) };
+  });
 
   return draft;
 }

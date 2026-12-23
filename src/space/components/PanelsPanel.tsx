@@ -11,11 +11,12 @@ import {
   Wand2
 } from 'lucide-react';
 import { AssetMeta, Panel, PanelRun, PanelVisual, SpaceProject, WallId } from '../types';
-import { resolveVenue, sanitizeVenue } from '../geometry/room';
+import { LIMITS, resolveVenue, sanitizeVenue } from '../geometry/room';
 import {
   autoFillRun,
   createPanel,
   findPanelInRuns,
+  fitRunsToVenue,
   getPanelVisual,
   layoutRun,
   makePanelVisual,
@@ -23,6 +24,8 @@ import {
   redistributeRun,
   removePanelFromRuns,
   resizePanelWidthWithPush,
+  setAllPanelsHeight,
+  setAllPanelsWidth,
   updatePanelInRuns,
   type PanelFace
 } from '../geometry/panels';
@@ -36,6 +39,7 @@ import { DEMO_VENUE, buildDemoVisuals } from '../demo';
 import { NumberField, fmtNumber } from './NumberField';
 import { CHECKER_STYLE, WALL_LABELS, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
+import { Collapsible } from './Collapsible';
 
 interface PanelsPanelProps {
   project: SpaceProject;
@@ -69,6 +73,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   const [pickerFace, setPickerFace] = useState<PanelFace>('inner');
   const [importing, setImporting] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [sizeScope, setSizeScope] = useState<'wall' | 'all'>('wall');
 
   const rv = resolveVenue(project.venue);
   const isCircle = rv.shape === 'circle';
@@ -131,7 +136,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
             gap: 0.01
           })
       );
-      return { ...prev, runs };
+      return { ...prev, runs: fitRunsToVenue(runs, rv2) };
     });
   };
 
@@ -139,10 +144,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     mutateProject((prev) => {
       const rv2 = resolveVenue(prev.venue);
       if (prev.runs.some((r) => r.wall === w)) return prev;
-      return {
-        ...prev,
-        runs: [
-          ...prev.runs,
+      const fresh = fitRunsToVenue(
+        [
           autoFillRun(rv2, w, {
             targetWidth: 1,
             height: 1,
@@ -151,8 +154,10 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
             pillarWidth: 0.08,
             gap: 0.01
           })
-        ]
-      };
+        ],
+        rv2
+      )[0];
+      return { ...prev, runs: [...prev.runs, fresh] };
     });
   };
 
@@ -170,30 +175,43 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     }));
   };
 
-  /** Mur de la pièce visible ou masqué (les panneaux font alors office de mur). */
+  /** Mur de la pièce visible ou masqué — les panneaux gardent leur taille. */
   const toggleWallVisibility = () => {
     mutateProject((prev) => {
       const has = prev.venue.hiddenWalls.includes(wall);
       const nextHidden = has
         ? prev.venue.hiddenWalls.filter((w) => w !== wall)
         : [...prev.venue.hiddenWalls, wall];
-      const venue = sanitizeVenue({ ...prev.venue, hiddenWalls: nextHidden });
-      // Quand le mur est masqué, les panneaux montent jusqu'au plafond pour le remplacer
-      const runs = !has
-        ? prev.runs.map((r) =>
-            r.wall === wall
-              ? {
-                  ...r,
-                  panels: r.panels.map((p) => ({
-                    ...p,
-                    height: Math.max(p.height, venue.wallHeight)
-                  }))
-                }
-              : r
-          )
-        : prev.runs;
-      return { ...prev, venue, runs };
+      return {
+        ...prev,
+        venue: sanitizeVenue({ ...prev.venue, hiddenWalls: nextHidden })
+      };
     });
+  };
+
+  /** Taille générale : même largeur pour tous les panneaux (mur courant ou tous les murs). */
+  const applyAllWidths = (widthCm: number) => {
+    mutateProject((prev) => {
+      const rv2 = resolveVenue(prev.venue);
+      return {
+        ...prev,
+        runs: prev.runs.map((r) =>
+          r.wall === wall || sizeScope === 'all'
+            ? setAllPanelsWidth(rv2, r, widthCm / 100)
+            : r
+        )
+      };
+    });
+  };
+
+  /** Taille générale : même hauteur pour tous les panneaux (mur courant ou tous les murs). */
+  const applyAllHeights = (heightCm: number) => {
+    mutateProject((prev) => ({
+      ...prev,
+      runs: prev.runs.map((r) =>
+        r.wall === wall || sizeScope === 'all' ? setAllPanelsHeight(r, heightCm / 100) : r
+      )
+    }));
   };
 
   const redistribute = () => {
@@ -302,12 +320,12 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
 
       const venue2 = sanitizeVenue({
         ...DEMO_VENUE,
-        door: { ...DEMO_VENUE.door }
+        doors: DEMO_VENUE.doors.map((d) => ({ ...d }))
       });
       const rv2 = resolveVenue(venue2);
       const demoWalls: WallId[] = ['n', 's', 'w', 'e'];
       let k = 0;
-      const runs = demoWalls.map((w) => {
+      const rawRuns = demoWalls.map((w) => {
         const auto = autoFillRun(rv2, w, {
           targetWidth: 1.2,
           height: 1,
@@ -332,6 +350,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         };
       });
 
+      const runs = fitRunsToVenue(rawRuns, rv2);
       mutateProject((prev) => ({
         ...prev,
         venue: venue2,
@@ -453,7 +472,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                 </span>
                 <p className="text-[9px] leading-snug text-dark-500">
                   {wallHidden
-                    ? 'Masqué : les panneaux font le mur (faces extérieures visibles).'
+                    ? 'Masqué : les panneaux font le mur et gardent leur taille.'
                     : 'Visible derrière les panneaux.'}
                 </p>
               </div>
@@ -582,55 +601,116 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   </button>
                 </div>
 
+                {/* Taille générale */}
+                <Collapsible
+                  title="Taille générale"
+                  summary={`${fmtNumber((layout?.placed[0]?.panel.width ?? 1) * 100, 0)} × ${fmtNumber((layout?.placed[0]?.panel.height ?? 1) * 100, 0)} cm · ${sizeScope === 'all' ? 'tous les murs' : WALL_LABELS[wall]}`}
+                >
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-dark-700/60 bg-dark-950/50 p-1">
+                    {(
+                      [
+                        ['wall', WALL_LABELS[wall]],
+                        ['all', 'Tous les murs']
+                      ] as const
+                    ).map(([scope, label]) => (
+                      <button
+                        key={scope}
+                        type="button"
+                        onClick={() => setSizeScope(scope)}
+                        aria-pressed={sizeScope === scope}
+                        className={`rounded-lg px-2 py-1.5 text-[10px] font-bold transition-colors ${
+                          sizeScope === scope
+                            ? 'bg-gold-400 text-dark-950'
+                            : 'text-dark-300 hover:bg-dark-800 hover:text-dark-100'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                    <NumberField
+                      label="Largeur de tous"
+                      value={(layout?.placed[0]?.panel.width ?? 1) * 100}
+                      onChange={applyAllWidths}
+                      min={LIMITS.panelSizeMin * 100}
+                      max={LIMITS.panelWidthMax * 100}
+                      unit="cm"
+                      decimals={0}
+                    />
+                    <NumberField
+                      label="Hauteur de tous"
+                      value={(layout?.placed[0]?.panel.height ?? 1) * 100}
+                      onChange={applyAllHeights}
+                      min={LIMITS.panelSizeMin * 100}
+                      max={LIMITS.panelHeightMax * 100}
+                      unit="cm"
+                      decimals={0}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[9px] leading-snug text-dark-500">
+                    Applique la même taille à tous les panneaux{' '}
+                    {sizeScope === 'all' ? 'de tous les murs' : 'de ce mur'}. La largeur se
+                    borne pour ne jamais déborder.
+                  </p>
+                </Collapsible>
+
                 {/* Réglages du mur */}
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-dark-700/60 bg-dark-950/40 px-3 py-2">
-                  <span className="text-[11px] font-semibold text-dark-300">
-                    Piliers entre panneaux
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => patchRun({ pillar: !run.pillar })}
-                    aria-pressed={run.pillar}
-                    className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
-                      run.pillar
-                        ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
-                        : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
-                    }`}
-                  >
-                    {run.pillar ? 'Oui' : 'Non'}
-                  </button>
-                </div>
+                <Collapsible
+                  title="Réglages du mur"
+                  summary={`Piliers ${run.pillar ? `${fmtNumber(run.pillarWidth * 100, 0)} cm` : 'non'} · ${fmtNumber(layout?.usable ?? 0, 2)} m utiles`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-dark-300">
+                      Piliers entre panneaux
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => patchRun({ pillar: !run.pillar })}
+                      aria-pressed={run.pillar}
+                      className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                        run.pillar
+                          ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
+                          : 'border-dark-600 bg-dark-900 text-dark-300 hover:text-dark-100'
+                      }`}
+                    >
+                      {run.pillar ? 'Oui' : 'Non'}
+                    </button>
+                  </div>
 
-                {run.pillar && (
-                  <NumberField
-                    label="Largeur des piliers"
-                    value={run.pillarWidth * 100}
-                    onChange={(v) => patchRun({ pillarWidth: Math.max(0.02, v / 100) })}
-                    min={2}
-                    max={30}
-                    unit="cm"
-                    decimals={0}
-                  />
-                )}
+                  {run.pillar && (
+                    <div className="mt-2.5">
+                      <NumberField
+                        label="Largeur des piliers"
+                        value={run.pillarWidth * 100}
+                        onChange={(v) => patchRun({ pillarWidth: Math.max(0.02, v / 100) })}
+                        min={2}
+                        max={30}
+                        unit="cm"
+                        decimals={0}
+                      />
+                    </div>
+                  )}
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={redistribute}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-                  >
-                    <Wand2 className="h-3.5 w-3.5" />
-                    Répartir sur le mur
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeRunForWall(wall)}
-                    title="Retirer les panneaux de ce mur"
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2 text-[11px] font-semibold text-dark-300 transition-colors hover:border-red-500/40 hover:text-red-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={redistribute}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Répartir sur le mur
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeRunForWall(wall)}
+                      title="Retirer les panneaux de ce mur"
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2 text-[11px] font-semibold text-dark-300 transition-colors hover:border-red-500/40 hover:text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </Collapsible>
 
                 {/* Inspecteur du panneau sélectionné */}
                 {selectedPanel && (
@@ -682,8 +762,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         label="Largeur"
                         value={selectedPanel.width * 100}
                         onChange={resizeSelectedWidth}
-                        min={20}
-                        max={600}
+                        min={LIMITS.panelSizeMin * 100}
+                        max={LIMITS.panelWidthMax * 100}
                         unit="cm"
                         decimals={0}
                       />
@@ -691,51 +771,60 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         label="Hauteur"
                         value={selectedPanel.height * 100}
                         onChange={(v) => updateSelected({ height: round2(v / 100) })}
-                        min={20}
-                        max={Math.round(project.venue.wallHeight * 100)}
+                        min={LIMITS.panelSizeMin * 100}
+                        max={LIMITS.panelHeightMax * 100}
                         unit="cm"
                         decimals={0}
                       />
                     </div>
                     <p className="mt-1 text-[9px] leading-snug text-dark-500">
                       Élargir un panneau pousse les suivants ; s'il manque de place, ils se
-                      compriment pour rester dans le mur.
+                      compriment pour rester dans le mur. La hauteur est libre (5 cm → 15 m),
+                      même au-delà du mur.
                     </p>
 
                     <div className="mt-3">
-                      <span className="text-[10px] font-semibold text-dark-500">Matériau</span>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {PANEL_MATERIAL_ORDER.map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => updateSelected({ material: m })}
-                            aria-pressed={selectedPanel.material === m}
-                            className={chipClass(selectedPanel.material === m)}
-                          >
-                            {PANEL_MATERIALS[m].label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-3">
-                      <span className="text-[10px] font-semibold text-dark-500">
-                        Bords du panneau
-                      </span>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {PANEL_TRIM_ORDER.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => updateSelected({ trim: t })}
-                            aria-pressed={selectedPanel.trim === t}
-                            className={chipClass(selectedPanel.trim === t)}
-                          >
-                            {PANEL_TRIMS[t].label}
-                          </button>
-                        ))}
-                      </div>
+                      <Collapsible
+                        title="Matériau & bords"
+                        summary={`${PANEL_MATERIALS[selectedPanel.material].label} · ${
+                          selectedPanel.trim === 'none'
+                            ? 'sans bord'
+                            : `bords ${PANEL_TRIMS[selectedPanel.trim].label.toLowerCase()}`
+                        }`}
+                      >
+                        <span className="text-[10px] font-semibold text-dark-500">Matériau</span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {PANEL_MATERIAL_ORDER.map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => updateSelected({ material: m })}
+                              aria-pressed={selectedPanel.material === m}
+                              className={chipClass(selectedPanel.material === m)}
+                            >
+                              {PANEL_MATERIALS[m].label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="mt-3">
+                          <span className="text-[10px] font-semibold text-dark-500">
+                            Bords du panneau
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {PANEL_TRIM_ORDER.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => updateSelected({ trim: t })}
+                                aria-pressed={selectedPanel.trim === t}
+                                className={chipClass(selectedPanel.trim === t)}
+                              >
+                                {PANEL_TRIMS[t].label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </Collapsible>
                     </div>
 
                     {/* Face du panneau : intérieure / extérieure */}

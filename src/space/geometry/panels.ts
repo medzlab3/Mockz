@@ -3,6 +3,7 @@ import {
   getCirclePoint,
   getFreeSpans,
   getWallFrame,
+  LIMITS,
   ResolvedVenue
 } from './room';
 
@@ -69,7 +70,7 @@ export function getRunStep(run: PanelRun): number {
 }
 
 export function getRunUsable(rv: ResolvedVenue, run: PanelRun): number {
-  return getFreeSpans(rv, run.wall, rv.door, run.margin).reduce(
+  return getFreeSpans(rv, run.wall, run.margin).reduce(
     (acc, s) => acc + Math.max(0, s.end - s.start),
     0
   );
@@ -111,14 +112,14 @@ export function autoFillRun(
     gap,
     panels: []
   };
-  const spans = getFreeSpans(rv, wall, rv.door, margin);
+  const spans = getFreeSpans(rv, wall, margin);
   const usable = spans.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0);
   const step = pillar ? pillarWidth : gap;
 
   let count = opts.count;
   if (count === undefined) {
     count = Math.max(0, Math.floor((usable + step) / (targetWidth + step)));
-    if (count < 1 && usable > 0.2) count = 1;
+    if (count < 1 && usable > 0.1) count = 1;
   }
   count = Math.max(0, Math.floor(count));
 
@@ -126,7 +127,7 @@ export function autoFillRun(
   if (count > 0) {
     width = (usable - (count - 1) * step) / count;
     // Arrondi vers le bas : la somme des panneaux ne dépasse jamais la longueur utile
-    width = Math.max(0.15, floor2(width));
+    width = Math.max(0.05, floor2(width));
   }
 
   const panels: Panel[] = [];
@@ -193,7 +194,7 @@ function makePlaced(
 
 /** Dispose les panneaux le long du mur, en respectant porte, piliers et débordements. */
 export function layoutRun(rv: ResolvedVenue, run: PanelRun): RunLayout {
-  const spans = getFreeSpans(rv, run.wall, rv.door, run.margin);
+  const spans = getFreeSpans(rv, run.wall, run.margin);
   const gapStep = getRunStep(run);
   const usable = spans.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0);
   const placed: PlacedPanel[] = [];
@@ -262,12 +263,43 @@ export function redistributeRun(rv: ResolvedVenue, run: PanelRun): PanelRun {
   if (n === 0) return run;
   const usable = getRunUsable(rv, run);
   const step = getRunStep(run);
-  const width = Math.max(0.15, floor2((usable - (n - 1) * step) / n));
+  const width = Math.max(0.05, floor2((usable - (n - 1) * step) / n));
   return {
     ...run,
     panels: run.panels.map((p) => ({ ...p, width }))
   };
 }
+
+/** Applique une largeur identique à tous les panneaux d'un mur (bornée pour tenir). */
+export function setAllPanelsWidth(
+  rv: ResolvedVenue,
+  run: PanelRun,
+  requestedWidth: number
+): PanelRun {
+  const n = run.panels.length;
+  if (n === 0) return run;
+  const usable = getRunUsable(rv, run);
+  const step = getRunStep(run);
+  const maxEach = (usable - (n - 1) * step) / n;
+  const width = Math.max(
+    LIMITS.panelSizeMin,
+    floor2(Math.min(Math.max(requestedWidth, LIMITS.panelSizeMin), Math.max(LIMITS.panelSizeMin, maxEach)))
+  );
+  return { ...run, panels: run.panels.map((p) => ({ ...p, width })) };
+}
+
+/** Applique une hauteur identique à tous les panneaux d'un mur. */
+export function setAllPanelsHeight(run: PanelRun, requestedHeight: number): PanelRun {
+  const height = clampHeight(requestedHeight);
+  return {
+    ...run,
+    height,
+    panels: run.panels.map((p) => ({ ...p, height }))
+  };
+}
+
+const clampHeight = (v: number) =>
+  Math.max(LIMITS.panelSizeMin, Math.min(LIMITS.panelHeightMax, Math.round(v * 100) / 100));
 
 /**
  * Redimensionne un panneau en poussant les suivants : ils se décalent, et si la
@@ -286,7 +318,7 @@ export function resizePanelWidthWithPush(
   const usable = getRunUsable(rv, run);
   const step = getRunStep(run);
   const gapsTotal = step * Math.max(0, n - 1);
-  const minW = 0.2;
+  const minW = 0.05;
 
   const beforeSum = run.panels.slice(0, idx).reduce((acc, p) => acc + p.width, 0);
   const after = run.panels.slice(idx + 1);
@@ -328,10 +360,42 @@ export function fitRunsToVenue(runs: PanelRun[], rv: ResolvedVenue): PanelRun[] 
 
     const step = getRunStep(run);
     const usable = getRunUsable(rv, run);
-    const minW = 0.15;
+    const minW = 0.05;
     const maxCount = Math.max(1, Math.floor((usable + step) / (minW + step)));
     const trimmed: PanelRun = { ...run, panels: redistributed.panels.slice(0, maxCount) };
-    return redistributeRun(rv, trimmed);
+    if (layoutRun(rv, trimmed).overflow <= 0.001) return trimmed;
+
+    // Dernier recours (plusieurs portes sur un même mur) : comprime chaque panneau
+    // à la place réellement disponible dans le segment où il tombe.
+    const spans = getFreeSpans(rv, run.wall, run.margin);
+    if (spans.length === 0) return { ...trimmed, panels: [] };
+    let spanIdx = 0;
+    let cursor = spans[0].start;
+    let hasPanel = false;
+    const panels = trimmed.panels.map((p) => {
+      for (let attempt = 0; attempt <= spans.length; attempt++) {
+        const span = spans[spanIdx];
+        const start = cursor + (hasPanel ? step : 0);
+        const avail = span.end - start;
+        if (p.width <= avail + 1e-6) {
+          cursor = start + p.width;
+          hasPanel = true;
+          return p;
+        }
+        if (spanIdx + 1 < spans.length) {
+          spanIdx += 1;
+          cursor = spans[spanIdx].start;
+          hasPanel = false;
+          continue;
+        }
+        const width = Math.max(0.02, floor2(Math.max(0, avail)));
+        cursor = start + width;
+        hasPanel = true;
+        return { ...p, width };
+      }
+      return p;
+    });
+    return { ...trimmed, panels };
   });
 }
 

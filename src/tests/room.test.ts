@@ -13,11 +13,11 @@ import {
   sanitizeVenue
 } from '../space/geometry/room';
 
-function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['door']> = {}): VenueSpec {
+function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['doors'][number]> = {}): VenueSpec {
   return {
     ...DEFAULT_VENUE,
     ...patch,
-    door: { ...DEFAULT_VENUE.door, ...doorPatch, ...(patch.door ?? {}) }
+    doors: [{ ...DEFAULT_DOOR, ...doorPatch }]
   };
 }
 
@@ -197,27 +197,49 @@ describe('sanitizeVenue', () => {
       floor: 'concrete',
       walls: 'white',
       hiddenWalls: ['n', 'circle', 'n'],
-      door: { ...DEFAULT_DOOR, wall: 'circle', offset: 2, width: 9, height: 5 }
+      doors: [{ ...DEFAULT_DOOR, wall: 'circle', offset: 2, width: 9, height: 5 }]
     });
     expect(dirty.area).toBe(4);
     expect(dirty.aspect).toBe(1);
-    expect(dirty.wallHeight).toBe(2);
-    expect(dirty.door.wall).toBe('s');
-    expect(dirty.door.width).toBeLessThanOrEqual(2.2);
-    expect(dirty.door.height).toBeLessThanOrEqual(dirty.wallHeight);
-    expect(dirty.door.offset).toBeLessThanOrEqual(1);
+    expect(dirty.wallHeight).toBe(1.5);
+    expect(dirty.doors).toHaveLength(1);
+    expect(dirty.doors[0].wall).toBe('s');
+    expect(dirty.doors[0].width).toBeLessThanOrEqual(2);
+    expect(dirty.doors[0].height).toBeLessThanOrEqual(dirty.wallHeight);
+    expect(dirty.doors[0].offset).toBeLessThanOrEqual(1);
     expect(dirty.hiddenWalls).toEqual(['n']);
   });
 
   it('passe le mur de porte à circle pour un espace circulaire', () => {
     const v = sanitizeVenue(venue({ shape: 'circle', area: 12 }, { wall: 's', offset: 0.5 }));
-    expect(v.door.wall).toBe('circle');
+    expect(v.doors[0].wall).toBe('circle');
   });
 
   it('ramène l’offset dans la plage valide du mur rectangulaire', () => {
     const v = sanitizeVenue(venue({ shape: 'rect', area: 16, aspect: 1 }, { offset: 0, width: 0.9 }));
     const rv = resolveVenue(v);
-    const range = getDoorOffsetRange(rv, v.door);
-    expect(v.door.offset).toBeCloseTo(range.min, 3);
+    const range = getDoorOffsetRange(rv, v.doors[0]);
+    expect(v.doors[0].offset).toBeCloseTo(range.min, 3);
+  });
+
+  it('accepte jusqu’à 8 entrées et un très grand espace (Ø 100 m)', () => {
+    const big = sanitizeVenue(
+      venue(
+        { shape: 'circle', area: Math.PI * 50 * 50, aspect: 1 },
+        { wall: 'circle', offset: 0.2, width: 3, height: 2.5 }
+      )
+    );
+    expect(big.area).toBeCloseTo(Math.PI * 2500, 1);
+    expect(resolveVenue(big).radius).toBeCloseTo(50, 2);
+
+    const multi = sanitizeVenue({
+      ...venue({ shape: 'square', area: 400 }),
+      doors: [
+        { ...DEFAULT_DOOR, wall: 's', offset: 0.3 },
+        { ...DEFAULT_DOOR, wall: 's', offset: 0.7 },
+        { ...DEFAULT_DOOR, wall: 'n', offset: 0.5 }
+      ]
+    });
+    expect(multi.doors).toHaveLength(3);
   });
 });

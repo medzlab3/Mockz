@@ -411,6 +411,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         fillLight.position.set(-maxDim * 0.85, maxDim * 0.95, -maxDim * 0.9);
         controls.maxDistance = Math.max(16, maxDim * 4.5);
 
+        // Grands espaces (jusqu'à ~100 m) : plans de coupe adaptés à l'échelle
+        camera.near = Math.max(0.05, Math.min(0.6, maxDim * 0.0015));
+        camera.far = Math.max(300, maxDim * 14);
+        camera.updateProjectionMatrix();
+
         if (activeViewRef.current !== 'free') {
           applyView(activeViewRef.current, false);
         }

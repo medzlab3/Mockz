@@ -4,6 +4,7 @@ import {
   createDefaultSpaceProject,
   DEFAULT_TOUR,
   DEFAULT_VENUE,
+  DoorSpec,
   SpaceProject,
   VenueSpec
 } from '../types';
@@ -49,11 +50,18 @@ export function loadDraft(projectId: string): SpaceProject | null {
     const base = createDefaultSpaceProject(projectId);
     if (!parsed || typeof parsed !== 'object' || !parsed.venue) return null;
 
+    const rawVenue = parsed.venue as unknown as Partial<VenueSpec> & { door?: DoorSpec };
+    const rawDoors =
+      Array.isArray(rawVenue.doors) && rawVenue.doors.length > 0
+        ? rawVenue.doors
+        : rawVenue.door
+          ? [rawVenue.door]
+          : DEFAULT_VENUE.doors;
     const mergedVenue: VenueSpec = sanitizeVenue({
       ...DEFAULT_VENUE,
-      ...parsed.venue,
-      door: { ...DEFAULT_VENUE.door, ...(parsed.venue.door ?? {}) }
-    });
+      ...rawVenue,
+      doors: rawDoors
+    } as VenueSpec);
 
     return {
       ...base,
@@ -173,11 +181,7 @@ export function useSpaceProject(): SpaceProjectStore {
   const updateVenue = useCallback(
     (patch: Partial<VenueSpec>) => {
       mutateProject((prev) => {
-        const merged: VenueSpec = {
-          ...prev.venue,
-          ...patch,
-          door: { ...prev.venue.door, ...(patch.door ?? {}) }
-        };
+        const merged: VenueSpec = { ...prev.venue, ...patch };
         const venue = sanitizeVenue(merged);
         const normalized = normalizeRunsForVenue(prev.runs, venue);
         return {

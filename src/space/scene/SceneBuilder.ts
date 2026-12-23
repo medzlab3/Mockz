@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
-import { FloorMaterialId, PanelRun, PanelVisual, VenueSpec } from '../types';
+import { DoorSpec, FloorMaterialId, PanelRun, PanelVisual, VenueSpec } from '../types';
 import {
   DoorPlacement,
   getCirclePoint,
@@ -12,7 +12,12 @@ import {
 import { layoutRun, PlacedPanel } from '../geometry/panels';
 import { PANEL_MATERIALS, PANEL_TRIMS } from '../panelMaterials';
 import { createCarpetTexture, createConcreteTexture, createOakTexture } from './materials';
-import { getCachedImage, getPanelFrontTexture, getSignTexture } from './textures';
+import {
+  getCachedImage,
+  getLogoSignTexture,
+  getPanelFrontTexture,
+  getSignTexture
+} from './textures';
 import { decodeSvgDataUrl } from '../utils/svg';
 
 // ─────────────────────────────────────────────────────────────
@@ -58,7 +63,6 @@ export class RoomModel {
     this.buildFloor(rv);
 
     const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
-    const dp = getDoorPlacement(rv);
 
     if (rv.shape === 'circle') {
       if (!hidden.has('circle')) {
@@ -72,18 +76,26 @@ export class RoomModel {
         );
         this.buildCircleWall(rv, circleMat);
       }
-      const g = new THREE.Group();
-      const th = dp.theta ?? 0;
-      g.position.set(rv.radius * Math.sin(th), 0, -rv.radius * Math.cos(th));
-      g.rotation.y = -th;
-      this.buildDoorDesign(g, 0, dp, rv);
-      this.root.add(g);
+      for (const door of rv.doors) {
+        const dp = getDoorPlacement(rv, door);
+        const g = new THREE.Group();
+        const th = dp.theta ?? 0;
+        g.position.set(rv.radius * Math.sin(th), 0, -rv.radius * Math.cos(th));
+        g.rotation.y = -th;
+        this.buildDoorDesign(g, 0, dp, rv, door);
+        this.root.add(g);
+      }
     } else {
       (['n', 'e', 's', 'w'] as const).forEach((wall) => {
         const frame = getWallFrame(rv, wall);
         const group = new THREE.Group();
         group.position.set(frame.origin[0], 0, frame.origin[1]);
         group.rotation.y = frame.rotationY;
+
+        const wallDoors = rv.doors
+          .map((door) => ({ door, dp: getDoorPlacement(rv, door) }))
+          .filter((entry) => entry.dp.wall === wall)
+          .sort((a, b) => a.dp.start - b.dp.start);
 
         if (!hidden.has(wall)) {
           const wallMat = this.mat(
@@ -108,19 +120,19 @@ export class RoomModel {
             group.add(mesh);
           };
 
-          if (dp.wall === wall) {
-            const s0 = Math.max(0, dp.start);
-            const s1 = Math.min(frame.length, dp.end);
-            piece(xMin, s0, 0, rv.wallHeight);
-            piece(s1, xMax, 0, rv.wallHeight);
+          let cursor = xMin;
+          for (const { dp } of wallDoors) {
+            const s0 = Math.max(0, Math.min(frame.length, dp.start));
+            const s1 = Math.max(s0, Math.min(frame.length, dp.end));
+            piece(cursor, s0, 0, rv.wallHeight);
             piece(s0, s1, dp.height, rv.wallHeight);
-          } else {
-            piece(xMin, xMax, 0, rv.wallHeight);
+            cursor = Math.max(cursor, s1);
           }
+          piece(cursor, xMax, 0, rv.wallHeight);
         }
 
-        if (dp.wall === wall) {
-          this.buildDoorDesign(group, dp.center, dp, rv);
+        for (const { door, dp } of wallDoors) {
+          this.buildDoorDesign(group, dp.center, dp, rv, door);
         }
         if (group.children.length > 0) this.root.add(group);
       });
@@ -210,40 +222,86 @@ export class RoomModel {
   }
 
   private buildCircleWall(rv: ResolvedVenue, wallMat: THREE.MeshStandardMaterial): void {
-    const dp = getDoorPlacement(rv);
-    const theta0 = dp.theta ?? 0;
-    const halfArc = dp.halfArc ?? 0;
-    const thetaStart = theta0 + halfArc;
-    const thetaLen = Math.PI * 2 - halfArc * 2;
-    if (thetaLen <= 0.01) return;
+    const P = Math.PI * 2;
+    const blocked: Array<[number, number]> = [];
+    for (const door of rv.doors) {
+      const dp = getDoorPlacement(rv, door);
+      if (!dp.isCircle) continue;
+      const halfArc = dp.width / 2 / Math.max(0.001, rv.radius);
+      const theta = dp.theta ?? 0;
+      const a0 = theta - halfArc;
+      const b0 = theta + halfArc;
+      const len = b0 - a0;
+      if (len >= P - 1e-6) return;
+      const a = ((a0 % P) + P) % P;
+      const b = a + len;
+      if (b > P) {
+        blocked.push([a, P]);
+        blocked.push([0, b - P]);
+      } else {
+        blocked.push([a, b]);
+      }
+    }
+    blocked.sort((x, y) => x[0] - y[0]);
+    const merged: Array<[number, number]> = [];
+    for (const [a, b] of blocked) {
+      const last = merged[merged.length - 1];
+      if (last && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
+      else merged.push([a, b]);
+    }
+
+    const free: Array<[number, number]> = [];
+    if (merged.length === 0) {
+      free.push([0, P]);
+    } else {
+      let cursor = 0;
+      for (const [a, b] of merged) {
+        if (a - cursor > 1e-4) free.push([cursor, a]);
+        cursor = Math.max(cursor, b);
+      }
+      if (P - cursor > 1e-4) free.push([cursor, P]);
+      if (
+        free.length >= 2 &&
+        free[0][0] <= 1e-6 &&
+        free[free.length - 1][1] >= P - 1e-6
+      ) {
+        const first = free.shift()!;
+        const last = free.pop()!;
+        free.push([last[0], first[1] + P]);
+      }
+    }
 
     const innerR = rv.radius;
     const outerR = rv.radius + WALL_T;
     const H = rv.wallHeight;
-    const shape = new THREE.Shape();
-    const samples = 72;
 
-    for (let i = 0; i <= samples; i++) {
-      const th = thetaStart + (thetaLen * i) / samples;
-      const x = outerR * Math.sin(th);
-      const y = outerR * Math.cos(th);
-      if (i === 0) shape.moveTo(x, y);
-      else shape.lineTo(x, y);
-    }
-    for (let i = samples; i >= 0; i--) {
-      const th = thetaStart + (thetaLen * i) / samples;
-      shape.lineTo(innerR * Math.sin(th), innerR * Math.cos(th));
-    }
-    shape.closePath();
+    for (const [a0, b0] of free) {
+      const len = b0 - a0;
+      if (len < 0.002) continue;
+      const samples = Math.max(8, Math.min(180, Math.ceil(len * Math.max(8, rv.radius * 1.2))));
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= samples; i++) {
+        const th = a0 + (len * i) / samples;
+        const x = outerR * Math.sin(th);
+        const y = outerR * Math.cos(th);
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      for (let i = samples; i >= 0; i--) {
+        const th = a0 + (len * i) / samples;
+        shape.lineTo(innerR * Math.sin(th), innerR * Math.cos(th));
+      }
+      shape.closePath();
 
-    const geo = this.geo(
-      new THREE.ExtrudeGeometry(shape, { depth: H, bevelEnabled: false, curveSegments: 1 })
-    );
-    geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, wallMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
+      const geo = this.geo(
+        new THREE.ExtrudeGeometry(shape, { depth: H, bevelEnabled: false, curveSegments: 1 })
+      );
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, wallMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.root.add(mesh);
+    }
   }
 
   // ── Entrée designée (Cadre / Portique / Arche / Tours / SVG) ──
@@ -252,16 +310,16 @@ export class RoomModel {
     group: THREE.Group,
     sCenter: number,
     dp: DoorPlacement,
-    rv: ResolvedVenue
+    rv: ResolvedVenue,
+    door: DoorSpec
   ): void {
-    const door = rv.door;
     const width = dp.width;
     const height = dp.height;
     const hw = width / 2;
 
     if (door.design === 'svg') {
       try {
-        this.buildSvgDoor(group, sCenter, dp, rv);
+        this.buildSvgDoor(group, sCenter, dp, door);
       } catch (err) {
         console.warn('[Mockz Espace] Portail SVG ignoré :', err);
       }
@@ -308,8 +366,10 @@ export class RoomModel {
       })
     );
     const signText = door.sign?.trim() ?? '';
+    const logoAssetId = door.signAssetId ?? null;
 
-    // Enseigne : deux faces planes (intérieur + extérieur) pour un texte lisible des deux côtés
+    // Enseigne : deux faces planes (intérieur + extérieur) pour un texte lisible des deux côtés.
+    // Logo/image prioritaire sur le texte ; sinon texte avec couleur choisie.
     const addSignFaces = (
       w: number,
       h: number,
@@ -318,10 +378,13 @@ export class RoomModel {
       zCenter: number,
       boxDepth: number
     ) => {
-      if (!signText) return;
+      let signTex: THREE.Texture | null = null;
+      if (logoAssetId) signTex = getLogoSignTexture(logoAssetId, brandColor);
+      if (!signTex && signText) signTex = getSignTexture(signText, brandColor, door.textColor);
+      if (!signTex) return;
       const signMat = this.mat(
         new THREE.MeshStandardMaterial({
-          map: getSignTexture(signText, brandColor),
+          map: signTex,
           roughness: 0.5,
           metalness: 0.05
         })
@@ -383,7 +446,7 @@ export class RoomModel {
       archMesh.receiveShadow = true;
       group.add(archMesh);
 
-      if (signText) {
+      if (signText || logoAssetId) {
         const plaqueY = height + 0.18;
         addBox(width + 0.16, 0.34, 0.09, sCenter, plaqueY, zLocal + 0.06, brand);
         addSignFaces(width, 0.24, sCenter, plaqueY, zLocal + 0.06, 0.09);
@@ -423,9 +486,8 @@ export class RoomModel {
     group: THREE.Group,
     sCenter: number,
     dp: DoorPlacement,
-    rv: ResolvedVenue
+    door: DoorSpec
   ): void {
-    const door = rv.door;
     const dataUrl = door.svgAssetId ? this.assetData[door.svgAssetId] : undefined;
     if (!dataUrl) return;
     const svgText = decodeSvgDataUrl(dataUrl);

@@ -9,14 +9,16 @@ import {
   layoutRun,
   normalizeRunsForVenue,
   redistributeRun,
-  resizePanelWidthWithPush
+  resizePanelWidthWithPush,
+  setAllPanelsHeight,
+  setAllPanelsWidth
 } from '../space/geometry/panels';
 
-function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['door']> = {}): VenueSpec {
+function venue(patch: Partial<VenueSpec> = {}, doorPatch: Partial<VenueSpec['doors'][number]> = {}): VenueSpec {
   return {
     ...DEFAULT_VENUE,
     ...patch,
-    door: { ...DEFAULT_DOOR, ...(patch.door ?? {}), ...doorPatch }
+    doors: [{ ...DEFAULT_DOOR, ...doorPatch }]
   };
 }
 
@@ -118,7 +120,7 @@ describe('layoutRun', () => {
         { wall: 's', offset: 0.5, width: 0.9, design: 'tower' }
       )
     );
-    const spans = getFreeSpans(rvTower, 's', rvTower.door, 0.1);
+    const spans = getFreeSpans(rvTower, 's', 0.1);
     expect(spans).toHaveLength(2);
     expect(spans[0].end).toBeCloseTo(0.87, 6);
     expect(spans[1].start).toBeCloseTo(3.13, 6);
@@ -161,9 +163,9 @@ describe('redimensionnement avec poussée', () => {
   it('borne la largeur demandée pour laisser la place minimale aux autres', () => {
     const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
     const next = resizePanelWidthWithPush(rvFreeS, base, base.panels[0].id, 10);
-    expect(next.panels[0].width).toBeLessThanOrEqual(3.38);
-    expect(next.panels[1].width).toBeGreaterThanOrEqual(0.2);
-    expect(next.panels[2].width).toBeGreaterThanOrEqual(0.2);
+    expect(next.panels[0].width).toBeLessThanOrEqual(3.68);
+    expect(next.panels[1].width).toBeGreaterThanOrEqual(0.05);
+    expect(next.panels[2].width).toBeGreaterThanOrEqual(0.05);
     expect(layoutRun(rvFreeS, next).overflow).toBeCloseTo(0, 6);
   });
 
@@ -182,6 +184,46 @@ describe('redimensionnement avec poussée', () => {
     const next = assignAssetsFromPanel([run], run.panels[0].id, ['asset-x'], 'outer');
     expect(next[0].panels[0].visual).toBeNull();
     expect(next[0].panels[0].outerVisual?.assetId).toBe('asset-x');
+  });
+});
+
+describe('taille générale & multi-portes', () => {
+  it('applique une largeur et une hauteur identiques à tous les panneaux', () => {
+    const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
+    const w = setAllPanelsWidth(rvFreeS, base, 1.0);
+    expect(w.panels.every((p) => Math.abs(p.width - 1) < 0.011)).toBe(true);
+    expect(layoutRun(rvFreeS, w).overflow).toBeCloseTo(0, 6);
+
+    const h = setAllPanelsHeight(w, 0.35);
+    expect(h.panels.every((p) => p.height === 0.35)).toBe(true);
+    expect(setAllPanelsHeight(w, 0.005).panels[0].height).toBeCloseTo(0.05, 4);
+
+    const wide = setAllPanelsWidth(rvFreeS, base, 10);
+    expect(layoutRun(rvFreeS, wide).overflow).toBeCloseTo(0, 6);
+    expect(wide.panels[0].width).toBeCloseTo(1.26, 2);
+  });
+
+  it('gère plusieurs portes sur le même mur (segments libres)', () => {
+    const v: VenueSpec = {
+      ...DEFAULT_VENUE,
+      shape: 'square',
+      area: 16,
+      aspect: 1,
+      doors: [
+        { ...DEFAULT_DOOR, wall: 's', offset: 0.3, width: 0.9 },
+        { ...DEFAULT_DOOR, wall: 's', offset: 0.7, width: 0.9 }
+      ]
+    };
+    const rv = resolveVenue(v);
+    const spans = getFreeSpans(rv, 's', 0.1);
+    expect(spans).toHaveLength(3);
+    const total = spans.reduce((a, s) => a + (s.end - s.start), 0);
+    expect(total).toBeCloseTo(1.6, 2);
+
+    const run = autoFillRun(rv, 's', { targetWidth: 0.5, gap: 0.01, margin: 0.1 });
+    const fitted = fitRunsToVenue([run], rv);
+    expect(fitted[0].panels.length).toBeGreaterThanOrEqual(1);
+    expect(layoutRun(rv, fitted[0]).overflow).toBeCloseTo(0, 6);
   });
 });
 

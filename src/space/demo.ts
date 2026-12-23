@@ -10,17 +10,21 @@ export const DEMO_VENUE: VenueSpec = {
   area: 24,
   aspect: 1.5,
   wallHeight: 2.6,
-  door: {
-    wall: 's',
-    offset: 0.5,
-    width: 1.0,
-    height: 2.1,
-    design: 'tower',
-    color: '#c8102e',
-    sign: 'VOTRE MARQUE',
-    svgAssetId: null,
-    svgHeight: 2.8
-  },
+  doors: [
+    {
+      wall: 's',
+      offset: 0.5,
+      width: 1.0,
+      height: 2.1,
+      design: 'tower',
+      color: '#c8102e',
+      sign: 'VOTRE MARQUE',
+      textColor: '#fffdf6',
+      signAssetId: null,
+      svgAssetId: null,
+      svgHeight: 2.8
+    }
+  ],
   floor: 'red',
   walls: 'white',
   hiddenWalls: []

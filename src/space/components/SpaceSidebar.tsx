@@ -90,6 +90,7 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
         <SetupWizard
           venue={project.venue}
           ambience={project.ambience}
+          assets={project.assets}
           assetData={assetData}
           importFiles={importFiles}
           onVenue={updateVenue}
@@ -122,7 +123,7 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
 
       <div className="mt-auto border-t border-dark-800/80 px-5 py-4">
         <p className="text-[10px] leading-relaxed text-dark-500">
-          <span className="font-semibold text-dark-300">Phase 3 · Panneaux double-face.</span>{' '}
+          <span className="font-semibold text-dark-300">Édition libre · multi-entrées.</span>{' '}
           Cliquez un panneau en 3D, ou déposez une image directement dessus. Prochaine étape :
           les stands.
         </p>

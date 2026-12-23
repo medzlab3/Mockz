@@ -360,10 +360,11 @@ export function useSpaceAssets(
         })),
         venue: {
           ...prev.venue,
-          door:
-            prev.venue.door.svgAssetId === id
-              ? { ...prev.venue.door, svgAssetId: null }
-              : prev.venue.door
+          doors: prev.venue.doors.map((d) => ({
+            ...d,
+            svgAssetId: d.svgAssetId === id ? null : d.svgAssetId ?? null,
+            signAssetId: d.signAssetId === id ? null : d.signAssetId ?? null
+          }))
         }
       }));
     },

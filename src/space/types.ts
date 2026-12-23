@@ -27,6 +27,10 @@ export interface DoorSpec {
   color: string;
   /** Enseigne affichée sur le bandeau (vide = pas d'enseigne) */
   sign: string;
+  /** Couleur du texte de l'enseigne (hex) */
+  textColor: string;
+  /** Logo / image affiché sur le bandeau à la place du texte */
+  signAssetId?: string | null;
   /** Asset SVG (design === 'svg') — chemin vectoriel extrudé */
   svgAssetId?: string | null;
   /** Hauteur cible du portail SVG en mètres */
@@ -40,7 +44,8 @@ export interface VenueSpec {
   /** Rapport largeur / profondeur pour le rectangle (1 = carré) */
   aspect: number;
   wallHeight: number;
-  door: DoorSpec;
+  /** Une ou plusieurs entrées designées (portes) */
+  doors: DoorSpec[];
   floor: FloorMaterialId;
   walls: WallMaterialId;
   /** Murs de la pièce masqués (les panneaux font alors office de mur) */
@@ -166,6 +171,8 @@ export const DEFAULT_DOOR: DoorSpec = {
   design: 'frame',
   color: '#ffc300',
   sign: '',
+  textColor: '#17130c',
+  signAssetId: null,
   svgAssetId: null,
   svgHeight: 2.6
 };
@@ -175,7 +182,7 @@ export const DEFAULT_VENUE: VenueSpec = {
   area: 20,
   aspect: 1.6,
   wallHeight: 2.6,
-  door: { ...DEFAULT_DOOR },
+  doors: [{ ...DEFAULT_DOOR }],
   floor: 'concrete',
   walls: 'white',
   hiddenWalls: []
@@ -192,7 +199,7 @@ export function createDefaultSpaceProject(id: string): SpaceProject {
     schemaVersion: 1,
     id,
     name: 'Nouveau projet',
-    venue: { ...DEFAULT_VENUE, door: { ...DEFAULT_DOOR } },
+    venue: { ...DEFAULT_VENUE, doors: DEFAULT_VENUE.doors.map((d) => ({ ...d })) },
     runs: [],
     stands: [],
     tour: { ...DEFAULT_TOUR, waypoints: [] },

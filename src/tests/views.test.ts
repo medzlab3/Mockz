@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VENUE, SpaceShape, VenueSpec, WallId } from '../space/types';
+import { DEFAULT_DOOR, DEFAULT_VENUE, SpaceShape, VenueSpec, WallId } from '../space/types';
 import { isInsideRoom, resolveVenue } from '../space/geometry/room';
 import { fitDistance, getViewLabel, getViewPreset, ViewKind } from '../space/geometry/views';
 
@@ -9,7 +9,7 @@ function venue(shape: SpaceShape, area: number, wall: WallId = 's'): VenueSpec {
     shape,
     area,
     aspect: 1.6,
-    door: { ...DEFAULT_VENUE.door, wall: shape === 'circle' ? 'circle' : wall }
+    doors: [{ ...DEFAULT_DOOR, wall: shape === 'circle' ? 'circle' : wall }]
   };
 }
 
@@ -96,7 +96,7 @@ describe('getViewPreset', () => {
       view.position[1] - view.target[1],
       view.position[2] - view.target[2]
     );
-    expect(dist).toBeCloseTo(fitDistance(rv, 1.6) * 0.9, 4);
+    expect(dist).toBeCloseTo(fitDistance(rv, 1.6) * 1.02, 4);
     expect(view.position[1]).toBeGreaterThan(view.target[1]);
     expect(view.position[1]).toBeGreaterThan(rv.wallHeight);
   });

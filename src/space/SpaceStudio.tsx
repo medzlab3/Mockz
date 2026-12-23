@@ -189,7 +189,7 @@ export const SpaceStudio: React.FC = () => {
                 Mockz Espace
               </span>
               <span className="hidden rounded-full border border-gold-400/25 bg-gold-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-gold-400 sm:inline sm:text-[10px]">
-                Phase 3 · Panneaux double-face &amp; SVG
+                Édition libre · multi-entrées
               </span>
             </div>
             <p className="hidden text-[11px] text-dark-400 md:block">

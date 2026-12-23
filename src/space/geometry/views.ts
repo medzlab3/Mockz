@@ -95,14 +95,14 @@ export function getViewPreset(
   }
 
   if (kind === 'perspective') {
-    const target: [number, number, number] = [0, Math.min(1.0, rv.wallHeight * 0.38), 0];
-    const dist = fitDistance(rv, aspectSafe, fovDeg) * 0.9;
+    const target: [number, number, number] = [0, rv.wallHeight * 0.4, 0];
+    const dist = fitDistance(rv, aspectSafe, fovDeg) * 1.02;
     const azimuth = 38 * DEG;
     // Élévation franche pour voir l'intérieur par-dessus les murs (qui restent opaques)
     const elevation = 40 * DEG;
     const cosEl = Math.cos(elevation);
     let y = target[1] + Math.sin(elevation) * dist;
-    y = Math.max(y, rv.wallHeight + 1.1);
+    y = Math.max(y, rv.wallHeight + 0.6);
     return {
       position: [
         target[0] + Math.sin(azimuth) * cosEl * dist,
