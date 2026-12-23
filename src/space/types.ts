@@ -111,6 +111,66 @@ export interface Stand {
   };
 }
 
+// ── Mobilier, paillote, figuration & panneaux libres ────────
+
+export type FurnitureKind =
+  | 'table'
+  | 'shelf'
+  | 'counter'
+  | 'vitrine'
+  | 'cube'
+  | 'paillote'
+  | 'bike'
+  | 'foosball'
+  | 'figure';
+
+export type TableShape = 'rect' | 'round' | 'oval';
+export type FigureVariant = 'woman' | 'man' | 'child';
+
+/** Élément libre posé au sol (rotation en radians autour de Y, x/z en mètres). */
+export interface FurnitureItem {
+  id: string;
+  kind: FurnitureKind;
+  x: number;
+  z: number;
+  rotation: number;
+  width: number;
+  depth: number;
+  height: number;
+  color: string;
+  accent: string;
+  /** Table : plateau rectangulaire, rond ou ovale + nombre de chaises autour (0..12). */
+  tableShape?: TableShape;
+  chairs?: number;
+  /** Étagère : nombre de niveaux. */
+  levels?: number;
+  /** Figurant : femme (pagne), homme (boubou), enfant. */
+  variant?: FigureVariant;
+  label?: string;
+}
+
+/** Panneau libre (double-face) à assembler librement pour construire un stand. */
+export interface FreePanelItem {
+  id: string;
+  x: number;
+  z: number;
+  rotation: number;
+  width: number;
+  height: number;
+  depth: number;
+  material: Panel['material'];
+  trim: Panel['trim'];
+  visual: PanelVisual | null;
+  outerVisual?: PanelVisual | null;
+  label?: string;
+}
+
+/** Entité sélectionnable dans la scène. */
+export type SceneEntity =
+  | { type: 'panel'; id: string }
+  | { type: 'furniture'; id: string }
+  | { type: 'freePanel'; id: string };
+
 export interface Waypoint {
   id: string;
   x: number;
@@ -206,6 +266,8 @@ export interface SpaceSnapshot {
   views: SavedView[];
   ambience: Ambience;
   assets: AssetMeta[];
+  furniture?: FurnitureItem[];
+  freePanels?: FreePanelItem[];
 }
 
 export interface SpaceShare {
@@ -239,6 +301,8 @@ export interface SpaceProject {
   views: SavedView[];
   ambience: Ambience;
   assets: AssetMeta[];
+  furniture: FurnitureItem[];
+  freePanels: FreePanelItem[];
   updatedAt: string;
   /** Dernière publication client (lien + version). */
   share?: SpaceShareRef;
@@ -289,6 +353,8 @@ export function createDefaultSpaceProject(id: string): SpaceProject {
     views: [],
     ambience: 'studio',
     assets: [],
+    furniture: [],
+    freePanels: [],
     updatedAt: new Date().toISOString(),
   };
 }

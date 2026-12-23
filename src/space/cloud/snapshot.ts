@@ -4,6 +4,8 @@
 
 import {
   AssetMeta,
+  FreePanelItem,
+  FurnitureItem,
   PanelRun,
   SpaceProject,
   SpaceSnapshot,
@@ -44,7 +46,9 @@ export function buildSnapshot(project: SpaceProject): SpaceSnapshot {
     tour: cloneJson(project.tour),
     views: cloneJson(project.views),
     ambience: project.ambience,
-    assets: cloneJson(project.assets)
+    assets: cloneJson(project.assets),
+    furniture: cloneJson(project.furniture ?? []),
+    freePanels: cloneJson(project.freePanels ?? [])
   };
 }
 
@@ -52,6 +56,8 @@ type AssetSource = {
   venue: Pick<VenueSpec, 'doors'>;
   runs: PanelRun[];
   stands?: Stand[];
+  furniture?: FurnitureItem[];
+  freePanels?: FreePanelItem[];
   assets?: AssetMeta[];
 };
 
@@ -71,6 +77,10 @@ export function referencedAssetIds(source: AssetSource): string[] {
   for (const stand of source.stands || []) {
     if (stand.branding?.faceAssetId) ids.add(stand.branding.faceAssetId);
     if (stand.branding?.logoAssetId) ids.add(stand.branding.logoAssetId);
+  }
+  for (const fp of source.freePanels || []) {
+    if (fp.visual?.assetId) ids.add(fp.visual.assetId);
+    if (fp.outerVisual?.assetId) ids.add(fp.outerVisual.assetId);
   }
   const known = source.assets ? new Set(source.assets.map((a) => a.id)) : null;
   return Array.from(ids)

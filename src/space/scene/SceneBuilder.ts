@@ -3,21 +3,23 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import {
   DoorSpec,
   FloorMaterialId,
+  FreePanelItem,
+  FurnitureItem,
   Panel,
   PanelRun,
   PanelVisual,
+  SceneEntity,
   SpaceCommentPin,
   VenueSpec
 } from '../types';
 import {
   DoorPlacement,
-  getCirclePoint,
   getDoorPlacement,
   getWallFrame,
   resolveVenue,
   ResolvedVenue
 } from '../geometry/room';
-import { layoutRun, PlacedPanel } from '../geometry/panels';
+import { getPillarPlacements, layoutRun, PlacedPanel } from '../geometry/panels';
 import { PANEL_MATERIALS, PANEL_TRIMS } from '../panelMaterials';
 import { createCarpetTexture, createConcreteTexture, createOakTexture } from './materials';
 import {
@@ -29,6 +31,7 @@ import {
   getSignTexture
 } from './textures';
 import { decodeSvgDataUrl } from '../utils/svg';
+import { buildFurniture } from './furniture';
 
 // ─────────────────────────────────────────────────────────────
 //  RoomModel — pièce 3D : sol, murs (masquables), entrée designée
@@ -42,9 +45,15 @@ const SLAB_T = 0.08;
 export interface BuildOptions {
   runs?: PanelRun[];
   selectedPanelId?: string | null;
+  /** Entité sélectionnée (panneau mural, mobilier ou panneau libre). */
+  selectedEntityId?: string | null;
   assetData?: Record<string, string>;
   /** Affiche les numéros 1, 2, 3… sur les panneaux (éditeur ; masqué côté client/export). */
   showPanelNumbers?: boolean;
+  /** Mobilier, paillote, figuration posés au sol. */
+  furniture?: FurnitureItem[];
+  /** Panneaux libres (stands) hors murs. */
+  freePanels?: FreePanelItem[];
 }
 
 const FLOOR_STYLE: Record<FloorMaterialId, { color: number; roughness: number; metalness: number }> = {
@@ -161,6 +170,12 @@ export class RoomModel {
 
     if (options.runs && options.runs.length > 0) {
       this.buildPanelRuns(rv, options.runs, options.selectedPanelId ?? null);
+    }
+    if (options.freePanels && options.freePanels.length > 0) {
+      this.buildFreePanels(options.freePanels, options.selectedEntityId ?? null);
+    }
+    if (options.furniture && options.furniture.length > 0) {
+      this.buildFurnitureItems(options.furniture, options.selectedEntityId ?? null);
     }
   }
 
@@ -699,28 +714,6 @@ export class RoomModel {
 
   // ── Panneaux (double-face) ────────────────────────────────
 
-  private wallPose(
-    rv: ResolvedVenue,
-    wall: PanelRun['wall'],
-    s: number,
-    inwardOffset: number
-  ): { x: number; z: number; rotationY: number } {
-    if (rv.shape === 'circle') {
-      const cp = getCirclePoint(rv, s);
-      return {
-        x: cp.x + cp.inward[0] * inwardOffset,
-        z: cp.z + cp.inward[1] * inwardOffset,
-        rotationY: cp.rotationY
-      };
-    }
-    const frame = getWallFrame(rv, wall);
-    return {
-      x: frame.origin[0] + frame.tangent[0] * s + frame.inward[0] * inwardOffset,
-      z: frame.origin[1] + frame.tangent[1] * s + frame.inward[1] * inwardOffset,
-      rotationY: frame.rotationY
-    };
-  }
-
   private buildPanelRuns(
     rv: ResolvedVenue,
     runs: PanelRun[],
@@ -737,23 +730,16 @@ export class RoomModel {
       const placed = layout.placed;
 
       if (run.pillar) {
-        for (let i = 1; i < placed.length; i++) {
-          const prev = placed[i - 1];
-          const cur = placed[i];
-          if (prev.spanIndex !== cur.spanIndex) continue;
-          // Le pilier reste STRICTEMENT dans les deux panneaux adjacents :
-          // hauteur = plus petite des deux, profondeur = celle des panneaux,
-          // centré sur la jointure (le gap de layout vaut exactement pillarWidth).
-          const h = Math.min(prev.height, cur.height);
-          const boundary = (prev.sEnd + cur.sStart) / 2;
-          const inside = run.depth / 2 + 0.004;
-          const pose = this.wallPose(rv, run.wall, boundary, inside);
+        // Piliers calculés depuis les faces des panneaux voisins : centrés
+        // sur la jointure, dans l'épaisseur (profondeur) des panneaux, et
+        // limités à la hauteur du plus petit des deux panneaux.
+        for (const p of getPillarPlacements(rv, run)) {
           const pillar = new THREE.Mesh(
-            this.geo(new THREE.BoxGeometry(run.pillarWidth, h, run.depth)),
+            this.geo(new THREE.BoxGeometry(p.width, p.height, p.depth)),
             pillarMat
           );
-          pillar.position.set(pose.x, h / 2, pose.z);
-          pillar.rotation.y = pose.rotationY;
+          pillar.position.set(p.x, p.height / 2, p.z);
+          pillar.rotation.y = p.rotationY;
           pillar.castShadow = true;
           pillar.receiveShadow = true;
           runsGroup.add(pillar);
@@ -777,23 +763,26 @@ export class RoomModel {
     placed: PlacedPanel,
     number: number,
     selected: boolean,
-    parent: THREE.Group
+    parent: THREE.Group,
+    opts?: { entity?: SceneEntity; register?: boolean }
   ): THREE.Group {
     const panel = placed.panel;
     const spec = PANEL_MATERIALS[panel.material];
     const depth = run.depth;
-    const entity = { type: 'panel' as const, id: panel.id };
+    const entity: SceneEntity = opts?.entity ?? { type: 'panel', id: panel.id };
 
     const group = new THREE.Group();
     group.position.set(placed.x, placed.y, placed.z);
     group.rotation.y = placed.rotationY;
     group.userData.entity = entity;
-    this.panelGroups.set(panel.id, {
-      group,
-      width: panel.width,
-      height: panel.height,
-      depth
-    });
+    if (opts?.register !== false) {
+      this.panelGroups.set(panel.id, {
+        group,
+        width: panel.width,
+        height: panel.height,
+        depth
+      });
+    }
 
     const innerVisual = panel.visual && panel.visual.assetId ? panel.visual : null;
     const outerVisual = panel.outerVisual && panel.outerVisual.assetId ? panel.outerVisual : null;
@@ -867,7 +856,7 @@ export class RoomModel {
     addFace(outerVisual, 'outer');
 
     // Numéro du panneau (1, 2, 3…) sur les deux faces — repère visuel de l'éditeur
-    if (this.showPanelNumbers) {
+    if (this.showPanelNumbers && number > 0) {
       this.addPanelNumberBadge(group, panel, number, depth);
     }
 
@@ -919,6 +908,94 @@ export class RoomModel {
 
     parent.add(group);
     return group;
+  }
+
+  // ── Panneaux libres, mobilier & figuration ─────────────────
+
+  private buildFreePanels(freePanels: FreePanelItem[], selectedId: string | null): void {
+    const group = new THREE.Group();
+    this.root.add(group);
+    for (const fp of freePanels) {
+      const panel: Panel = {
+        id: fp.id,
+        width: fp.width,
+        height: fp.height,
+        material: fp.material,
+        trim: fp.trim,
+        visual: fp.visual,
+        outerVisual: fp.outerVisual ?? null,
+        label: fp.label
+      };
+      const placed: PlacedPanel = {
+        panel,
+        wall: 'n',
+        index: 0,
+        spanIndex: 0,
+        s: fp.width / 2,
+        sStart: 0,
+        sEnd: fp.width,
+        width: fp.width,
+        height: fp.height,
+        x: fp.x,
+        y: fp.height / 2,
+        z: fp.z,
+        rotationY: fp.rotation,
+        overflow: false
+      };
+      const run: PanelRun = {
+        wall: 'n',
+        margin: 0,
+        height: fp.height,
+        depth: fp.depth,
+        pillar: false,
+        pillarWidth: 0.08,
+        gap: 0,
+        panels: [panel]
+      };
+      this.buildPanel(run, placed, 0, fp.id === selectedId, group, {
+        entity: { type: 'freePanel', id: fp.id },
+        register: false
+      });
+    }
+  }
+
+  private buildFurnitureItems(items: FurnitureItem[], selectedId: string | null): void {
+    const group = new THREE.Group();
+    this.root.add(group);
+    for (const item of items) {
+      const g = buildFurniture(item, {
+        geo: <T extends THREE.BufferGeometry>(x: T) => this.geo(x),
+        mat: <T extends THREE.Material>(m: T) => this.mat(m)
+      });
+      group.add(g);
+      if (item.id === selectedId) {
+        const chairMargin = item.kind === 'table' && (item.chairs ?? 0) > 0 ? 0.6 : 0;
+        this.addEntityOutline(
+          g,
+          item.width + chairMargin,
+          item.height,
+          item.depth + chairMargin,
+          item.height / 2
+        );
+      }
+    }
+  }
+
+  private addEntityOutline(
+    group: THREE.Group,
+    width: number,
+    height: number,
+    depth: number,
+    centerY: number
+  ): void {
+    const outlineMat = this.mat(new THREE.LineBasicMaterial({ color: 0xffc300 }));
+    const boxGeo = this.geo(new THREE.BoxGeometry(width + 0.08, height + 0.08, depth + 0.08));
+    const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+    this.geometries.push(edgeGeo);
+    const outline = new THREE.LineSegments(edgeGeo, outlineMat);
+    outline.position.y = centerY;
+    outline.renderOrder = 2;
+    group.add(outline);
   }
 
   /** Petit badge numéroté (or sur fond sombre) posé sur les faces du panneau. */

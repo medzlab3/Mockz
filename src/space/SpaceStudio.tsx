@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Check, Download, Eye, Redo2, Share2, Undo2 } from 'lucide-react';
+import { Box, Check, Download, Eye, Film, Redo2, Share2, Undo2 } from 'lucide-react';
 import { useSpaceProject } from './state/projectStore';
 import { useSpaceAssets } from './state/assetsStore';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
@@ -10,12 +10,15 @@ import { TourLiveState } from './scene/TourController';
 import { getViewLabel, StudioView, ViewKind } from './geometry/views';
 import { resolveVenue } from './geometry/room';
 import {
+  SceneEntity,
   SpaceComment,
   SpaceCommentPin,
   SpaceShareRef,
   SavedView
 } from './types';
 import { SpaceShareModal } from './components/SpaceShareModal';
+import { SelectedElement } from './components/ElementsPanel';
+import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
   assignAssetsFromPanel,
@@ -41,6 +44,8 @@ export const SpaceStudio: React.FC = () => {
     updateVenue,
     replaceVenue,
     mutateProject,
+    beginTransaction,
+    mutateProjectLive,
     setShareInfo,
     setProjectName,
     undo,
@@ -63,6 +68,8 @@ export const SpaceStudio: React.FC = () => {
   const toastTimer = useRef<number | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [feedbackComments, setFeedbackComments] = useState<SpaceComment[]>([]);
+  const [selectedElement, setSelectedElement] = useState<SelectedElement | null>(null);
+  const [videoOpen, setVideoOpen] = useState(false);
 
   const venue = project.venue;
   const rv = resolveVenue(venue);
@@ -104,6 +111,14 @@ export const SpaceStudio: React.FC = () => {
       setSelectedPanelId(null);
     }
   }, [project.runs, selectedPanelId]);
+
+  // Si l'élément sélectionné est supprimé ou annulé
+  useEffect(() => {
+    if (!selectedElement) return;
+    const list =
+      selectedElement.type === 'furniture' ? project.furniture : project.freePanels;
+    if (!list?.some((x) => x.id === selectedElement.id)) setSelectedElement(null);
+  }, [project.furniture, project.freePanels, selectedElement]);
 
   // Raccourcis annuler / rétablir
   useEffect(() => {
@@ -241,8 +256,120 @@ export const SpaceStudio: React.FC = () => {
 
   const handleSelectPanel = useCallback((id: string | null) => {
     setSelectedPanelId(id);
-    if (id) setSidebarTab('panels');
+    if (id) {
+      setSelectedElement(null);
+      setSidebarTab('panels');
+    }
   }, []);
+
+  const handleSelectElement = useCallback((el: SelectedElement | null) => {
+    setSelectedElement(el);
+    if (el) {
+      setSelectedPanelId(null);
+      setSidebarTab('elements');
+    }
+  }, []);
+
+  const handleSelectEntity = useCallback((ent: SceneEntity | null) => {
+    if (!ent) {
+      setSelectedPanelId(null);
+      setSelectedElement(null);
+      return;
+    }
+    if (ent.type === 'panel') {
+      setSelectedPanelId(ent.id);
+      setSelectedElement(null);
+      setSidebarTab('panels');
+    } else {
+      setSelectedElement({ type: ent.type, id: ent.id });
+      setSelectedPanelId(null);
+      setSidebarTab('elements');
+    }
+  }, []);
+
+  const handleMoveEntity = useCallback(
+    (type: 'furniture' | 'freePanel', id: string, x: number, z: number) => {
+      mutateProjectLive((prev) =>
+        type === 'furniture'
+          ? {
+              ...prev,
+              furniture: (prev.furniture ?? []).map((f) =>
+                f.id === id ? { ...f, x, z } : f
+              )
+            }
+          : {
+              ...prev,
+              freePanels: (prev.freePanels ?? []).map((f) =>
+                f.id === id ? { ...f, x, z } : f
+              )
+            }
+      );
+    },
+    [mutateProjectLive]
+  );
+
+  const handleEntityDragStart = useCallback(() => {
+    beginTransaction();
+  }, [beginTransaction]);
+
+  // ── Export vidéo (une suite de vues) ──────────────────────
+  const videoPlans = useMemo<VideoPlan[]>(() => {
+    const presets: Array<{ kind: ViewKind; label: string }> = [
+      { kind: 'perspective', label: 'Perspective' },
+      { kind: 'entrance', label: 'Entrée' },
+      { kind: 'face', label: 'Façade' },
+      { kind: 'back', label: 'Dos' },
+      { kind: 'top', label: 'Vue de haut' }
+    ];
+    const out: VideoPlan[] = presets.map((p) => ({
+      id: `preset:${p.kind}`,
+      label: p.label,
+      detail: 'Vue automatique',
+      preset: p.kind
+    }));
+    for (const v of project.views) {
+      out.push({
+        id: `view:${v.id}`,
+        label: v.name,
+        detail: 'Vue enregistrée',
+        viewId: v.id
+      });
+    }
+    return out;
+  }, [project.views]);
+
+  const handleExportVideo = useCallback(
+    async (
+      selectedPlans: VideoPlan[],
+      seconds: number,
+      onProgress: (p: number) => void
+    ): Promise<Blob> => {
+      const handle = canvasRef.current;
+      if (!handle) throw new Error('Vue 3D indisponible.');
+      const poses: Array<{
+        position: [number, number, number];
+        target: [number, number, number];
+      }> = [];
+      for (const plan of selectedPlans) {
+        if (plan.preset) {
+          const pose = handle.getViewPose(plan.preset);
+          if (pose) poses.push({ position: pose.position, target: pose.target });
+        } else if (plan.viewId) {
+          const v = project.views.find((x) => x.id === plan.viewId);
+          if (v) poses.push({ position: v.position, target: v.target });
+        }
+      }
+      if (poses.length === 0) throw new Error('Aucune vue sélectionnée.');
+      const blob = await handle.exportVideo({
+        poses,
+        secondsPerView: seconds,
+        onProgress
+      });
+      showToast('Vidéo exportée');
+      return blob;
+    },
+    [project.views, showToast]
+  );
 
   const handleDropFilesOnPanel = useCallback(
     async (panelId: string | null, files: File[], face: 'inner' | 'outer') => {
@@ -370,6 +497,15 @@ export const SpaceStudio: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setVideoOpen(true)}
+            title="Exporter une vidéo (plusieurs vues)"
+            aria-label="Exporter une vidéo"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-800 bg-dark-900/60 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+          >
+            <Film className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={handleExport}
             title="Exporter la vue en PNG"
             aria-label="Exporter PNG"
@@ -406,7 +542,9 @@ export const SpaceStudio: React.FC = () => {
             importFiles={importFiles}
             removeAsset={removeAsset}
             selectedPanelId={selectedPanelId}
-            onSelectPanel={setSelectedPanelId}
+            onSelectPanel={handleSelectPanel}
+            selectedElement={selectedElement}
+            onSelectElement={handleSelectElement}
             onStartTour={handleStartTour}
             onStopTour={handleStopTour}
             tourActive={!!tourState}
@@ -421,12 +559,18 @@ export const SpaceStudio: React.FC = () => {
             venue={venue}
             runs={project.runs}
             stands={project.stands}
+            furniture={project.furniture}
+            freePanels={project.freePanels}
             tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
             commentsPins={feedbackPins}
             selectedPanelId={selectedPanelId}
+            selectedEntityId={selectedElement?.id ?? selectedPanelId}
             onSelectPanel={handleSelectPanel}
+            onSelectEntity={handleSelectEntity}
+            onMoveEntity={handleMoveEntity}
+            onEntityDragStart={handleEntityDragStart}
             onDropFilesOnPanel={handleDropFilesOnPanel}
             onUserOrbit={() => {
               setViewKind('free');
@@ -503,6 +647,13 @@ export const SpaceStudio: React.FC = () => {
         onFeedback={setFeedbackComments}
         onPreview={handlePreviewClient}
         onRenameProject={setProjectName}
+      />
+
+      <VideoExportModal
+        open={videoOpen}
+        plans={videoPlans}
+        onClose={() => setVideoOpen(false)}
+        onExport={handleExportVideo}
       />
     </div>
   );

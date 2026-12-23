@@ -1,0 +1,940 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bike,
+  Box,
+  Copy,
+  Goal,
+  Image as ImageIcon,
+  Layers,
+  PanelsTopLeft,
+  RotateCcw,
+  RotateCw,
+  Store,
+  Table2,
+  Trash2,
+  TreePalm,
+  Users,
+  X
+} from 'lucide-react';
+import {
+  AssetMeta,
+  FreePanelItem,
+  FurnitureItem,
+  FurnitureKind,
+  SpaceProject,
+  TableShape,
+  FigureVariant
+} from '../types';
+import {
+  createFreePanelItem,
+  createFurnitureItem,
+  FURNITURE_ORDER,
+  FURNITURE_SPECS,
+  furnitureLimits
+} from '../furniture';
+import { resolveVenue } from '../geometry/room';
+import { makePanelVisual } from '../geometry/panels';
+import {
+  PANEL_MATERIAL_ORDER,
+  PANEL_MATERIALS,
+  PANEL_TRIM_ORDER,
+  PANEL_TRIMS
+} from '../panelMaterials';
+import { NumberField, fmtNumber } from './NumberField';
+import { ColorField } from './ColorField';
+import { SidebarHeader } from './SidebarHeader';
+import { AssetPickerModal } from './AssetPickerModal';
+import { makeId } from '../utils/format';
+
+export interface SelectedElement {
+  type: 'furniture' | 'freePanel';
+  id: string;
+}
+
+interface ElementsPanelProps {
+  project: SpaceProject;
+  mutateProject: (updater: (p: SpaceProject) => SpaceProject) => void;
+  assetData: Record<string, string>;
+  importFiles: (files: File[]) => Promise<AssetMeta[]>;
+  selectedElement: SelectedElement | null;
+  onSelectElement: (el: SelectedElement | null) => void;
+}
+
+const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string }>> = {
+  table: Table2,
+  shelf: Layers,
+  counter: Store,
+  vitrine: PanelsTopLeft,
+  cube: Box,
+  paillote: TreePalm,
+  bike: Bike,
+  foosball: Goal,
+  figure: Users
+};
+
+const QUICK_COLORS = [
+  { label: 'Or', value: '#ffc300' },
+  { label: 'Blanc', value: '#f4efe4' },
+  { label: 'Noyer', value: '#7a4a2b' },
+  { label: 'Noir', value: '#1b1814' }
+];
+
+function round2(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
+function normDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360;
+}
+
+function freeSpot(
+  project: SpaceProject,
+  width: number,
+  depth: number
+): { x: number; z: number } {
+  const rv = resolveVenue(project.venue);
+  const index = (project.furniture?.length ?? 0) + (project.freePanels?.length ?? 0);
+  const patterns: Array<[number, number]> = [
+    [0, 0],
+    [1.6, 0],
+    [-1.6, 0],
+    [0, 1.6],
+    [0, -1.6],
+    [1.6, 1.6],
+    [-1.6, -1.6],
+    [1.6, -1.6],
+    [-1.6, 1.6]
+  ];
+  const base = patterns[index % patterns.length];
+  const extra = Math.floor(index / patterns.length) * 0.7;
+  let x = base[0] + extra;
+  let z = base[1] - extra;
+  const margin = Math.max(0.3, Math.max(width, depth) / 2 + 0.1);
+  if (rv.shape === 'circle') {
+    const maxR = Math.max(0.3, rv.radius - margin);
+    const d = Math.hypot(x, z);
+    if (d > maxR) {
+      x = (x / d) * maxR;
+      z = (z / d) * maxR;
+    }
+  } else {
+    const mx = Math.max(0.2, rv.width / 2 - margin);
+    const mz = Math.max(0.2, rv.depth / 2 - margin);
+    x = Math.max(-mx, Math.min(mx, x));
+    z = Math.max(-mz, Math.min(mz, z));
+  }
+  return { x: round2(x), z: round2(z) };
+}
+
+const Segmented: React.FC<{
+  options: Array<{ id: string; label: string }>;
+  value: string;
+  onChange: (id: string) => void;
+}> = ({ options, value, onChange }) => (
+  <div className="flex gap-1 rounded-xl border border-dark-800 bg-dark-950/50 p-1">
+    {options.map((o) => {
+      const active = value === o.id;
+      return (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={active}
+          onClick={() => onChange(o.id)}
+          className={`flex-1 rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition-colors ${
+            active
+              ? 'bg-gold-400 text-dark-950'
+              : 'text-dark-300 hover:bg-dark-800/80 hover:text-dark-100'
+          }`}
+        >
+          {o.label}
+        </button>
+      );
+    })}
+  </div>
+);
+
+const Stepper: React.FC<{
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+  unit?: string;
+}> = ({ label, value, min, max, onChange, unit }) => (
+  <div className="flex items-center justify-between gap-2">
+    <span className="text-[10px] font-semibold text-dark-400">{label}</span>
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        aria-label={`Diminuer ${label}`}
+        onClick={() => onChange(Math.max(min, value - 1))}
+        disabled={value <= min}
+        className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-sm font-bold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-30"
+      >
+        −
+      </button>
+      <span className="w-12 text-center font-mono text-xs font-bold text-dark-50">
+        {value}
+        {unit ? ` ${unit}` : ''}
+      </span>
+      <button
+        type="button"
+        aria-label={`Augmenter ${label}`}
+        onClick={() => onChange(Math.min(max, value + 1))}
+        disabled={value >= max}
+        className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-sm font-bold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-30"
+      >
+        +
+      </button>
+    </div>
+  </div>
+);
+
+export const ElementsPanel: React.FC<ElementsPanelProps> = ({
+  project,
+  mutateProject,
+  assetData,
+  importFiles,
+  selectedElement,
+  onSelectElement
+}) => {
+  const [pickerTarget, setPickerTarget] = useState<'inner' | 'outer' | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  const furniture = useMemo(() => project.furniture ?? [], [project.furniture]);
+  const freePanels = useMemo(() => project.freePanels ?? [], [project.freePanels]);
+  const total = furniture.length + freePanels.length;
+
+  const selectedFurniture =
+    selectedElement?.type === 'furniture'
+      ? furniture.find((f) => f.id === selectedElement.id) ?? null
+      : null;
+  const selectedFree =
+    selectedElement?.type === 'freePanel'
+      ? freePanels.find((f) => f.id === selectedElement.id) ?? null
+      : null;
+
+  const addFurniture = (kind: FurnitureKind) => {
+    const id = makeId('fur');
+    const spec = FURNITURE_SPECS[kind];
+    const spot = freeSpot(project, spec.defaults.width, spec.defaults.depth);
+    const item = createFurnitureItem(kind, id, spot.x, spot.z, 0);
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: [...(prev.furniture ?? []), item]
+    }));
+    onSelectElement({ type: 'furniture', id });
+  };
+
+  const addFreePanel = () => {
+    const id = makeId('fpl');
+    const spot = freeSpot(project, 1.2, 0.3);
+    const item = createFreePanelItem(id, spot.x, spot.z, 0);
+    mutateProject((prev) => ({
+      ...prev,
+      freePanels: [...(prev.freePanels ?? []), item]
+    }));
+    onSelectElement({ type: 'freePanel', id });
+  };
+
+  const updateFurniture = (id: string, patch: Partial<FurnitureItem>) => {
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f))
+    }));
+  };
+
+  const updateFree = (id: string, patch: Partial<FreePanelItem>) => {
+    mutateProject((prev) => ({
+      ...prev,
+      freePanels: (prev.freePanels ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f))
+    }));
+  };
+
+  const removeElement = (type: 'furniture' | 'freePanel', id: string) => {
+    mutateProject((prev) =>
+      type === 'furniture'
+        ? { ...prev, furniture: (prev.furniture ?? []).filter((f) => f.id !== id) }
+        : { ...prev, freePanels: (prev.freePanels ?? []).filter((f) => f.id !== id) }
+    );
+    if (selectedElement?.id === id) onSelectElement(null);
+  };
+
+  const duplicateSelected = () => {
+    if (selectedFurniture) {
+      const id = makeId('fur');
+      const copy: FurnitureItem = {
+        ...selectedFurniture,
+        id,
+        x: round2(selectedFurniture.x + 0.4),
+        z: round2(selectedFurniture.z + 0.4)
+      };
+      mutateProject((prev) => ({ ...prev, furniture: [...(prev.furniture ?? []), copy] }));
+      onSelectElement({ type: 'furniture', id });
+    } else if (selectedFree) {
+      const id = makeId('fpl');
+      const copy: FreePanelItem = {
+        ...selectedFree,
+        id,
+        x: round2(selectedFree.x + 0.4),
+        z: round2(selectedFree.z + 0.4)
+      };
+      mutateProject((prev) => ({ ...prev, freePanels: [...(prev.freePanels ?? []), copy] }));
+      onSelectElement({ type: 'freePanel', id });
+    }
+  };
+
+  const rotateSelected = (deltaDeg: number) => {
+    if (selectedFurniture) {
+      updateFurniture(selectedFurniture.id, {
+        rotation: (selectedFurniture.rotation + (deltaDeg * Math.PI) / 180 + Math.PI * 2) % (Math.PI * 2)
+      });
+    } else if (selectedFree) {
+      updateFree(selectedFree.id, {
+        rotation: (selectedFree.rotation + (deltaDeg * Math.PI) / 180 + Math.PI * 2) % (Math.PI * 2)
+      });
+    }
+  };
+
+  const openPicker = (face: 'inner' | 'outer') => {
+    if (!selectedFree) return;
+    setPickerTarget(face);
+  };
+
+  const applyPickedAsset = (assetId: string) => {
+    if (!selectedFree || !pickerTarget) return;
+    const visual = makePanelVisual(assetId);
+    updateFree(selectedFree.id, pickerTarget === 'inner' ? { visual } : { outerVisual: visual });
+    setPickerTarget(null);
+  };
+
+  const handlePickerImport = async (files: File[]) => {
+    setImporting(true);
+    try {
+      const metas = await importFiles(files);
+      const first = metas[0];
+      if (first && selectedFree && pickerTarget) {
+        const visual = makePanelVisual(first.id);
+        updateFree(selectedFree.id, pickerTarget === 'inner' ? { visual } : { outerVisual: visual });
+        setPickerTarget(null);
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const renderKindCard = (kind: FurnitureKind) => {
+    const spec = FURNITURE_SPECS[kind];
+    const Icon = KIND_ICONS[kind];
+    return (
+      <button
+        key={kind}
+        type="button"
+        title={spec.hint}
+        onClick={() => addFurniture(kind)}
+        className="group flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-950/60 px-2.5 py-2 text-left transition-colors hover:border-gold-400/40 hover:bg-dark-900"
+      >
+        <Icon className="h-3.5 w-3.5 flex-shrink-0 text-gold-400" />
+        <span className="truncate text-[10px] font-semibold text-dark-200 group-hover:text-dark-50">
+          {spec.label}
+        </span>
+      </button>
+    );
+  };
+
+  const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
+
+  return (
+    <div className="pb-6">
+      <SidebarHeader
+        eyebrow="Mobilier & stands"
+        title="Éléments"
+        meta={`${total}`}
+        description="Meublez et composez vos stands : mobilier, paillote, figurations et panneaux libres à déplacer dans la vue 3D."
+      />
+
+      <div className="space-y-4 px-5 pt-4">
+        {/* Bibliothèque */}
+        <section>
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+            Mobilier
+          </h3>
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'mobilier').map(renderKindCard)}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+            Scène &amp; figuration
+          </h3>
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'scene').map(renderKindCard)}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+            Stand
+          </h3>
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
+              onClick={addFreePanel}
+              className="group flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-950/60 px-2.5 py-2 text-left transition-colors hover:border-gold-400/40 hover:bg-dark-900"
+            >
+              <PanelsTopLeft className="h-3.5 w-3.5 flex-shrink-0 text-gold-400" />
+              <span className="truncate text-[10px] font-semibold text-dark-200 group-hover:text-dark-50">
+                Panneau libre
+              </span>
+            </button>
+          </div>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+            Glissez un élément dans la vue 3D pour le déplacer au sol. Combinez panneaux libres,
+            comptoir, étagère, table et figurants pour monter un stand complet.
+          </p>
+        </section>
+
+        {/* Éléments placés */}
+        <section>
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+            Éléments placés {total > 0 ? `· ${total}` : ''}
+          </h3>
+          {total === 0 ? (
+            <div className="mt-2 rounded-xl border border-dashed border-dark-700/60 px-3 py-3 text-center text-[10px] leading-relaxed text-dark-400">
+              Aucun élément pour l’instant. Ajoutez un meuble ou un panneau libre ci-dessus.
+            </div>
+          ) : (
+            <div className="custom-scrollbar mt-2 max-h-40 space-y-1 overflow-y-auto pr-0.5">
+              {freePanels.map((fp) => {
+                const active = selectedElement?.type === 'freePanel' && selectedElement.id === fp.id;
+                return (
+                  <div
+                    key={fp.id}
+                    className={`flex items-center gap-1 rounded-lg border pr-1 transition-colors ${
+                      active
+                        ? 'border-gold-400/40 bg-gold-400/[0.08]'
+                        : 'border-dark-800 bg-dark-950/50 hover:border-dark-700'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectElement({ type: 'freePanel', id: fp.id })}
+                      className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left"
+                    >
+                      <PanelsTopLeft className="h-3 w-3 flex-shrink-0 text-gold-400" />
+                      <span className="truncate text-[10px] font-semibold text-dark-200">
+                        {fp.label || 'Panneau libre'}
+                      </span>
+                      <span className="ml-auto flex-shrink-0 font-mono text-[9px] text-dark-400">
+                        {fmtNumber(fp.x, 2)} · {fmtNumber(fp.z, 2)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Supprimer le panneau libre"
+                      onClick={() => removeElement('freePanel', fp.id)}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+              {furniture.map((item) => {
+                const spec = FURNITURE_SPECS[item.kind];
+                const Icon = KIND_ICONS[item.kind];
+                const active = selectedElement?.type === 'furniture' && selectedElement.id === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center gap-1 rounded-lg border pr-1 transition-colors ${
+                      active
+                        ? 'border-gold-400/40 bg-gold-400/[0.08]'
+                        : 'border-dark-800 bg-dark-950/50 hover:border-dark-700'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectElement({ type: 'furniture', id: item.id })}
+                      className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left"
+                    >
+                      <Icon className="h-3 w-3 flex-shrink-0 text-gold-400" />
+                      <span className="truncate text-[10px] font-semibold text-dark-200">
+                        {spec.label}
+                        {item.kind === 'table' && (item.chairs ?? 0) > 0
+                          ? ` · ${item.chairs} ch.`
+                          : ''}
+                      </span>
+                      <span className="ml-auto flex-shrink-0 font-mono text-[9px] text-dark-400">
+                        {fmtNumber(item.x, 2)} · {fmtNumber(item.z, 2)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Supprimer ${spec.label}`}
+                      onClick={() => removeElement('furniture', item.id)}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Inspecteur de l'élément sélectionné */}
+        {selectedFurniture && limits && (
+          <section
+            aria-label="Réglages de l’élément"
+            className="space-y-3 rounded-2xl border border-gold-400/25 bg-dark-950/60 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-gold-400/30 bg-gold-400/10 text-gold-400">
+                  {(() => {
+                    const Icon = KIND_ICONS[selectedFurniture.kind];
+                    return <Icon className="h-3.5 w-3.5" />;
+                  })()}
+                </span>
+                <span className="truncate text-xs font-bold text-dark-50">
+                  {FURNITURE_SPECS[selectedFurniture.kind].label}
+                </span>
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  title="Pivoter −15°"
+                  aria-label="Pivoter de −15 degrés"
+                  onClick={() => rotateSelected(-15)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Pivoter +15°"
+                  aria-label="Pivoter de +15 degrés"
+                  onClick={() => rotateSelected(15)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <RotateCw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Dupliquer"
+                  aria-label="Dupliquer l’élément"
+                  onClick={duplicateSelected}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Supprimer"
+                  aria-label="Supprimer l’élément"
+                  onClick={() => removeElement('furniture', selectedFurniture.id)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            {/* Réglages spécifiques au type */}
+            {selectedFurniture.kind === 'table' && (
+              <div className="space-y-2.5">
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">Forme du plateau</span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'rect', label: 'Rectangulaire' },
+                        { id: 'round', label: 'Ronde' },
+                        { id: 'oval', label: 'Ovale' }
+                      ]}
+                      value={selectedFurniture.tableShape ?? 'rect'}
+                      onChange={(id) =>
+                        updateFurniture(selectedFurniture.id, { tableShape: id as TableShape })
+                      }
+                    />
+                  </div>
+                </div>
+                <Stepper
+                  label="Chaises autour"
+                  value={Math.max(0, Math.min(12, selectedFurniture.chairs ?? 0))}
+                  min={0}
+                  max={12}
+                  onChange={(v) => updateFurniture(selectedFurniture.id, { chairs: v })}
+                />
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'shelf' && (
+              <Stepper
+                label="Niveaux"
+                value={Math.max(2, Math.min(6, selectedFurniture.levels ?? 4))}
+                min={2}
+                max={6}
+                onChange={(v) => updateFurniture(selectedFurniture.id, { levels: v })}
+              />
+            )}
+
+            {selectedFurniture.kind === 'figure' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Silhouette</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'woman', label: 'Femme' },
+                      { id: 'man', label: 'Homme' },
+                      { id: 'child', label: 'Enfant' }
+                    ]}
+                    value={selectedFurniture.variant ?? 'woman'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { variant: id as FigureVariant })
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Dimensions */}
+            <div className="grid grid-cols-3 gap-2">
+              <NumberField
+                label="Largeur"
+                value={selectedFurniture.width}
+                onChange={(v) =>
+                  updateFurniture(selectedFurniture.id, {
+                    width: Math.max(limits.minW, Math.min(limits.maxW, v))
+                  })
+                }
+                min={limits.minW}
+                max={limits.maxW}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Profondeur"
+                value={selectedFurniture.depth}
+                onChange={(v) =>
+                  updateFurniture(selectedFurniture.id, {
+                    depth: Math.max(limits.minD, Math.min(limits.maxD, v))
+                  })
+                }
+                min={limits.minD}
+                max={limits.maxD}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Hauteur"
+                value={selectedFurniture.height}
+                onChange={(v) =>
+                  updateFurniture(selectedFurniture.id, {
+                    height: Math.max(limits.minH, Math.min(limits.maxH, v))
+                  })
+                }
+                min={limits.minH}
+                max={limits.maxH}
+                unit="m"
+                decimals={2}
+              />
+            </div>
+
+            {/* Position & rotation */}
+            <div className="grid grid-cols-3 gap-2">
+              <NumberField
+                label="X"
+                value={selectedFurniture.x}
+                onChange={(v) => updateFurniture(selectedFurniture.id, { x: round2(v) })}
+                min={-50}
+                max={50}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Z"
+                value={selectedFurniture.z}
+                onChange={(v) => updateFurniture(selectedFurniture.id, { z: round2(v) })}
+                min={-50}
+                max={50}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Rotation"
+                value={normDeg((selectedFurniture.rotation * 180) / Math.PI)}
+                onChange={(deg) =>
+                  updateFurniture(selectedFurniture.id, {
+                    rotation: (normDeg(deg) * Math.PI) / 180
+                  })
+                }
+                min={0}
+                max={360}
+                unit="°"
+                decimals={0}
+              />
+            </div>
+
+            {/* Couleurs */}
+            <div className="space-y-2">
+              <ColorField
+                label="Couleur principale"
+                value={selectedFurniture.color}
+                onChange={(hex) => updateFurniture(selectedFurniture.id, { color: hex })}
+                presets={QUICK_COLORS}
+              />
+              <ColorField
+                label="Accent (chaises, pieds, motifs)"
+                value={selectedFurniture.accent}
+                onChange={(hex) => updateFurniture(selectedFurniture.id, { accent: hex })}
+                presets={QUICK_COLORS}
+              />
+            </div>
+          </section>
+        )}
+
+        {selectedFree && (
+          <section
+            aria-label="Réglages du panneau libre"
+            className="space-y-3 rounded-2xl border border-gold-400/25 bg-dark-950/60 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-gold-400/30 bg-gold-400/10 text-gold-400">
+                  <PanelsTopLeft className="h-3.5 w-3.5" />
+                </span>
+                <span className="truncate text-xs font-bold text-dark-50">Panneau libre</span>
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  title="Pivoter −15°"
+                  aria-label="Pivoter de −15 degrés"
+                  onClick={() => rotateSelected(-15)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Pivoter +15°"
+                  aria-label="Pivoter de +15 degrés"
+                  onClick={() => rotateSelected(15)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <RotateCw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Dupliquer"
+                  aria-label="Dupliquer le panneau libre"
+                  onClick={duplicateSelected}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Supprimer"
+                  aria-label="Supprimer le panneau libre"
+                  onClick={() => removeElement('freePanel', selectedFree.id)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField
+                label="Largeur"
+                value={selectedFree.width}
+                onChange={(v) =>
+                  updateFree(selectedFree.id, { width: Math.max(0.2, Math.min(15, v)) })
+                }
+                min={0.2}
+                max={15}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Hauteur"
+                value={selectedFree.height}
+                onChange={(v) =>
+                  updateFree(selectedFree.id, { height: Math.max(0.2, Math.min(8, v)) })
+                }
+                min={0.2}
+                max={8}
+                unit="m"
+                decimals={2}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <NumberField
+                label="X"
+                value={selectedFree.x}
+                onChange={(v) => updateFree(selectedFree.id, { x: round2(v) })}
+                min={-50}
+                max={50}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Z"
+                value={selectedFree.z}
+                onChange={(v) => updateFree(selectedFree.id, { z: round2(v) })}
+                min={-50}
+                max={50}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
+                label="Rotation"
+                value={normDeg((selectedFree.rotation * 180) / Math.PI)}
+                onChange={(deg) =>
+                  updateFree(selectedFree.id, {
+                    rotation: (normDeg(deg) * Math.PI) / 180
+                  })
+                }
+                min={0}
+                max={360}
+                unit="°"
+                decimals={0}
+              />
+            </div>
+
+            {/* Matériau & bord */}
+            <div>
+              <span className="text-[10px] font-semibold text-dark-400">Matériau</span>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {PANEL_MATERIAL_ORDER.map((m) => {
+                  const active = selectedFree.material === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => updateFree(selectedFree.id, { material: m })}
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                          : 'border-dark-700/70 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                      }`}
+                    >
+                      {PANEL_MATERIALS[m].label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <span className="text-[10px] font-semibold text-dark-400">Bordure</span>
+              <div className="mt-1.5 flex gap-1">
+                {PANEL_TRIM_ORDER.map((t) => {
+                  const active = selectedFree.trim === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => updateFree(selectedFree.id, { trim: t })}
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                          : 'border-dark-700/70 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                      }`}
+                    >
+                      {PANEL_TRIMS[t].label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Visuels faces */}
+            <div className="space-y-1.5">
+              {(['inner', 'outer'] as const).map((face) => {
+                const visual = face === 'inner' ? selectedFree.visual : selectedFree.outerVisual;
+                const thumb = visual?.assetId ? assetData[visual.assetId] : null;
+                return (
+                  <div
+                    key={face}
+                    className="flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-900/50 p-1.5"
+                  >
+                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dark-700/70 bg-dark-950">
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt=""
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <ImageIcon className="h-3.5 w-3.5 text-dark-500" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[10px] font-semibold text-dark-200">
+                        {face === 'inner' ? 'Visuel intérieur' : 'Visuel extérieur'}
+                      </span>
+                      <span className="block text-[9px] text-dark-400">
+                        {visual ? 'Visuel appliqué' : 'Aucun visuel'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!selectedFree) return;
+                        if (face === 'inner') updateFree(selectedFree.id, { visual: null });
+                        else updateFree(selectedFree.id, { outerVisual: null });
+                      }}
+                      disabled={!visual}
+                      className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100 disabled:opacity-30"
+                    >
+                      Retirer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPicker(face)}
+                      className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                    >
+                      Choisir
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {!selectedFurniture && !selectedFree && total > 0 && (
+          <p className="px-1 text-[10px] leading-relaxed text-dark-400">
+            Sélectionnez un élément dans la liste ou dans la vue 3D pour régler sa taille, sa
+            rotation et ses couleurs.
+          </p>
+        )}
+      </div>
+
+      <AssetPickerModal
+        open={!!selectedFree && !!pickerTarget}
+        assets={project.assets}
+        assetData={assetData}
+        onPick={applyPickedAsset}
+        onClose={() => setPickerTarget(null)}
+        onImport={handlePickerImport}
+      />
+      {importing && (
+        <div className="pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-dark-700 bg-dark-900/95 px-4 py-2 text-xs font-semibold text-gold-400 shadow-2xl">
+          Import du visuel…
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default ElementsPanel;

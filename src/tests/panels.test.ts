@@ -6,6 +6,7 @@ import {
   autoFillRun,
   createPanel,
   fitRunsToVenue,
+  getPillarPlacements,
   getRunStep,
   layoutRun,
   normalizeRunsForVenue,
@@ -375,6 +376,63 @@ describe('piliers & panneaux jointifs', () => {
       expect(boundary - layout.placed[i - 1].sEnd).toBeCloseTo(0.04, 6);
     }
     expect(layout.overflow).toBeCloseTo(0, 6);
+  });
+
+  it('piliers centrés sur la jointure des faces, au milieu de l’épaisseur (rect et cercle)', () => {
+    // Rect : même plan de profondeur que les panneaux, x au milieu de l'écart
+    const runRect = autoFillRun(rvFreeS, 's', {
+      count: 4,
+      margin: 0.1,
+      pillar: true,
+      pillarWidth: 0.08
+    });
+    const rectLayout = layoutRun(rvFreeS, runRect);
+    const rectPillars = getPillarPlacements(rvFreeS, runRect);
+    expect(rectPillars).toHaveLength(3);
+    rectPillars.forEach((p, i) => {
+      const prev = rectLayout.placed[i];
+      const cur = rectLayout.placed[i + 1];
+      expect(p.x).toBeCloseTo((prev.x + prev.width / 2 + (cur.x - cur.width / 2)) / 2, 6);
+      expect(p.z).toBeCloseTo(prev.z, 6);
+      expect(p.z).toBeCloseTo(cur.z, 6);
+      expect(p.depth).toBe(runRect.depth);
+      expect(p.height).toBeCloseTo(Math.min(prev.height, cur.height), 6);
+      expect(Math.cos(p.rotationY)).toBeCloseTo(Math.cos(prev.rotationY), 6);
+    });
+
+    // Cercle : le pilier est le milieu exact des extrémités des deux panneaux
+    // (et non le point d'arc, qui est décalé vers l'intérieur à cause des cordes)
+    const rvCircle = resolveVenue(venue({ shape: 'circle', area: Math.PI * 9 }, { offset: 0.25 }));
+    const runCircle = autoFillRun(rvCircle, 'circle', {
+      count: 8,
+      margin: 0.1,
+      pillar: true,
+      pillarWidth: 0.08
+    });
+    const cLayout = layoutRun(rvCircle, runCircle);
+    const cPillars = getPillarPlacements(rvCircle, runCircle);
+    expect(cPillars.length).toBeGreaterThan(4);
+    for (const p of cPillars) {
+      const i = Math.round(
+        cLayout.placed.findIndex(
+          (pl, idx) =>
+            idx < cLayout.placed.length - 1 &&
+            Math.abs(((pl.sEnd + cLayout.placed[idx + 1].sStart) / 2) - p.boundaryS) < 1e-6
+        )
+      );
+      const prev = cLayout.placed[i];
+      const cur = cLayout.placed[i + 1];
+      const pvx = prev.x + (Math.cos(prev.rotationY) * prev.width) / 2;
+      const pvz = prev.z - (Math.sin(prev.rotationY) * prev.width) / 2;
+      const cux = cur.x - (Math.cos(cur.rotationY) * cur.width) / 2;
+      const cuz = cur.z + (Math.sin(cur.rotationY) * cur.width) / 2;
+      expect(p.x).toBeCloseTo((pvx + cux) / 2, 6);
+      expect(p.z).toBeCloseTo((pvz + cuz) / 2, 6);
+      expect(Math.hypot(p.x - pvx, p.z - pvz)).toBeCloseTo(
+        Math.hypot(p.x - cux, p.z - cuz),
+        6
+      );
+    }
   });
 
   it('rescaleRunForSpans : activer/désactiver les piliers garde tous les panneaux et remplit le mur', () => {

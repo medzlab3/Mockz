@@ -77,6 +77,8 @@ export function loadDraft(projectId: string): SpaceProject | null {
         ? fitRunsToVenue(normalizeRunsForVenue(parsed.runs, mergedVenue), resolveVenue(mergedVenue))
         : [],
       stands: Array.isArray(parsed.stands) ? parsed.stands : [],
+      furniture: Array.isArray(parsed.furniture) ? parsed.furniture : [],
+      freePanels: Array.isArray(parsed.freePanels) ? parsed.freePanels : [],
       views: Array.isArray(parsed.views) ? parsed.views : [],
       assets: Array.isArray(parsed.assets) ? parsed.assets : []
     };
@@ -99,6 +101,10 @@ export interface SpaceProjectStore {
   updateVenue: (patch: Partial<VenueSpec>) => void;
   replaceVenue: (venue: VenueSpec) => void;
   mutateProject: (updater: (project: SpaceProject) => SpaceProject) => void;
+  /** Ouvre une transaction d'historique (glisser-déposer) : un seul undo pour tout le geste. */
+  beginTransaction: () => void;
+  /** Met à jour le projet sans nouvelle entrée d'historique (mouvements en cours). */
+  mutateProjectLive: (updater: (project: SpaceProject) => SpaceProject) => void;
   /** Met à jour le lien de publication sans créer d'entrée d'historique (undo). */
   setShareInfo: (share: SpaceProject['share']) => void;
   /** Renomme le projet sans empiler d'entrée d'historique (frappe au clavier). */
@@ -155,6 +161,22 @@ export function useSpaceProject(): SpaceProjectStore {
     projectRef.current = stamped;
     setProject(stamped);
     setHistoryTick((t) => t + 1);
+  }, []);
+
+  const beginTransaction = useCallback(() => {
+    pastRef.current.push(projectRef.current);
+    if (pastRef.current.length > 60) pastRef.current.shift();
+    futureRef.current = [];
+    setHistoryTick((t) => t + 1);
+  }, []);
+
+  const mutateProjectLive = useCallback((updater: (p: SpaceProject) => SpaceProject) => {
+    const prev = projectRef.current;
+    const next = updater(prev);
+    if (!next || next === prev) return;
+    const stamped = { ...next, updatedAt: new Date().toISOString() };
+    projectRef.current = stamped;
+    setProject(stamped);
   }, []);
 
   const undo = useCallback(() => {
@@ -243,6 +265,8 @@ export function useSpaceProject(): SpaceProjectStore {
     updateVenue,
     replaceVenue,
     mutateProject,
+    beginTransaction,
+    mutateProjectLive,
     setShareInfo,
     setProjectName,
     undo,

@@ -1,0 +1,211 @@
+// ─────────────────────────────────────────────────────────────
+//  Catalogue d'éléments à poser (mobilier, paillote, figuration)
+// ─────────────────────────────────────────────────────────────
+
+import { FigureVariant, FreePanelItem, FurnitureItem, FurnitureKind, TableShape } from './types';
+
+export interface FurnitureSpec {
+  kind: FurnitureKind;
+  label: string;
+  hint: string;
+  group: 'mobilier' | 'scene';
+  defaults: {
+    width: number;
+    depth: number;
+    height: number;
+    color: string;
+    accent: string;
+    tableShape?: TableShape;
+    chairs?: number;
+    levels?: number;
+    variant?: FigureVariant;
+  };
+}
+
+export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
+  table: {
+    kind: 'table',
+    label: 'Table & chaises',
+    hint: 'Plateau rectangulaire, rond ou ovale · chaises autour',
+    group: 'mobilier',
+    defaults: {
+      width: 1.4,
+      depth: 0.8,
+      height: 0.75,
+      color: '#d7b184',
+      accent: '#2b241d',
+      tableShape: 'rect',
+      chairs: 4
+    }
+  },
+  shelf: {
+    kind: 'shelf',
+    label: 'Étagère',
+    hint: 'Bibliothèque ouverte, niveaux réglables',
+    group: 'mobilier',
+    defaults: { width: 1.2, depth: 0.4, height: 1.8, color: '#c79a63', accent: '#3a2c1f', levels: 4 }
+  },
+  counter: {
+    kind: 'counter',
+    label: 'Comptoir',
+    hint: 'Accueil / caisse avec plateau',
+    group: 'mobilier',
+    defaults: { width: 1.6, depth: 0.6, height: 0.95, color: '#e9e0cd', accent: '#ffc300' }
+  },
+  vitrine: {
+    kind: 'vitrine',
+    label: 'Vitrine',
+    hint: 'Présentoir vitré sur socle',
+    group: 'mobilier',
+    defaults: { width: 1.0, depth: 0.5, height: 1.6, color: '#26221c', accent: '#e5cf9a' }
+  },
+  cube: {
+    kind: 'cube',
+    label: 'Cube',
+    hint: 'Cube plein, couleur unie',
+    group: 'mobilier',
+    defaults: { width: 0.6, depth: 0.6, height: 0.6, color: '#ffc300', accent: '#17130c' }
+  },
+  paillote: {
+    kind: 'paillote',
+    label: 'Paillote',
+    hint: 'Kiosque à toit de paille sur poteaux',
+    group: 'scene',
+    defaults: { width: 2.6, depth: 2.6, height: 2.9, color: '#c9a35a', accent: '#6b4a2f' }
+  },
+  bike: {
+    kind: 'bike',
+    label: 'Vélo',
+    hint: 'Vélo exposé sur pied',
+    group: 'scene',
+    defaults: { width: 1.75, depth: 0.55, height: 1.05, color: '#ffc300', accent: '#1d1b18' }
+  },
+  foosball: {
+    kind: 'foosball',
+    label: 'Babyfoot',
+    hint: 'Table de babyfoot sur pieds',
+    group: 'scene',
+    defaults: { width: 1.5, depth: 0.82, height: 0.9, color: '#7a4a2b', accent: '#2f7d46' }
+  },
+  figure: {
+    kind: 'figure',
+    label: 'Figurant',
+    hint: 'Silhouette africaine (pagne, boubou, enfant)',
+    group: 'scene',
+    defaults: {
+      width: 0.55,
+      depth: 0.5,
+      height: 1.72,
+      color: '#e0762c',
+      accent: '#1f8a8a',
+      variant: 'woman'
+    }
+  }
+};
+
+export const FURNITURE_ORDER: FurnitureKind[] = [
+  'table',
+  'shelf',
+  'counter',
+  'vitrine',
+  'cube',
+  'paillote',
+  'bike',
+  'foosball',
+  'figure'
+];
+
+export function createFurnitureItem(
+  kind: FurnitureKind,
+  id: string,
+  x = 0,
+  z = 0,
+  rotation = 0
+): FurnitureItem {
+  const spec = FURNITURE_SPECS[kind];
+  const d = spec.defaults;
+  return {
+    id,
+    kind,
+    x,
+    z,
+    rotation,
+    width: d.width,
+    depth: d.depth,
+    height: d.height,
+    color: d.color,
+    accent: d.accent,
+    ...(d.tableShape ? { tableShape: d.tableShape } : {}),
+    ...(d.chairs !== undefined ? { chairs: d.chairs } : {}),
+    ...(d.levels !== undefined ? { levels: d.levels } : {}),
+    ...(d.variant ? { variant: d.variant } : {}),
+    label: spec.label
+  };
+}
+
+export function createFreePanelItem(
+  id: string,
+  x = 0,
+  z = 0,
+  rotation = 0
+): FreePanelItem {
+  return {
+    id,
+    x,
+    z,
+    rotation,
+    width: 1.2,
+    height: 1.4,
+    depth: 0.05,
+    material: 'pvc',
+    trim: 'alu',
+    visual: null,
+    outerVisual: null,
+    label: 'Panneau libre'
+  };
+}
+
+/** Bornes de taille par type (m). */
+export function furnitureLimits(kind: FurnitureKind): {
+  minW: number;
+  maxW: number;
+  minD: number;
+  maxD: number;
+  minH: number;
+  maxH: number;
+} {
+  switch (kind) {
+    case 'table':
+      return { minW: 0.6, maxW: 3.6, minD: 0.6, maxD: 2.2, minH: 0.55, maxH: 1.15 };
+    case 'figure':
+      return { minW: 0.3, maxW: 1.2, minD: 0.3, maxD: 1.2, minH: 0.9, maxH: 2.1 };
+    case 'bike':
+      return { minW: 1.1, maxW: 2.6, minD: 0.25, maxD: 0.9, minH: 0.7, maxH: 1.5 };
+    case 'paillote':
+      return { minW: 1.6, maxW: 6, minD: 1.6, maxD: 6, minH: 1.9, maxH: 5 };
+    case 'foosball':
+      return { minW: 1.0, maxW: 2.2, minD: 0.55, maxD: 1.2, minH: 0.65, maxH: 1.15 };
+    case 'cube':
+      return { minW: 0.2, maxW: 2.5, minD: 0.2, maxD: 2.5, minH: 0.2, maxH: 2.5 };
+    case 'shelf':
+      return { minW: 0.5, maxW: 3.5, minD: 0.2, maxD: 0.8, minH: 0.6, maxH: 3.2 };
+    case 'vitrine':
+      return { minW: 0.5, maxW: 2.5, minD: 0.3, maxD: 1.2, minH: 0.9, maxH: 2.5 };
+    default:
+      return { minW: 0.6, maxW: 4, minD: 0.4, maxD: 1.4, minH: 0.6, maxH: 1.4 };
+  }
+}
+
+/** Palette rapide pour meubles & figurations. */
+export const FURNITURE_COLORS: string[] = [
+  '#ffc300',
+  '#e0762c',
+  '#c9a35a',
+  '#d7b184',
+  '#e9e0cd',
+  '#2f7d46',
+  '#1f8a8a',
+  '#b23a2f',
+  '#26221c',
+  '#f4efe4'
+];

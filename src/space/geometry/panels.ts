@@ -352,6 +352,55 @@ export function distributeRunAcrossSpans(
   return { ...run, panels: out };
 }
 
+/** Emplacement d'un pilier, centré sur la jointure réelle de deux panneaux (épaisseur comprise). */
+export interface PillarPlacement {
+  x: number;
+  z: number;
+  rotationY: number;
+  height: number;
+  width: number;
+  depth: number;
+  boundaryS: number;
+}
+
+/**
+ * Calcule les piliers à partir des panneaux voisins : le pilier est placé au
+ * milieu exact des deux faces en vis-à-vis (centre d'épaisseur des panneaux).
+ * Sur un cercle, les panneaux sont des cordes tangentes : le point d'arc ne
+ * coïncide pas avec la jointure des faces, d'où l'importance de ce calcul.
+ */
+export function getPillarPlacements(rv: ResolvedVenue, run: PanelRun): PillarPlacement[] {
+  if (!run.pillar || run.panels.length < 2) return [];
+  const layout = layoutRun(rv, run);
+  const placed = layout.placed;
+  const out: PillarPlacement[] = [];
+  for (let i = 1; i < placed.length; i += 1) {
+    const prev = placed[i - 1];
+    const cur = placed[i];
+    if (prev.spanIndex !== cur.spanIndex) continue;
+    // Centres des faces d'about des deux panneaux (au milieu de leur épaisseur)
+    const pvx = prev.x + (Math.cos(prev.rotationY) * prev.width) / 2;
+    const pvz = prev.z - (Math.sin(prev.rotationY) * prev.width) / 2;
+    const cux = cur.x - (Math.cos(cur.rotationY) * cur.width) / 2;
+    const cuz = cur.z + (Math.sin(cur.rotationY) * cur.width) / 2;
+    // Axe bissecteur des deux plans de panneaux
+    const tx = Math.cos(prev.rotationY) + Math.cos(cur.rotationY);
+    const tz = -Math.sin(prev.rotationY) - Math.sin(cur.rotationY);
+    const rotationY =
+      Math.hypot(tx, tz) < 1e-6 ? prev.rotationY : Math.atan2(-tz, tx);
+    out.push({
+      x: (pvx + cux) / 2,
+      z: (pvz + cuz) / 2,
+      rotationY,
+      height: Math.min(prev.height, cur.height),
+      width: run.pillarWidth,
+      depth: run.depth,
+      boundaryS: (prev.sEnd + cur.sStart) / 2
+    });
+  }
+  return out;
+}
+
 /**
  * Recale les largeurs proportionnellement pour occuper exactement les segments
  * libres avec le nouvel espacement (activation/désactivation des piliers ou

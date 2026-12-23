@@ -3,7 +3,17 @@ import type { DragEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Ambience, PanelRun, SpaceCommentPin, Stand, Tour, VenueSpec } from '../types';
+import {
+  Ambience,
+  FreePanelItem,
+  FurnitureItem,
+  PanelRun,
+  SceneEntity,
+  SpaceCommentPin,
+  Stand,
+  Tour,
+  VenueSpec
+} from '../types';
 import { resolveVenue } from '../geometry/room';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { prepareTourPlayerData } from '../geometry/tourMath';
@@ -34,6 +44,19 @@ export interface SpaceCanvasHandle {
   startTour: () => boolean;
   stopTour: () => void;
   tourControl: (action: 'toggle' | 'next' | 'prev' | 'exit' | 'replay') => void;
+  /** Pose d'un preset de vue pour l'export vidéo. */
+  getViewPose: (
+    kind: ViewKind
+  ) => { position: [number, number, number]; target: [number, number, number] } | null;
+  /** Enregistre une vidéo WebM parcourant les poses fournies. */
+  exportVideo: (opts: {
+    poses: Array<{
+      position: [number, number, number];
+      target: [number, number, number];
+    }>;
+    secondsPerView?: number;
+    onProgress?: (progress: number) => void;
+  }) => Promise<Blob>;
 }
 
 interface SpaceCanvasProps {
@@ -58,6 +81,18 @@ interface SpaceCanvasProps {
   ) => void;
   onUserOrbit?: () => void;
   onTourState?: (state: TourLiveState | null) => void;
+  /** Mobilier / paillote / figuration posés dans la pièce. */
+  furniture?: FurnitureItem[];
+  /** Panneaux libres (stands). */
+  freePanels?: FreePanelItem[];
+  /** Entité sélectionnée (panneau mural, mobilier, panneau libre). */
+  selectedEntityId?: string | null;
+  /** Sélection générique dans la scène (prioritaire sur onSelectPanel). */
+  onSelectEntity?: (entity: SceneEntity | null) => void;
+  /** Glisser-déposer d'un élément au sol (éditeur uniquement). */
+  onMoveEntity?: (entityType: 'furniture' | 'freePanel', id: string, x: number, z: number) => void;
+  /** Début d'un glissement (pour n'empiler qu'une seule entrée d'historique). */
+  onEntityDragStart?: () => void;
 }
 
 export interface PanelAnchorHit {
@@ -111,7 +146,13 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       onSelectPanel,
       onDropFilesOnPanel,
       onUserOrbit,
-      onTourState
+      onTourState,
+      furniture = [],
+      freePanels = [],
+      selectedEntityId,
+      onSelectEntity,
+      onMoveEntity,
+      onEntityDragStart
     },
     ref
   ) => {
@@ -151,6 +192,17 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     runsRef.current = runs;
     const standsRef = useRef(stands);
     standsRef.current = stands;
+    const furnitureRef = useRef(furniture);
+    furnitureRef.current = furniture;
+    const freePanelsRef = useRef(freePanels);
+    freePanelsRef.current = freePanels;
+    const onSelectEntityRef = useRef(onSelectEntity);
+    onSelectEntityRef.current = onSelectEntity;
+    const onMoveEntityRef = useRef(onMoveEntity);
+    onMoveEntityRef.current = onMoveEntity;
+    const onEntityDragStartRef = useRef(onEntityDragStart);
+    onEntityDragStartRef.current = onEntityDragStart;
+    const recordingRef = useRef(false);
     const onTourStateRef = useRef(onTourState);
     onTourStateRef.current = onTourState;
     const [assetTick, setAssetTick] = useState(0);
@@ -326,6 +378,275 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const pickPanelAtRef = useRef(pickPanelAt);
     pickPanelAtRef.current = pickPanelAt;
 
+    /** Entité sous le pointeur (panneau mural, mobilier, panneau libre). */
+    const pickEntityAt = useCallback((clientX: number, clientY: number): SceneEntity | null => {
+      const container = containerRef.current;
+      const camera = cameraRef.current;
+      const model = modelRef.current;
+      if (!container || !camera || !model) return null;
+      const rect = container.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(model.root.children, true);
+      for (const hit of hits) {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          const entity = obj.userData?.entity as
+            | { type?: string; id?: string }
+            | undefined;
+          if (
+            entity?.id &&
+            (entity.type === 'panel' || entity.type === 'furniture' || entity.type === 'freePanel')
+          ) {
+            return { type: entity.type, id: entity.id } as SceneEntity;
+          }
+          obj = obj.parent;
+        }
+      }
+      return null;
+    }, []);
+    const pickEntityAtRef = useRef(pickEntityAt);
+    pickEntityAtRef.current = pickEntityAt;
+
+    /** Intersection du rayon pointeur avec le sol (y = 0). */
+    const floorPointAt = useCallback((clientX: number, clientY: number) => {
+      const container = containerRef.current;
+      const camera = cameraRef.current;
+      if (!container || !camera) return null;
+      const rect = container.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(ndc, camera);
+      const point = new THREE.Vector3();
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      if (!raycaster.ray.intersectPlane(plane, point)) return null;
+      return { x: point.x, z: point.z };
+    }, []);
+    const floorPointAtRef = useRef(floorPointAt);
+    floorPointAtRef.current = floorPointAt;
+
+    /** Enregistrement WebM d'un parcours de poses caméra (vues). */
+    const exportVideo = useCallback(
+      async (opts: {
+        poses: Array<{
+          position: [number, number, number];
+          target: [number, number, number];
+        }>;
+        secondsPerView?: number;
+        onProgress?: (progress: number) => void;
+      }): Promise<Blob> => {
+        const renderer = rendererRef.current;
+        const scene = sceneRef.current;
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        const model = modelRef.current;
+        const canvas = canvasRef.current;
+        const { poses, secondsPerView = 3, onProgress } = opts;
+        if (!renderer || !scene || !camera || !controls || !model || !canvas) {
+          throw new Error('Vue 3D indisponible.');
+        }
+        if (
+          typeof MediaRecorder === 'undefined' ||
+          typeof (canvas as HTMLCanvasElement & { captureStream?: unknown }).captureStream !==
+            'function'
+        ) {
+          throw new Error("L'export vidéo n'est pas pris en charge par ce navigateur.");
+        }
+        if (!poses.length) throw new Error('Sélectionnez au moins une vue.');
+
+        if (tourRef.current?.isActive()) stopTour();
+        const savedPos = camera.position.clone();
+        const savedTarget = controls.target.clone();
+        const prevActive = activeViewRef.current;
+        activeViewRef.current = 'free';
+        tweenRef.current = null;
+        controls.enabled = false;
+        model.setPanelNumbersVisible(false);
+        // Les ombres sont statiques pendant l'export : on réutilise la shadow map
+        const prevShadowAuto = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false;
+
+        // Canvas 2D intermédiaire : captureStream est fiable sur un canvas 2D
+        // (le canvas WebGL ne produit pas de frames exploitables partout).
+        const outCanvas = document.createElement('canvas');
+        const maxW = 960;
+        const scale = Math.min(1, maxW / Math.max(1, canvas.width));
+        const outW = Math.max(2, Math.round((canvas.width * scale) / 2) * 2);
+        const outH = Math.max(2, Math.round((canvas.height * scale) / 2) * 2);
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        outCanvas.style.cssText =
+          'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
+        document.body.appendChild(outCanvas);
+        const ctx2d = outCanvas.getContext('2d');
+        if (!ctx2d) {
+          document.body.removeChild(outCanvas);
+          model.setPanelNumbersVisible(true);
+          controls.enabled = true;
+          renderer.shadowMap.autoUpdate = prevShadowAuto;
+          throw new Error('Impossible de préparer le canvas vidéo.');
+        }
+
+        // Flux à la demande (requestFrame) : chaque frame rendue est capturée
+        // même si le compositeur ralentit. Repli : captureStream(30) classique.
+        let stream = outCanvas.captureStream(30);
+        let videoTrack = stream.getVideoTracks()[0] as
+          | (MediaStreamTrack & { requestFrame?: () => void })
+          | undefined;
+        if (videoTrack && typeof videoTrack.requestFrame === 'function') {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = outCanvas.captureStream(0);
+          videoTrack = stream.getVideoTracks()[0] as
+            | (MediaStreamTrack & { requestFrame?: () => void })
+            | undefined;
+        }
+        // WebM (VP9/VP8) : toujours disponible dans Chrome/Edge/Firefox
+        const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+        const mimeType =
+          mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) ?? '';
+        let recorder: MediaRecorder;
+        try {
+          recorder = mimeType
+            ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 })
+            : new MediaRecorder(stream);
+        } catch {
+          model.setPanelNumbersVisible(true);
+          controls.enabled = true;
+          stream.getTracks().forEach((t) => t.stop());
+          document.body.removeChild(outCanvas);
+          renderer.shadowMap.autoUpdate = prevShadowAuto;
+          throw new Error('Enregistrement vidéo impossible sur ce navigateur.');
+        }
+        const chunks: BlobPart[] = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        const stopped = new Promise<void>((resolve) => {
+          recorder.onstop = () => resolve();
+        });
+
+        const durMs = Math.max(1.2, secondsPerView) * 1000;
+        const transMs = 650;
+        const ease = (t: number) =>
+          t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const segs = poses.map((pose) => {
+          const target = new THREE.Vector3(...pose.target);
+          const start = new THREE.Vector3(...pose.position);
+          const off = start.clone().sub(target);
+          const radius = Math.max(0.5, off.length());
+          const theta = Math.atan2(off.x, off.z);
+          const phi = Math.acos(THREE.MathUtils.clamp(off.y / radius, -1, 1));
+          const orbitDelta = Math.abs(Math.sin(phi)) < 0.25 ? 0.06 : 0.22;
+          const nextPhi = Math.max(0.12, Math.min(1.5, phi));
+          const nextR = radius * 0.92;
+          const nextTheta = theta + orbitDelta;
+          const end = new THREE.Vector3(
+            target.x + nextR * Math.sin(nextPhi) * Math.sin(nextTheta),
+            target.y + nextR * Math.cos(nextPhi),
+            target.z + nextR * Math.sin(nextPhi) * Math.cos(nextTheta)
+          );
+          return { start, target, end };
+        });
+        const totalMs = durMs * segs.length + transMs * Math.max(0, segs.length - 1);
+        const startTime = performance.now();
+        let rafId = 0;
+        recordingRef.current = true;
+        recorder.start(250);
+
+        const workPos = new THREE.Vector3();
+        const workTarget = new THREE.Vector3();
+        const prevEndPos = new THREE.Vector3();
+        const prevEndTarget = new THREE.Vector3();
+
+        await new Promise<void>((resolve) => {
+          const tick = () => {
+            const elapsed = performance.now() - startTime;
+            let cursor = 0;
+            let done = false;
+            let set = false;
+            for (let i = 0; i < segs.length; i += 1) {
+              const seg = segs[i];
+              if (i > 0) {
+                if (elapsed < cursor + transMs && !set) {
+                  const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / transMs)));
+                  workPos.lerpVectors(prevEndPos, seg.start, k);
+                  workTarget.lerpVectors(prevEndTarget, seg.target, k);
+                  set = true;
+                  break;
+                }
+                cursor += transMs;
+              }
+              if (elapsed < cursor + durMs && !set) {
+                const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / durMs)));
+                workPos.lerpVectors(seg.start, seg.end, k);
+                workTarget.lerpVectors(seg.target, seg.target, k);
+                set = true;
+                break;
+              }
+              cursor += durMs;
+              prevEndPos.copy(seg.end);
+              prevEndTarget.copy(seg.target);
+              workPos.copy(seg.end);
+              workTarget.copy(seg.target);
+              if (i === segs.length - 1) done = true;
+            }
+            if (!set) {
+              workPos.copy(segs[segs.length - 1].end);
+              workTarget.copy(segs[segs.length - 1].target);
+            }
+            camera.position.copy(workPos);
+            controls.target.copy(workTarget);
+            camera.lookAt(workTarget);
+            // Rendu WebGL puis copie immédiate dans le canvas 2D enregistré
+            renderer.render(scene, camera);
+            ctx2d.drawImage(canvas, 0, 0, outW, outH);
+            videoTrack?.requestFrame?.();
+            onProgress?.(Math.min(1, elapsed / totalMs));
+            if (done || elapsed >= totalMs) {
+              resolve();
+              return;
+            }
+            rafId = requestAnimationFrame(tick);
+          };
+          tick();
+        });
+
+        // Laisse passer quelques frames pour capturer la fin du mouvement
+        await new Promise((r) => setTimeout(r, 160));
+        try {
+          if (recorder.state !== 'inactive') recorder.stop();
+        } catch {
+          /* ignore */
+        }
+        await stopped;
+        cancelAnimationFrame(rafId);
+        stream.getTracks().forEach((t) => t.stop());
+        if (outCanvas.parentNode) outCanvas.parentNode.removeChild(outCanvas);
+        recordingRef.current = false;
+        camera.position.copy(savedPos);
+        controls.target.copy(savedTarget);
+        controls.enabled = true;
+        controls.update();
+        activeViewRef.current = prevActive;
+        model.setPanelNumbersVisible(true);
+        renderer.shadowMap.autoUpdate = prevShadowAuto;
+        onProgress?.(1);
+        const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+        if (!blob.size) throw new Error("La vidéo n'a pas pu être générée.");
+        return blob;
+      },
+      [stopTour]
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -356,6 +677,14 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           applyPose(position, target, animate),
         startTour,
         stopTour,
+        getViewPose: (kind) => {
+          const container = containerRef.current;
+          if (!container) return null;
+          const aspect = (container.clientWidth || 1) / Math.max(1, container.clientHeight || 1);
+          const view = getViewPreset(resolveVenue(venueRef.current), kind, aspect, FOV);
+          return { position: view.position, target: view.target };
+        },
+        exportVideo,
         tourControl: (action) => {
           const controller = tourRef.current;
           if (!controller) return;
@@ -366,7 +695,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           else if (action === 'exit') stopTour();
         }
       }),
-      [applyView, applyPose, startTour, stopTour]
+      [applyView, applyPose, startTour, stopTour, exportVideo]
     );
 
     // ── Montage unique scène / renderer / lumières / controls ─
@@ -469,6 +798,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           }
           return;
         }
+        const cbEntity = onSelectEntityRef.current;
+        if (cbEntity) {
+          cbEntity(pickEntityAtRef.current(e.clientX, e.clientY));
+          return;
+        }
         const cb = onSelectRef.current;
         if (!cb) return;
         const hit = pickPanelAtRef.current(e.clientX, e.clientY);
@@ -476,6 +810,62 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       };
       canvas.addEventListener('pointerdown', handlePointerDown);
       canvas.addEventListener('pointerup', handlePointerUp);
+
+      // Glisser-déposer d'un meuble ou panneau libre sur le sol.
+      // Écoute en capture sur le conteneur : OrbitControls ne reçoit pas le pointeur.
+      const handleEntityDragDown = (e: PointerEvent) => {
+        if (!onMoveEntityRef.current) return;
+        if (commentModeRef.current || tourRef.current?.isActive()) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const ent = pickEntityAtRef.current(e.clientX, e.clientY);
+        if (!ent || (ent.type !== 'furniture' && ent.type !== 'freePanel')) return;
+        const list =
+          ent.type === 'furniture' ? furnitureRef.current : freePanelsRef.current;
+        const item = list.find((x) => x.id === ent.id);
+        if (!item) return;
+        const floor = floorPointAtRef.current(e.clientX, e.clientY);
+        if (!floor) return;
+        e.stopPropagation();
+        e.preventDefault();
+        onEntityDragStartRef.current?.();
+        onSelectEntityRef.current?.({ type: ent.type, id: ent.id });
+        const kind = ent.type;
+        const id = ent.id;
+        const offX = floor.x - item.x;
+        const offZ = floor.z - item.z;
+        controls.enabled = false;
+        tweenRef.current = null;
+        const onMove = (ev: PointerEvent) => {
+          const fp = floorPointAtRef.current(ev.clientX, ev.clientY);
+          if (!fp) return;
+          const rv = resolveVenue(venueRef.current);
+          let nx = fp.x - offX;
+          let nz = fp.z - offZ;
+          const margin = 0.25;
+          if (rv.shape === 'circle') {
+            const maxR = Math.max(0.4, rv.radius - margin);
+            const dist = Math.hypot(nx, nz);
+            if (dist > maxR) {
+              nx = (nx / dist) * maxR;
+              nz = (nz / dist) * maxR;
+            }
+          } else {
+            const mx = Math.max(0.4, rv.width / 2 - margin);
+            const mz = Math.max(0.4, rv.depth / 2 - margin);
+            nx = Math.max(-mx, Math.min(mx, nx));
+            nz = Math.max(-mz, Math.min(mz, nz));
+          }
+          onMoveEntityRef.current?.(kind, id, Math.round(nx * 100) / 100, Math.round(nz * 100) / 100);
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          controls.enabled = true;
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+      container.addEventListener('pointerdown', handleEntityDragDown, true);
 
       const hemi = new THREE.HemisphereLight(0xfff6e8, 0x6b5a44, AMBIENCE.studio.hemi);
       scene.add(hemi);
@@ -518,6 +908,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const animate = (now: number) => {
         const dt = Math.max(0, Math.min(0.1, (now - lastNow) / 1000));
         lastNow = now;
+        if (recordingRef.current) {
+          // Export vidéo : exportVideo() pilote la caméra, rend et copie chaque frame
+          lastNow = now;
+          raf = requestAnimationFrame(animate);
+          return;
+        }
         const tourCtl = tourRef.current;
         if (tourCtl && tourCtl.isActive()) {
           // POV : la caméra suit le parcours, OrbitControls est suspendu
@@ -553,6 +949,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         controls.removeEventListener('change', handleControlChange);
         canvas.removeEventListener('pointerdown', handlePointerDown);
         canvas.removeEventListener('pointerup', handlePointerUp);
+        container.removeEventListener('pointerdown', handleEntityDragDown, true);
         controls.dispose();
         tourRef.current?.dispose();
         tourRef.current = null;
@@ -587,8 +984,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       model.build(venue, {
         runs,
         selectedPanelId: selectedPanelId ?? null,
+        selectedEntityId: selectedEntityId ?? selectedPanelId ?? null,
         assetData,
-        showPanelNumbers
+        showPanelNumbers,
+        furniture,
+        freePanels
       });
       model.setCommentPins(commentPinsRef.current);
 
@@ -620,7 +1020,18 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           applyView(activeViewRef.current, false);
         }
       }
-    }, [venue, runs, selectedPanelId, assetTick, assetData, applyView, showPanelNumbers]);
+    }, [
+      venue,
+      runs,
+      selectedPanelId,
+      selectedEntityId,
+      assetTick,
+      assetData,
+      applyView,
+      showPanelNumbers,
+      furniture,
+      freePanels
+    ]);
 
     // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──
     useEffect(() => {

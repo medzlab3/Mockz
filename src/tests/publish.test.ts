@@ -93,6 +93,58 @@ describe('snapshot de publication', () => {
     expect(snap.schemaVersion).toBe(1);
   });
 
+  it('buildSnapshot : copie mobilier & panneaux libres, hors assets non référencés', () => {
+    const project = fixtureProject();
+    project.furniture = [
+      {
+        id: 'fur1',
+        kind: 'table',
+        x: 1,
+        z: -2,
+        rotation: 0.5,
+        width: 1.6,
+        depth: 0.9,
+        height: 0.75,
+        color: '#d7b184',
+        accent: '#2b241d',
+        tableShape: 'oval',
+        chairs: 6
+      }
+    ];
+    project.freePanels = [
+      {
+        id: 'fpl1',
+        x: 0,
+        z: 0,
+        rotation: 0,
+        width: 1.2,
+        height: 1.4,
+        depth: 0.05,
+        material: 'pvc',
+        trim: 'alu',
+        visual: {
+          assetId: 'asset-a',
+          fit: 'contain',
+          offsetX: 0,
+          offsetY: 0,
+          scale: 1,
+          rotation: 0,
+          alphaMode: 'substrate'
+        },
+        outerVisual: null
+      }
+    ];
+    const snap = buildSnapshot(project);
+    expect(snap.furniture).toHaveLength(1);
+    expect(snap.furniture?.[0].chairs).toBe(6);
+    expect(snap.freePanels).toHaveLength(1);
+    // Immuable comme le reste du snapshot
+    project.furniture[0].x = 99;
+    expect(snap.furniture?.[0].x).toBe(1);
+    const ids = referencedAssetIds(project);
+    expect(ids).toContain('asset-a');
+  });
+
   it('referencedAssetIds : visuels intérieurs/extérieurs, enseigne, portail SVG', () => {
     const project = fixtureProject();
     const ids = referencedAssetIds(project);

@@ -1,12 +1,12 @@
 import React from 'react';
-import { Box, Image as ImageIcon, Layers, Route } from 'lucide-react';
 import { AssetMeta, SavedView, SpaceProject, VenueSpec } from '../types';
 import { SetupWizard } from './SetupWizard';
 import { PanelsPanel } from './PanelsPanel';
 import { AssetsPanel } from './AssetsPanel';
 import { TourPanel } from './TourPanel';
+import { ElementsPanel, SelectedElement } from './ElementsPanel';
 
-export type SidebarTab = 'space' | 'panels' | 'assets' | 'tour';
+export type SidebarTab = 'space' | 'panels' | 'elements' | 'assets' | 'tour';
 
 interface SpaceSidebarProps {
   tab: SidebarTab;
@@ -21,21 +21,20 @@ interface SpaceSidebarProps {
   removeAsset: (id: string) => void;
   selectedPanelId: string | null;
   onSelectPanel: (id: string | null) => void;
+  selectedElement: SelectedElement | null;
+  onSelectElement: (el: SelectedElement | null) => void;
   onStartTour: () => void;
   onStopTour: () => void;
   tourActive: boolean;
   onApplyView: (view: SavedView) => void;
 }
 
-const TABS: Array<{
-  id: SidebarTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'space', label: 'Espace', icon: Box },
-  { id: 'panels', label: 'Panneaux', icon: Layers },
-  { id: 'assets', label: 'Visuels', icon: ImageIcon },
-  { id: 'tour', label: 'Visite', icon: Route }
+const TABS: Array<{ id: SidebarTab; label: string }> = [
+  { id: 'space', label: 'Espace' },
+  { id: 'panels', label: 'Panneaux' },
+  { id: 'elements', label: 'Éléments' },
+  { id: 'assets', label: 'Visuels' },
+  { id: 'tour', label: 'Visite' }
 ];
 
 /**
@@ -55,6 +54,8 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
   removeAsset,
   selectedPanelId,
   onSelectPanel,
+  selectedElement,
+  onSelectElement,
   onStartTour,
   onStopTour,
   tourActive,
@@ -66,10 +67,9 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
       <div
         role="tablist"
         aria-label="Sections de l'éditeur"
-        className="sticky top-0 z-20 grid grid-cols-4 gap-1 border-b border-dark-800/80 bg-dark-900/95 px-2 py-1.5 backdrop-blur-xl"
+        className="sticky top-0 z-20 grid grid-cols-5 gap-1 border-b border-dark-800/80 bg-dark-900/95 px-2 py-1.5 backdrop-blur-xl"
       >
         {TABS.map((item) => {
-          const Icon = item.icon;
           const active = tab === item.id;
           return (
             <button
@@ -80,13 +80,12 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
               aria-controls={`space-panel-${item.id}`}
               id={`space-tab-${item.id}`}
               onClick={() => onTabChange(item.id)}
-              className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 py-2 text-[11px] font-bold transition-colors ${
+              className={`relative flex min-w-0 items-center justify-center rounded-lg px-0.5 py-2 text-[11px] font-bold transition-colors ${
                 active
                   ? 'bg-dark-800/90 text-gold-400'
                   : 'text-dark-300 hover:bg-dark-800/50 hover:text-dark-100'
               }`}
             >
-              <Icon className="h-3.5 w-3.5 flex-shrink-0" />
               <span className="truncate">{item.label}</span>
               {active && (
                 <span
@@ -126,6 +125,17 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
             importFiles={importFiles}
             selectedPanelId={selectedPanelId}
             onSelectPanel={onSelectPanel}
+          />
+        )}
+
+        {tab === 'elements' && (
+          <ElementsPanel
+            project={project}
+            mutateProject={mutateProject}
+            assetData={assetData}
+            importFiles={importFiles}
+            selectedElement={selectedElement}
+            onSelectElement={onSelectElement}
           />
         )}
 
