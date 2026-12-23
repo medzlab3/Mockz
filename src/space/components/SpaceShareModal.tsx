@@ -37,6 +37,8 @@ interface SpaceShareModalProps {
   /** Remonte les commentaires chargés pour afficher leurs épingles dans la scène studio. */
   onFeedback: (comments: SpaceComment[]) => void;
   onPreview: () => void;
+  /** Renomme le projet (titre affiché côté client et dans le BAT). */
+  onRenameProject: (name: string) => void;
 }
 
 function readable(err: unknown, fallback: string): string {
@@ -55,9 +57,15 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
   onClose,
   onPublished,
   onFeedback,
-  onPreview
+  onPreview,
+  onRenameProject
 }) => {
   const shareRef = project.share;
+  const [nameDraft, setNameDraft] = useState(project.name || '');
+  useEffect(() => {
+    if (open) setNameDraft(project.name || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const [publishing, setPublishing] = useState(false);
   const [progress, setProgress] = useState({ percent: 0, label: '' });
   const [error, setError] = useState<string | null>(null);
@@ -294,6 +302,24 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
         </div>
 
         <div className="custom-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
+          {/* Nom de l'espace (titre côté client + BAT) */}
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
+              Nom de l’espace
+            </span>
+            <input
+              type="text"
+              value={nameDraft}
+              maxLength={60}
+              onChange={(e) => {
+                setNameDraft(e.target.value);
+                if (e.target.value.trim()) onRenameProject(e.target.value);
+              }}
+              placeholder="Ex. Stand Votre Marque — Salon 2027"
+              className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+            />
+          </label>
+
           {/* État de publication */}
           {shareRef ? (
             <div className="space-y-3">

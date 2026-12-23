@@ -101,6 +101,8 @@ export interface SpaceProjectStore {
   mutateProject: (updater: (project: SpaceProject) => SpaceProject) => void;
   /** Met à jour le lien de publication sans créer d'entrée d'historique (undo). */
   setShareInfo: (share: SpaceProject['share']) => void;
+  /** Renomme le projet sans empiler d'entrée d'historique (frappe au clavier). */
+  setProjectName: (name: string) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -188,6 +190,15 @@ export function useSpaceProject(): SpaceProjectStore {
     setProject(next);
   }, []);
 
+  const setProjectName = useCallback((name: string) => {
+    const next: SpaceProject = {
+      ...projectRef.current,
+      name: name.trim() ? name : projectRef.current.name
+    };
+    projectRef.current = next;
+    setProject(next);
+  }, []);
+
   const updateProject = useCallback(
     (patch: Partial<SpaceProject>) => {
       mutateProject((prev) => ({ ...prev, ...patch }));
@@ -233,6 +244,7 @@ export function useSpaceProject(): SpaceProjectStore {
     replaceVenue,
     mutateProject,
     setShareInfo,
+    setProjectName,
     undo,
     redo,
     canUndo: pastRef.current.length > 0,

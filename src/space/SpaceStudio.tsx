@@ -42,6 +42,7 @@ export const SpaceStudio: React.FC = () => {
     replaceVenue,
     mutateProject,
     setShareInfo,
+    setProjectName,
     undo,
     redo,
     canUndo,
@@ -501,6 +502,7 @@ export const SpaceStudio: React.FC = () => {
         onPublished={handlePublished}
         onFeedback={setFeedbackComments}
         onPreview={handlePreviewClient}
+        onRenameProject={setProjectName}
       />
     </div>
   );
