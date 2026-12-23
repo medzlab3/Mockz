@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { SpaceProject } from '../types';
 import { getRoomBounds, resolveVenue } from '../geometry/room';
+import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { layoutRun } from '../geometry/panels';
 import {
   createSpaceProject,
@@ -102,7 +103,8 @@ export const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({
     if (!project) return null;
     try {
       const rv = resolveVenue(project.venue);
-      const b = getRoomBounds(rv);
+      const mainBounds = getRoomBounds(rv);
+      const b = getSceneBounds(project.venue, project.annexes ?? []);
       const W = 160;
       const H = 104;
       const pad = 14;
@@ -120,7 +122,12 @@ export const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({
         | { kind: 'rect'; x: number; y: number; w: number; h: number }
         | { kind: 'circle'; cx: number; cy: number; r: number } =
         rv.shape === 'circle'
-          ? { kind: 'circle', cx: W / 2, cy: H / 2, r: rv.radius * scale }
+          ? {
+              kind: 'circle',
+              cx: map((mainBounds.minX + mainBounds.maxX) / 2, 0)[0],
+              cy: map(0, (mainBounds.minZ + mainBounds.maxZ) / 2)[1],
+              r: rv.radius * scale
+            }
           : rv.shape === 'polygon' && rv.polygonPoints
             ? {
                 kind: 'polygon',
@@ -130,11 +137,35 @@ export const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({
               }
             : {
                 kind: 'rect',
-                x: map(b.minX, b.minZ)[0],
-                y: map(b.minX, b.minZ)[1],
-                w: spanX * scale,
-                h: spanZ * scale
+                x: map(mainBounds.minX, mainBounds.minZ)[0],
+                y: map(mainBounds.minX, mainBounds.minZ)[1],
+                w: (mainBounds.maxX - mainBounds.minX) * scale,
+                h: (mainBounds.maxZ - mainBounds.minZ) * scale
               };
+      const annexOutlines = (project.annexes ?? []).map((annex) => {
+        const arv = resolveAnnex(annex);
+        if (arv.shape === 'circle') {
+          const [acx, acy] = map(annex.x, annex.z);
+          return { kind: 'circle' as const, cx: acx, cy: acy, r: arv.radius * scale };
+        }
+        if (arv.shape === 'polygon' && arv.polygonPoints) {
+          return {
+            kind: 'polygon' as const,
+            points: arv.polygonPoints
+              .map((p) => map(p.x + annex.x, p.z + annex.z).join(','))
+              .join(' ')
+          };
+        }
+        const ab = getAnnexBounds(annex);
+        const [ax, ay] = map(ab.minX, ab.minZ);
+        return {
+          kind: 'rect' as const,
+          x: Math.min(ax, map(ab.maxX, ab.maxZ)[0]),
+          y: Math.min(ay, map(ab.maxX, ab.maxZ)[1]),
+          w: (ab.maxX - ab.minX) * scale,
+          h: (ab.maxZ - ab.minZ) * scale
+        };
+      });
       const panels: Array<{ x: number; y: number }> = [];
       for (const run of project.runs || []) {
         try {
@@ -156,7 +187,7 @@ export const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({
         const [px, py] = map(stand.x, stand.z);
         dots.push({ x: px, y: py });
       }
-      return { W, H, outline, panels, dots };
+      return { W, H, outline, annexOutlines, panels, dots };
     } catch {
       return null;
     }
@@ -204,6 +235,41 @@ export const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({
           stroke="#7a6844"
           strokeWidth={1.4}
         />
+      )}
+      {drawing.annexOutlines.map((a, i) =>
+        a.kind === 'circle' ? (
+          <circle
+            key={`a${i}`}
+            cx={a.cx}
+            cy={a.cy}
+            r={a.r}
+            fill="rgba(255,195,0,0.035)"
+            stroke="#7a6844"
+            strokeWidth={1.1}
+            strokeDasharray="3 3"
+          />
+        ) : a.kind === 'polygon' ? (
+          <polygon
+            key={`a${i}`}
+            points={a.points}
+            fill="rgba(255,195,0,0.035)"
+            stroke="#7a6844"
+            strokeWidth={1.1}
+            strokeDasharray="3 3"
+          />
+        ) : (
+          <rect
+            key={`a${i}`}
+            x={a.x}
+            y={a.y}
+            width={a.w}
+            height={a.h}
+            fill="rgba(255,195,0,0.035)"
+            stroke="#7a6844"
+            strokeWidth={1.1}
+            strokeDasharray="3 3"
+          />
+        )
       )}
       {drawing.panels.map((p, i) => (
         <circle key={`p${i}`} cx={p.x} cy={p.y} r={1.5} fill="#ffc300" opacity={0.92} />

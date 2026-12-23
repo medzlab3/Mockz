@@ -402,6 +402,7 @@ export function createFreePanelItem(
     x,
     z,
     rotation,
+    elevation: 0,
     width: 1.2,
     height: 1.4,
     depth: 0.05,

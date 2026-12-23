@@ -42,6 +42,7 @@ export function buildSnapshot(project: SpaceProject): SpaceSnapshot {
     name: project.name || 'Mon espace',
     ...(project.clientName ? { clientName: project.clientName } : {}),
     venue: cloneJson(project.venue),
+    annexes: cloneJson(project.annexes ?? []),
     runs: cloneJson(project.runs),
     stands: cloneJson(project.stands ?? []),
     tour: cloneJson(project.tour),

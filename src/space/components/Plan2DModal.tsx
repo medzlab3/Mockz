@@ -6,6 +6,7 @@ import {
   FURNITURE_SPECS
 } from '../furniture';
 import { getRoomBounds, resolveVenue } from '../geometry/room';
+import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { makeId } from '../utils/format';
 
 const W = 1000;
@@ -143,7 +144,14 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   const gridId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   const rv = useMemo(() => resolveVenue(project.venue), [project.venue]);
-  const bounds = useMemo(() => getRoomBounds(rv), [rv]);
+  const annexes = project.annexes ?? [];
+  const mainBounds = useMemo(() => getRoomBounds(rv), [rv]);
+  const mainCx = (mainBounds.minX + mainBounds.maxX) / 2;
+  const mainCz = (mainBounds.minZ + mainBounds.maxZ) / 2;
+  const bounds = useMemo(
+    () => getSceneBounds(project.venue, project.annexes ?? []),
+    [project.venue, project.annexes]
+  );
 
   const geom = useMemo(() => {
     const spanX = Math.max(1, bounds.maxX - bounds.minX);
@@ -283,15 +291,17 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
       const halfD = item.depth / 2;
       const others = otherEntries(type, id);
       const xs: number[] = [
-        geom.cx,
-        bounds.minX + halfW + 0.08,
-        bounds.maxX - halfW - 0.08,
+        mainCx,
+        mainBounds.minX + halfW + 0.08,
+        mainBounds.maxX - halfW - 0.08,
+        ...annexes.map((a) => a.x),
         ...others.map((o) => o.x)
       ];
       const zs: number[] = [
-        geom.cz,
-        bounds.minZ + halfD + 0.08,
-        bounds.maxZ - halfD - 0.08,
+        mainCz,
+        mainBounds.minZ + halfD + 0.08,
+        mainBounds.maxZ - halfD - 0.08,
+        ...annexes.map((a) => a.z),
         ...others.map((o) => o.z)
       ];
       let bestX = 0.26;
@@ -441,8 +451,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     const gz = Math.max(0.2, gapZ);
     const totalW = (nCols - 1) * gx + template.width;
     const totalD = (nRows - 1) * gz + template.depth;
-    const roomW = bounds.maxX - bounds.minX;
-    const roomD = bounds.maxZ - bounds.minZ;
+    const roomW = mainBounds.maxX - mainBounds.minX;
+    const roomD = mainBounds.maxZ - mainBounds.minZ;
     const maxW = (rv.shape === 'circle' ? rv.radius * 2 : roomW) - 0.5;
     const maxD = (rv.shape === 'circle' ? rv.radius * 2 : roomD) - 0.5;
     if (totalW > maxW || totalD > maxD) {
@@ -452,11 +462,11 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
       return;
     }
     const startX = centerGrid
-      ? geom.cx - totalW / 2 + template.width / 2
-      : bounds.minX + 0.8 + template.width / 2;
+      ? mainCx - totalW / 2 + template.width / 2
+      : mainBounds.minX + 0.8 + template.width / 2;
     const startZ = centerGrid
-      ? geom.cz - totalD / 2 + template.depth / 2
-      : bounds.minZ + 0.8 + template.depth / 2;
+      ? mainCz - totalD / 2 + template.depth / 2
+      : mainBounds.minZ + 0.8 + template.depth / 2;
     const rot = (normDeg(gridDeg) * Math.PI) / 180;
     const created: FurnitureItem[] = [];
     for (let r = 0; r < nRows; r += 1) {
@@ -477,8 +487,16 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
             z = (z / d0) * maxR;
           }
         } else {
-          x = clamp(x, bounds.minX + halfW + 0.05, bounds.maxX - halfW - 0.05);
-          z = clamp(z, bounds.minZ + halfD + 0.05, bounds.maxZ - halfD - 0.05);
+          x = clamp(
+            x,
+            mainBounds.minX + halfW + 0.05,
+            mainBounds.maxX - halfW - 0.05
+          );
+          z = clamp(
+            z,
+            mainBounds.minZ + halfD + 0.05,
+            mainBounds.maxZ - halfD - 0.05
+          );
         }
         created.push({ ...item, x: round2(x), z: round2(z) });
       }
@@ -495,7 +513,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
 
   const renderRoomShape = (fill: string, stroke: string, sw: number) => {
     if (rv.shape === 'circle') {
-      const [cx, cy] = geom.map(geom.cx, geom.cz);
+      const [cx, cy] = geom.map(mainCx, mainCz);
       return (
         <circle
           cx={cx}
@@ -518,8 +536,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
         />
       );
     }
-    const [x1, y1] = geom.map(bounds.minX, bounds.minZ);
-    const [x2, y2] = geom.map(bounds.maxX, bounds.maxZ);
+    const [x1, y1] = geom.map(mainBounds.minX, mainBounds.minZ);
+    const [x2, y2] = geom.map(mainBounds.maxX, mainBounds.maxZ);
     return (
       <rect
         x={Math.min(x1, x2)}
@@ -530,6 +548,90 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
         stroke={stroke}
         strokeWidth={sw}
       />
+    );
+  };
+
+  const renderAnnexes = () => {
+    if (annexes.length === 0) return null;
+    return (
+      <g aria-label="Espaces secondaires">
+        {annexes.map((annex) => {
+          const arv = resolveAnnex(annex);
+          const b = getAnnexBounds(annex);
+          const label = annex.name || 'Espace';
+          if (arv.shape === 'circle') {
+            const [cx, cy] = geom.map(annex.x, annex.z);
+            return (
+              <g key={annex.id}>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={arv.radius * geom.scale}
+                  fill="rgba(255, 195, 0, 0.04)"
+                  stroke="rgba(244, 234, 218, 0.35)"
+                  strokeWidth={1.6}
+                  strokeDasharray="6 5"
+                />
+                <text
+                  x={cx}
+                  y={cy + arv.radius * geom.scale + 13}
+                  textAnchor="middle"
+                  className="p2d-annex-label"
+                >
+                  {label} · {Math.round(annex.area)} m²
+                </text>
+              </g>
+            );
+          }
+          if (arv.shape === 'polygon' && arv.polygonPoints) {
+            return (
+              <g key={annex.id}>
+                <polygon
+                  points={arv.polygonPoints
+                    .map((p) => geom.map(p.x + annex.x, p.z + annex.z).join(','))
+                    .join(' ')}
+                  fill="rgba(255, 195, 0, 0.04)"
+                  stroke="rgba(244, 234, 218, 0.35)"
+                  strokeWidth={1.6}
+                  strokeDasharray="6 5"
+                />
+                <text
+                  x={geom.map(annex.x, annex.z)[0]}
+                  y={geom.map(annex.x, annex.z)[1] + 3}
+                  textAnchor="middle"
+                  className="p2d-annex-label"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          }
+          const [x1, y1] = geom.map(b.minX, b.minZ);
+          const [x2, y2] = geom.map(b.maxX, b.maxZ);
+          return (
+            <g key={annex.id}>
+              <rect
+                x={Math.min(x1, x2)}
+                y={Math.min(y1, y2)}
+                width={Math.abs(x2 - x1)}
+                height={Math.abs(y2 - y1)}
+                fill="rgba(255, 195, 0, 0.04)"
+                stroke="rgba(244, 234, 218, 0.35)"
+                strokeWidth={1.6}
+                strokeDasharray="6 5"
+              />
+              <text
+                x={(x1 + x2) / 2}
+                y={(y1 + y2) / 2 + 3}
+                textAnchor="middle"
+                className="p2d-annex-label"
+              >
+                {label}
+              </text>
+            </g>
+          );
+        })}
+      </g>
     );
   };
 
@@ -834,6 +936,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                   )}
                 </g>
                 {renderRoomShape('none', 'rgba(200,180,140,.62)', 2)}
+                {renderAnnexes()}
 
                 {freePanels.map(svgFreePanel)}
                 {sortedFurniture.map(svgItem)}

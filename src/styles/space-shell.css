@@ -1742,6 +1742,14 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   outline: none;
 }
 .p2d-meta { margin-left: auto; font-family: var(--mz-mono); font-size: 9.5px; color: var(--mz-faint); }
+.p2d-annex-label {
+  fill: rgba(244, 234, 218, 0.62);
+  font-family: var(--mz-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  user-select: none;
+}
 .p2d-notice {
   display: inline-flex;
   align-items: center;

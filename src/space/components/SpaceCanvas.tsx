@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   Ambience,
+  AnnexSpace,
   FreePanelItem,
   FurnitureItem,
   PanelRun,
@@ -14,7 +15,8 @@ import {
   Tour,
   VenueSpec
 } from '../types';
-import { resolveVenue } from '../geometry/room';
+import { resolveVenue, ResolvedVenue } from '../geometry/room';
+import { getSceneBounds } from '../geometry/annexes';
 import { clampPlacement } from '../geometry/placement';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { prepareTourPlayerData } from '../geometry/tourMath';
@@ -86,6 +88,7 @@ interface SpaceCanvasProps {
   furniture?: FurnitureItem[];
   /** Panneaux libres (stands). */
   freePanels?: FreePanelItem[];
+  annexes?: AnnexSpace[];
   /** Entité sélectionnée (panneau mural, mobilier, panneau libre). */
   selectedEntityId?: string | null;
   /** Sélection générique dans la scène (prioritaire sur onSelectPanel). */
@@ -150,6 +153,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       onTourState,
       furniture = [],
       freePanels = [],
+      annexes = [],
       selectedEntityId,
       onSelectEntity,
       onMoveEntity,
@@ -197,6 +201,24 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     furnitureRef.current = furniture;
     const freePanelsRef = useRef(freePanels);
     freePanelsRef.current = freePanels;
+    const annexesRef = useRef(annexes);
+    annexesRef.current = annexes;
+    const annexKey = JSON.stringify(
+      (annexes ?? []).map((a) => ({
+        id: a.id,
+        shape: a.shape,
+        area: a.area,
+        aspect: a.aspect,
+        wallHeight: a.wallHeight,
+        x: a.x,
+        z: a.z,
+        floor: a.floor,
+        walls: a.walls,
+        polygonSides: a.polygonSides,
+        polygonPoints: a.polygonPoints
+      }))
+    );
+    const prevAnnexKeyRef = useRef<string>('');
     const onSelectEntityRef = useRef(onSelectEntity);
     onSelectEntityRef.current = onSelectEntity;
     const onMoveEntityRef = useRef(onMoveEntity);
@@ -231,15 +253,47 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       if (!camera || !controls || !container) return;
 
       const aspect = (container.clientWidth || 1) / Math.max(1, container.clientHeight || 1);
-      const view = getViewPreset(resolveVenue(venueRef.current), kind, aspect, FOV);
+      const base = resolveVenue(venueRef.current);
+      let viewRv: ResolvedVenue = base;
+      let shiftX = 0;
+      let shiftZ = 0;
+      const annexList = annexesRef.current ?? [];
+      if (annexList.length > 0 && (kind === 'top' || kind === 'perspective')) {
+        const b = getSceneBounds(venueRef.current, annexList);
+        shiftX = (b.minX + b.maxX) / 2;
+        shiftZ = (b.minZ + b.maxZ) / 2;
+        const width = b.maxX - b.minX;
+        const depth = b.maxZ - b.minZ;
+        viewRv = {
+          ...base,
+          shape: 'rect',
+          width,
+          depth,
+          radius: Math.max(width, depth) / 2,
+          area: Math.max(0.1, width * depth),
+          aspect: width / Math.max(0.1, depth),
+          perimeter: 2 * (width + depth)
+        };
+      }
+      const view = getViewPreset(viewRv, kind, aspect, FOV);
+      const position: [number, number, number] = [
+        view.position[0] + shiftX,
+        view.position[1],
+        view.position[2] + shiftZ
+      ];
+      const target: [number, number, number] = [
+        view.target[0] + shiftX,
+        view.target[1],
+        view.target[2] + shiftZ
+      ];
       activeViewRef.current = kind;
 
       if (!animate) {
         tweenRef.current = null;
         controls.enabled = true;
         applyingViewRef.current = true;
-        camera.position.set(...view.position);
-        controls.target.set(...view.target);
+        camera.position.set(...position);
+        controls.target.set(...target);
         controls.update();
         applyingViewRef.current = false;
         return;
@@ -249,9 +303,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         start: performance.now(),
         duration: 520,
         fromPos: camera.position.clone(),
-        toPos: new THREE.Vector3(...view.position),
+        toPos: new THREE.Vector3(...position),
         fromTarget: controls.target.clone(),
-        toTarget: new THREE.Vector3(...view.target)
+        toTarget: new THREE.Vector3(...target)
       };
       controls.enabled = false;
     }, []);
@@ -976,12 +1030,15 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         assetData,
         showPanelNumbers,
         furniture,
-        freePanels
+        freePanels,
+        annexes
       });
       model.setCommentPins(commentPinsRef.current);
 
-      if (venueChanged) {
+      const annexChanged = prevAnnexKeyRef.current !== annexKey;
+      if (venueChanged || annexChanged) {
         prevVenueRef.current = venue;
+        prevAnnexKeyRef.current = annexKey;
         const maxDim = model.maxDim;
 
         keyLight.position.set(maxDim * 0.95 + 2.5, maxDim * 2.1 + 5.5, maxDim * 1.1 + 2.6);
@@ -1018,7 +1075,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       applyView,
       showPanelNumbers,
       furniture,
-      freePanels
+      freePanels,
+      annexKey
     ]);
 
     // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──

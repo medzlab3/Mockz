@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import {
+  AnnexSpace,
   DoorSpec,
   FloorMaterialId,
   FreePanelItem,
@@ -22,6 +23,7 @@ import {
   ResolvedVenue
 } from '../geometry/room';
 import { getPillarPlacements, layoutRun, PlacedPanel } from '../geometry/panels';
+import { getAnnexBounds, resolveAnnex } from '../geometry/annexes';
 import {
   panelProfile,
   panelProfileExtent,
@@ -61,6 +63,8 @@ export interface BuildOptions {
   furniture?: FurnitureItem[];
   /** Panneaux libres (stands) hors murs. */
   freePanels?: FreePanelItem[];
+  /** Espaces secondaires séparés (espace prière, annexe…). */
+  annexes?: AnnexSpace[];
 }
 
 const FLOOR_STYLE: Record<FloorMaterialId, { color: number; roughness: number; metalness: number }> = {
@@ -94,10 +98,27 @@ export class RoomModel {
     const rv = resolveVenue(venue);
     this.assetData = options.assetData ?? {};
     this.showPanelNumbers = options.showPanelNumbers ?? true;
-    this.maxDim = Math.max(rv.width, rv.depth, rv.wallHeight);
+    const annexes = options.annexes ?? [];
+    let maxDim = Math.max(rv.width, rv.depth, rv.wallHeight);
+    for (const annex of annexes) {
+      const b = getAnnexBounds(annex);
+      const arv = resolveAnnex(annex);
+      maxDim = Math.max(
+        maxDim,
+        Math.abs(b.minX),
+        Math.abs(b.maxX),
+        Math.abs(b.minZ),
+        Math.abs(b.maxZ),
+        b.maxX - b.minX,
+        b.maxZ - b.minZ,
+        arv.wallHeight
+      );
+    }
+    this.maxDim = maxDim;
     const hidden = new Set(rv.hiddenWalls);
 
     this.buildFloor(rv);
+    this.buildAnnexes(annexes);
 
     const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
 
@@ -362,13 +383,159 @@ export class RoomModel {
       new THREE.MeshStandardMaterial({ color: 0x17120c, roughness: 1, metalness: 0 })
     );
     const groundGeo = this.geo(
-      new THREE.CircleGeometry(Math.max(rv.width, rv.depth) * 3.4 + 6, 64)
+      new THREE.CircleGeometry(Math.max(rv.width, rv.depth, this.maxDim) * 3.4 + 6, 64)
     );
     groundGeo.rotateX(-Math.PI / 2);
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.position.y = -SLAB_T - 0.005;
     ground.receiveShadow = true;
     this.root.add(ground);
+  }
+
+  /** Espaces secondaires : dalle au sol, cloisons basses ou hautes réglables. */
+  private buildAnnexes(annexes: AnnexSpace[]): void {
+    for (const annex of annexes) {
+      const rv = resolveAnnex(annex);
+      const g = new THREE.Group();
+      g.position.set(annex.x, 0, annex.z);
+      this.root.add(g);
+
+      let floorTex =
+        rv.floor === 'oak'
+          ? createOakTexture()
+          : rv.floor === 'red'
+            ? createCarpetTexture()
+            : createConcreteTexture();
+      if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
+        floorTex.repeat.set(1 / 2.6, 1 / 2.6);
+      } else {
+        floorTex.repeat.set(
+          Math.max(1, (rv.width + 0.2) / 2.6),
+          Math.max(1, (rv.depth + 0.2) / 2.6)
+        );
+      }
+      const style = FLOOR_STYLE[rv.floor];
+      const floorMat = this.mat(
+        new THREE.MeshStandardMaterial({
+          map: floorTex,
+          color: style.color,
+          roughness: style.roughness,
+          metalness: style.metalness
+        })
+      );
+
+      if (rv.shape === 'circle') {
+        const slab = new THREE.Mesh(
+          this.geo(
+            new THREE.CylinderGeometry(
+              rv.radius + WALL_T + 0.03,
+              rv.radius + WALL_T + 0.03,
+              SLAB_T,
+              96
+            )
+          ),
+          floorMat
+        );
+        slab.position.y = -SLAB_T / 2;
+        slab.receiveShadow = true;
+        g.add(slab);
+      } else if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
+        const shape = new THREE.Shape();
+        rv.polygonPoints.forEach((p, idx) => {
+          if (idx === 0) shape.moveTo(p.x, -p.z);
+          else shape.lineTo(p.x, -p.z);
+        });
+        shape.closePath();
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: SLAB_T,
+          bevelEnabled: false,
+          curveSegments: 1
+        });
+        geo.rotateX(-Math.PI / 2);
+        const slab = new THREE.Mesh(this.geo(geo), floorMat);
+        slab.position.y = -SLAB_T;
+        slab.receiveShadow = true;
+        g.add(slab);
+      } else {
+        const slab = new THREE.Mesh(
+          this.geo(
+            new THREE.BoxGeometry(
+              rv.width + 2 * WALL_T + 0.06,
+              SLAB_T,
+              rv.depth + 2 * WALL_T + 0.06
+            )
+          ),
+          floorMat
+        );
+        slab.position.y = -SLAB_T / 2;
+        slab.receiveShadow = true;
+        g.add(slab);
+      }
+
+      const h = Math.max(0, rv.wallHeight);
+      if (h <= 0.03) continue;
+      const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
+      const wallMat = this.mat(
+        new THREE.MeshStandardMaterial({
+          color: wallColor,
+          roughness: 0.92,
+          metalness: 0,
+          side: THREE.DoubleSide
+        })
+      );
+
+      if (rv.shape === 'circle') {
+        const ring = new THREE.Mesh(
+          this.geo(
+            new THREE.CylinderGeometry(
+              rv.radius + WALL_T / 2,
+              rv.radius + WALL_T / 2,
+              h,
+              96,
+              1,
+              true
+            )
+          ),
+          wallMat
+        );
+        ring.position.y = h / 2;
+        ring.castShadow = true;
+        ring.receiveShadow = true;
+        g.add(ring);
+      } else if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
+        const pts = rv.polygonPoints;
+        for (let i = 0; i < pts.length; i += 1) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const len = Math.max(0.1, Math.hypot(dx, dz));
+          const wall = new THREE.Mesh(
+            this.geo(new THREE.BoxGeometry(len, h, WALL_T)),
+            wallMat
+          );
+          wall.position.set((a.x + b.x) / 2, h / 2, (a.z + b.z) / 2);
+          wall.rotation.y = Math.atan2(-dz, dx);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          g.add(wall);
+        }
+      } else {
+        const w = rv.width;
+        const d = rv.depth;
+        const addBox = (bw: number, bd: number, px: number, pz: number) => {
+          const wall = new THREE.Mesh(this.geo(new THREE.BoxGeometry(bw, h, bd)), wallMat);
+          wall.position.set(px, h / 2, pz);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          g.add(wall);
+        };
+        addBox(w + WALL_T * 2, WALL_T, 0, -d / 2 - WALL_T / 2);
+        addBox(w + WALL_T * 2, WALL_T, 0, d / 2 + WALL_T / 2);
+        addBox(WALL_T, d, -w / 2 - WALL_T / 2, 0);
+        addBox(WALL_T, d, w / 2 + WALL_T / 2, 0);
+      }
+    }
   }
 
   private buildCircleWall(rv: ResolvedVenue, wallMat: THREE.MeshStandardMaterial): void {
@@ -1070,7 +1237,7 @@ export class RoomModel {
         width: fp.width,
         height: fp.height,
         x: fp.x,
-        y: fp.height / 2,
+        y: fp.height / 2 + Math.max(0, fp.elevation ?? 0),
         z: fp.z,
         rotationY: fp.rotation,
         overflow: false

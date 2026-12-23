@@ -107,11 +107,13 @@ export const SpaceSidebar: React.FC<SpaceSidebarProps> = ({
         {tab === 'space' && (
           <SetupWizard
             venue={project.venue}
+            annexes={project.annexes ?? []}
             ambience={project.ambience}
             assets={project.assets}
             assetData={assetData}
             importFiles={importFiles}
             onVenue={updateVenue}
+            onAnnexes={(annexes) => updateProject({ annexes })}
             onReplaceVenue={replaceVenue}
             onAmbience={(ambience) => updateProject({ ambience })}
           />

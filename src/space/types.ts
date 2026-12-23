@@ -217,6 +217,8 @@ export interface FreePanelItem {
   x: number;
   z: number;
   rotation: number;
+  /** Hauteur du bord bas au-dessus du sol (m), 0 = posé au sol. */
+  elevation?: number;
   width: number;
   height: number;
   depth: number;
@@ -324,6 +326,7 @@ export interface SpaceSnapshot {
   name: string;
   clientName?: string;
   venue: VenueSpec;
+  annexes?: AnnexSpace[];
   runs: PanelRun[];
   stands: Stand[];
   tour: Tour;
@@ -353,12 +356,32 @@ export interface SpaceCommentPin {
   active?: boolean;
 }
 
+export interface AnnexSpace {
+  id: string;
+  name: string;
+  shape: SpaceShape;
+  /** Surface au sol en m² (source de vérité pour les formes régulières). */
+  area: number;
+  aspect?: number;
+  /** Hauteur des cloisons ; 0 = simple plateau au sol sans cloison. */
+  wallHeight: number;
+  /** Position du centre de l’annexe dans le projet (m). */
+  x: number;
+  z: number;
+  floor: FloorMaterialId;
+  walls: WallMaterialId;
+  polygonSides?: number;
+  polygonPoints?: PolygonPoint[];
+}
+
 export interface SpaceProject {
   schemaVersion: 1;
   id: string;
   name: string;
   clientName?: string;
   venue: VenueSpec;
+  /** Espaces secondaires séparés (espace prière, annexe, réserve…). */
+  annexes?: AnnexSpace[];
   runs: PanelRun[];
   stands: Stand[];
   tour: Tour;
@@ -411,6 +434,7 @@ export function createDefaultSpaceProject(id: string): SpaceProject {
     id,
     name: 'Nouveau projet',
     venue: { ...DEFAULT_VENUE, doors: DEFAULT_VENUE.doors.map((d) => ({ ...d })) },
+    annexes: [],
     runs: [],
     stands: [],
     tour: { ...DEFAULT_TOUR, waypoints: [] },

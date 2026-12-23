@@ -15,15 +15,18 @@ import {
 } from 'lucide-react';
 import {
   Ambience,
+  AnnexSpace,
   AssetMeta,
   DEFAULT_DOOR,
   DEFAULT_VENUE,
   DoorDesign,
   DoorSpec,
+  FloorMaterialId,
   PolygonPoint,
   SpaceShape,
   VenueSpec,
-  WallId
+  WallId,
+  WallMaterialId
 } from '../types';
 import {
   clamp,
@@ -40,6 +43,13 @@ import {
   ResolvedVenue
 } from '../geometry/room';
 import { DOOR_DESIGNS } from '../panelMaterials';
+import {
+  polygonFromSideLengths,
+  polygonSideLengths,
+  regularPolygonAreaFromSide,
+  regularPolygonSideFromArea
+} from '../geometry/polygonSides';
+import { getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { NumberField, fmtNumber as fmt } from './NumberField';
 import { CHECKER_STYLE, getWallLabel } from './uiStyles';
 import { Collapsible } from './Collapsible';
@@ -55,11 +65,13 @@ import { SidebarHeader } from './SidebarHeader';
 
 interface SetupWizardProps {
   venue: VenueSpec;
+  annexes?: AnnexSpace[];
   ambience: Ambience;
   assets: AssetMeta[];
   assetData: Record<string, string>;
   importFiles: (files: File[]) => Promise<AssetMeta[]>;
   onVenue: (patch: Partial<VenueSpec>) => void;
+  onAnnexes: (annexes: AnnexSpace[]) => void;
   onReplaceVenue: (venue: VenueSpec) => void;
   onAmbience: (ambience: Ambience) => void;
 }
@@ -321,17 +333,72 @@ const POLY_W = 230;
 const POLY_H = 150;
 const POLY_PAD = 24;
 
+const SideLengthField: React.FC<{
+  index: number;
+  value: number;
+  onCommit: (value: number) => void;
+}> = ({ index, value, onCommit }) => {
+  const [draft, setDraft] = useState(() => fmt(value, 2));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setDraft(fmt(value, 2));
+  }, [value, focused]);
+  const parse = (raw: string) => parseFloat(raw.replace(',', '.').replace(/\s/g, ''));
+  const commit = () => {
+    const n = parse(draft);
+    if (!Number.isFinite(n) || n < 0.1 || n > 120) {
+      setDraft(fmt(value, 2));
+      return;
+    }
+    onCommit(Math.round(n * 100) / 100);
+  };
+  return (
+    <label className="flex h-8 items-center gap-1.5 rounded-lg border border-dark-700/70 bg-dark-900/70 px-2 transition-colors focus-within:border-gold-400/60">
+      <span className="w-[42px] flex-shrink-0 text-[9px] font-semibold uppercase tracking-wider text-dark-400">
+        Côté {index + 1}
+      </span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={draft}
+        onFocus={() => setFocused(true)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+            (e.target as HTMLInputElement).blur();
+          }
+          if (e.key === 'Escape') {
+            setDraft(fmt(value, 2));
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        aria-label={`Longueur du côté ${index + 1} en mètres`}
+        className="min-w-0 flex-1 bg-transparent text-right font-mono text-[11px] font-semibold text-dark-50 outline-none"
+      />
+      <span className="flex-shrink-0 font-mono text-[9px] text-dark-400">m</span>
+    </label>
+  );
+};
+
 const PolygonVertexEditor: React.FC<{
   rv: ResolvedVenue;
   custom: boolean;
   onPoints: (points: PolygonPoint[]) => void;
+  onRegularArea: (area: number) => void;
   onReset: () => void;
-}> = ({ rv, custom, onPoints, onReset }) => {
+}> = ({ rv, custom, onPoints, onRegularArea, onReset }) => {
   const points = rv.polygonPoints ?? [];
   const [draft, setDraft] = useState<PolygonPoint[] | null>(null);
   const draftRef = useRef<PolygonPoint[] | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const [sideError, setSideError] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const current = draft ?? points;
@@ -424,10 +491,30 @@ const PolygonVertexEditor: React.FC<{
     onPoints(next);
   };
 
-  const sideLengths = points.map((p, i) => {
-    const q = points[(i + 1) % points.length];
-    return Math.hypot(q.x - p.x, q.z - p.z);
-  });
+  const sideLengths = polygonSideLengths(points);
+
+  const commitSide = (index: number, length: number) => {
+    if (!custom) {
+      const area = regularPolygonAreaFromSide(points.length, length);
+      if (area < 4 || area > 12000) {
+        setSideError('Surface hors limites (4 à 12 000 m²).');
+        return;
+      }
+      setSideError(null);
+      onRegularArea(Math.round(area * 100) / 100);
+      return;
+    }
+    const nextLengths = sideLengths.map((l, i) => (i === index ? length : l));
+    const nextPoints = polygonFromSideLengths(nextLengths, points);
+    if (!nextPoints) {
+      setSideError(
+        'Longueur impossible : le plus grand côté doit rester plus court que la somme des autres.'
+      );
+      return;
+    }
+    setSideError(null);
+    onPoints(nextPoints);
+  };
 
   return (
     <div className="mt-3">
@@ -531,9 +618,34 @@ const PolygonVertexEditor: React.FC<{
           </>
         )}
       </div>
-      <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-dark-400">
-        Côtés : {sideLengths.map((l) => fmt(l, 2)).join(' · ')} m
-      </p>
+      <div className="mt-2 rounded-xl border border-dark-800/80 bg-dark-950/40 p-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold text-dark-300">Dimensions des côtés</span>
+          <span className="text-[9px] text-dark-400">
+            {custom ? 'Polygone fermé recalculé' : 'Côtés égaux, surface ajustée'}
+          </span>
+        </div>
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          {sideLengths.map((len, i) => (
+            <SideLengthField
+              key={i}
+              index={i}
+              value={len}
+              onCommit={(v) => commitSide(i, v)}
+            />
+          ))}
+        </div>
+        {sideError && (
+          <p role="alert" className="mt-1.5 text-[10px] leading-relaxed text-red-300">
+            {sideError}
+          </p>
+        )}
+        <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+          {custom
+            ? 'Entrez la longueur de chaque côté en mètres : le polygone reste fermé et convexe, puis les sommets restent déplaçables à la main.'
+            : 'Un polygone régulier garde tous ses côtés égaux : changer une longueur ajuste la surface et les autres côtés.'}
+        </p>
+      </div>
     </div>
   );
 };
@@ -571,13 +683,278 @@ const FLOOR_LABELS = {
 const WALL_LABELS = { white: 'Blanc chaud', warm: 'Sable' } as const;
 const AMBIENCE_LABELS = { studio: 'Studio', gallery: 'Galerie', night: 'Nuit' } as const;
 
+const ANNEX_SHAPES: Array<{ id: SpaceShape; label: string }> = [
+  { id: 'circle', label: 'Rond' },
+  { id: 'rect', label: 'Rectangle' },
+  { id: 'square', label: 'Carré' },
+  { id: 'polygon', label: 'Polygone' }
+];
+
+const AnnexCard: React.FC<{
+  annex: AnnexSpace;
+  onChange: (patch: Partial<AnnexSpace>) => void;
+  onRemove: () => void;
+}> = ({ annex, onChange, onRemove }) => {
+  const rv = resolveAnnex(annex);
+  const setShape = (shape: SpaceShape) => {
+    if (shape === annex.shape) return;
+    if (shape === 'polygon') {
+      onChange({
+        shape,
+        polygonSides: annex.polygonSides ?? 6,
+        polygonPoints: undefined,
+        aspect: 1
+      });
+    } else if (shape === 'rect') {
+      onChange({
+        shape,
+        aspect: annex.aspect && annex.aspect > 0.05 ? annex.aspect : 1.4,
+        polygonPoints: undefined
+      });
+    } else if (shape === 'square') {
+      onChange({ shape, aspect: 1, polygonPoints: undefined });
+    } else {
+      onChange({ shape, polygonPoints: undefined, aspect: 1 });
+    }
+  };
+  const sides = annex.polygonSides ?? rv.polygonSides ?? 6;
+  const sideLen = regularPolygonSideFromArea(sides, annex.area);
+  return (
+    <div className="rounded-2xl border border-dark-700/70 bg-dark-900/50 p-3">
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={annex.name}
+          onChange={(e) => onChange({ name: e.target.value })}
+          aria-label="Nom de l’espace secondaire"
+          placeholder="Nom de l’espace"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-dark-700/70 bg-dark-950/60 px-2.5 text-[11px] font-semibold text-dark-50 outline-none transition-colors focus:border-gold-400/60"
+        />
+        <button
+          type="button"
+          onClick={onRemove}
+          title="Retirer cet espace"
+          aria-label={`Retirer ${annex.name || 'cet espace'}`}
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-dark-700/70 text-dark-400 transition-colors hover:border-red-400/40 hover:bg-red-400/10 hover:text-red-300"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="mt-2 grid grid-cols-4 gap-1">
+        {ANNEX_SHAPES.map((s) => {
+          const active = annex.shape === s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setShape(s.id)}
+              aria-pressed={active}
+              className={`min-w-0 rounded-lg border px-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                active
+                  ? 'border-gold-400/50 bg-gold-400/15 text-gold-400'
+                  : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+              }`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {annex.shape === 'circle' && (
+          <NumberField
+            label="Diamètre"
+            value={rv.radius * 2}
+            onChange={(d) =>
+              onChange({
+                area: round2(Math.PI * (Math.max(0.2, d) / 2) ** 2),
+                polygonPoints: undefined
+              })
+            }
+            min={1}
+            max={120}
+            unit="m"
+            decimals={2}
+          />
+        )}
+        {annex.shape === 'rect' && (
+          <>
+            <NumberField
+              label="Largeur"
+              value={rv.width}
+              onChange={(w) =>
+                onChange({
+                  area: round2(w * rv.depth),
+                  aspect: w / Math.max(0.2, rv.depth),
+                  polygonPoints: undefined
+                })
+              }
+              min={1}
+              max={120}
+              unit="m"
+              decimals={2}
+            />
+            <NumberField
+              label="Profondeur"
+              value={rv.depth}
+              onChange={(d) =>
+                onChange({
+                  area: round2(rv.width * d),
+                  aspect: rv.width / Math.max(0.2, d),
+                  polygonPoints: undefined
+                })
+              }
+              min={1}
+              max={120}
+              unit="m"
+              decimals={2}
+            />
+          </>
+        )}
+        {annex.shape === 'square' && (
+          <NumberField
+            label="Côté"
+            value={rv.width}
+            onChange={(w) =>
+              onChange({ area: round2(Math.max(0.5, w) ** 2), aspect: 1, polygonPoints: undefined })
+            }
+            min={1}
+            max={120}
+            unit="m"
+            decimals={2}
+          />
+        )}
+        {annex.shape === 'polygon' && (
+          <>
+            <NumberField
+              label="Côtés"
+              value={sides}
+              onChange={(n) => {
+                const count = Math.max(3, Math.min(12, Math.round(n)));
+                const currentSide = regularPolygonSideFromArea(sides, annex.area);
+                onChange({
+                  polygonSides: count,
+                  area: round2(regularPolygonAreaFromSide(count, currentSide)),
+                  aspect: 1,
+                  polygonPoints: undefined
+                });
+              }}
+              min={3}
+              max={12}
+              unit=""
+              decimals={0}
+            />
+            <NumberField
+              label="Côté"
+              value={sideLen}
+              onChange={(len) =>
+                onChange({
+                  area: round2(regularPolygonAreaFromSide(sides, Math.max(0.2, len))),
+                  polygonSides: sides,
+                  aspect: 1,
+                  polygonPoints: undefined
+                })
+              }
+              min={0.2}
+              max={120}
+              unit="m"
+              decimals={2}
+            />
+          </>
+        )}
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <NumberField
+          label="Hauteur cloisons"
+          value={annex.wallHeight}
+          onChange={(v) => onChange({ wallHeight: Math.max(0, Math.min(4, v)) })}
+          min={0}
+          max={4}
+          unit="m"
+          decimals={2}
+        />
+        <NumberField
+          label="Position X"
+          value={annex.x}
+          onChange={(v) => onChange({ x: round2(v) })}
+          min={-100}
+          max={100}
+          unit="m"
+          decimals={2}
+        />
+        <NumberField
+          label="Position Z"
+          value={annex.z}
+          onChange={(v) => onChange({ z: round2(v) })}
+          min={-100}
+          max={100}
+          unit="m"
+          decimals={2}
+        />
+      </div>
+      <p className="mt-1.5 font-mono text-[10px] text-dark-400">
+        {fmt(rv.area, 1)} m² ·{annex.shape === 'circle' ? ` Ø ${fmt(rv.radius * 2, 2)} m` : ` ${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m`} · cloisons {fmt(annex.wallHeight, 2)} m
+      </p>
+      <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
+        Cloisons à 0 : simple plateau au sol. 0,60 m : cloison basse. 2,60 m : volume fermé.
+      </p>
+
+      <div className="mt-2">
+        <span className="text-[10px] font-semibold text-dark-400">Sol</span>
+        <div className="mt-1 grid grid-cols-4 gap-1">
+          {(Object.keys(FLOOR_LABELS) as FloorMaterialId[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChange({ floor: id })}
+              aria-pressed={annex.floor === id}
+              className={`min-w-0 truncate rounded-lg border px-1 py-1.5 text-[9px] font-semibold transition-colors ${
+                annex.floor === id
+                  ? 'border-gold-400/50 bg-gold-400/15 text-gold-400'
+                  : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+              }`}
+            >
+              {FLOOR_LABELS[id]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-2">
+        <span className="text-[10px] font-semibold text-dark-400">Finition cloisons</span>
+        <div className="mt-1 grid grid-cols-2 gap-1">
+          {(Object.keys(WALL_LABELS) as WallMaterialId[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChange({ walls: id })}
+              aria-pressed={annex.walls === id}
+              className={`min-w-0 rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition-colors ${
+                annex.walls === id
+                  ? 'border-gold-400/50 bg-gold-400/15 text-gold-400'
+                  : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+              }`}
+            >
+              {WALL_LABELS[id]}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const SetupWizard: React.FC<SetupWizardProps> = ({
   venue,
+  annexes = [],
   ambience,
   assets,
   assetData,
   importFiles,
   onVenue,
+  onAnnexes,
   onReplaceVenue,
   onAmbience
 }) => {
@@ -590,9 +967,40 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const [logoPickerOpen, setLogoPickerOpen] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   // Accordéon exclusif : une seule section ouverte dans l'onglet Espace
-  const [openSection, setOpenSection] = useState<'space' | 'doors' | 'finish' | null>('space');
-  const sectionToggle = (id: 'space' | 'doors' | 'finish') => () =>
+  const [openSection, setOpenSection] = useState<
+    'space' | 'annexes' | 'doors' | 'finish' | null
+  >('space');
+  const sectionToggle = (id: 'space' | 'annexes' | 'doors' | 'finish') => () =>
     setOpenSection((prev) => (prev === id ? null : id));
+
+  const addAnnex = () => {
+    if (annexes.length >= 6) return;
+    const wantsPrayer = annexes.length === 0;
+    const shape: SpaceShape = 'circle';
+    const area = 20;
+    const wallHeight = 0.6;
+    const draft: AnnexSpace = {
+      id: `anx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: wantsPrayer ? 'Espace prière' : `Espace ${annexes.length + 1}`,
+      shape,
+      area,
+      aspect: 1,
+      wallHeight,
+      x: 0,
+      z: 0,
+      floor: 'concrete',
+      walls: 'white'
+    };
+    const arv = resolveAnnex(draft);
+    const bounds = getSceneBounds(venue, annexes);
+    draft.x = round2(bounds.maxX + 2 + arv.radius);
+    onAnnexes([...annexes, draft]);
+    setOpenSection('annexes');
+  };
+
+  const patchAnnex = (id: string, patch: Partial<AnnexSpace>) =>
+    onAnnexes(annexes.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  const removeAnnex = (id: string) => onAnnexes(annexes.filter((a) => a.id !== id));
 
   useEffect(() => {
     if (activeDoorIndex > venue.doors.length - 1) {
@@ -884,7 +1292,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               onPoints={(points) =>
                 onVenue({ polygonPoints: points, polygonSides: points.length })
               }
-              onReset={() => onVenue({ polygonPoints: undefined, polygonSides })}
+              onRegularArea={(area) =>
+                onVenue({ area, polygonPoints: undefined, polygonSides })
+              }
+              onReset={() => onVenue({ polygonPoints: undefined, polygonSides: polygonSides })}
             />
           )}
 
@@ -896,6 +1307,56 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 : venue.shape === 'polygon'
                   ? `Emprise ${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m · périmètre ${fmt(rv.perimeter, 1)} m · ${rv.polygonSides ?? 5} côtés${isPolygonCustom ? ' (sommets personnalisés)' : ''}`
                   : `Rayon ${fmt(rv.radius, 2)} m · périmètre ${fmt(rv.perimeter, 1)} m`}
+          </p>
+        </Collapsible>
+
+        {/* Autres espaces */}
+        <Collapsible
+          title="Autres espaces"
+          summary={
+            annexes.length === 0
+              ? 'Aucun espace secondaire'
+              : `${annexes.length} espace${annexes.length > 1 ? 's' : ''} · ${annexes.map((a) => a.name).join(' · ')}`
+          }
+          open={openSection === 'annexes'}
+          onToggle={sectionToggle('annexes')}
+        >
+          <p className="text-[10px] leading-relaxed text-dark-400">
+            Ajoutez des volumes séparés de la pièce principale : espace prière circulaire, réserve,
+            atelier ou seconde zone. Chaque espace a son sol, ses cloisons et sa position.
+          </p>
+          {annexes.length === 0 ? (
+            <div className="mt-2 rounded-xl border border-dashed border-dark-700/80 bg-dark-950/30 px-3 py-4 text-center">
+              <p className="text-[11px] font-semibold text-dark-300">Aucun espace secondaire</p>
+              <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
+                Pour l’espace prière du plan Maggi, ajoutez un espace Rond de 20 m² avec cloisons
+                basses à 0,60 m : il se place à droite de la pièce principale.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-2 space-y-2">
+              {annexes.map((annex) => (
+                <AnnexCard
+                  key={annex.id}
+                  annex={annex}
+                  onChange={(patch) => patchAnnex(annex.id, patch)}
+                  onRemove={() => removeAnnex(annex.id)}
+                />
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={addAnnex}
+            disabled={annexes.length >= 6}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-dark-600 px-3 py-2 text-[10px] font-bold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Plus className="h-3 w-3" />
+            {annexes.length === 0 ? 'Ajouter un espace' : 'Ajouter un autre espace'}
+          </button>
+          <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+            Les espaces secondaires apparaissent dans la scène 3D et dans le Plan 2D ; leurs meubles
+            se placent avec les mêmes outils d’aimant et de grille.
           </p>
         </Collapsible>
 
@@ -1332,15 +1793,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       <ConfirmDialog
         open={resetConfirm}
         title="Réinitialiser l’espace ?"
-        description="La forme, les dimensions et les entrées reviennent aux valeurs de départ. Les panneaux existants sont réajustés sur la nouvelle forme. Vous pourrez annuler avec ⌘Z."
+        description="La forme, les dimensions et les entrées reviennent aux valeurs de départ. Les autres espaces sont retirés. Les panneaux existants sont réajustés sur la nouvelle forme. Vous pourrez annuler avec ⌘Z."
         cancelLabel="Garder mon espace"
         confirmLabel="Réinitialiser"
-        onConfirm={() =>
+        onConfirm={() => {
           onReplaceVenue({
             ...DEFAULT_VENUE,
             doors: DEFAULT_VENUE.doors.map((d) => ({ ...d }))
-          })
-        }
+          });
+          onAnnexes([]);
+        }}
         onClose={() => setResetConfirm(false)}
       />
       <AssetPickerModal

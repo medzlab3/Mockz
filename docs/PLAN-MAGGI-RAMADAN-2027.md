@@ -23,10 +23,12 @@ Source : plan 2D fourni par le client (PDF Illustrator, une planche, sans cotes 
 | Mur accordéon BIENVENUE | **Panneau libre** avec profil `Plié` ou `Zigzag` | Habiller d’un visuel « BIENVENUE » |
 | Photo call et fond visuel | **Panneau libre** avec visuel | Importer le visuel photo call dans la bibliothèque |
 | Étoile géante lumineuse | **Étoile lumineuse** (nouveau, émissive, au sol ou sur mât) | Poser devant ou sur le photo call |
-| Espace de prière circulaire | **Tapis rond** (nouveau) + arches et/ou kakémono | Zone circulaire au sol, puis une ou trois arches réduites ou un kakémono avec visuel |
-| Deux bandeaux inclinés du haut | Deux **Panneaux libres** longs avec visuels importés | Pivoter aux angles voulus avec l’aimant de parallèle |
+| Espace de prière circulaire | **Autres espaces** : espace Rond de 20 m², cloisons basses 0,60 m, placé à droite de la pièce principale | Espace > Autres espaces > Ajouter un espace, puis régler diamètre, cloisons, position X / Z |
+| Deux bandeaux inclinés du haut | Deux **Panneaux libres** longs avec **élévation** (par exemple 2,20 m) et visuels importés | Régler Élévation, pivoter aux angles voulus avec l’aimant de parallèle |
 
-Les bandeaux du haut et le mur accordéon sont des panneaux libres posés au sol dans Mockz. Si le client les veut réellement suspendus en hauteur, il faudra ajouter une élévation aux panneaux libres dans un prochain lot.
+Les bandeaux du haut et le mur accordéon sont des panneaux libres. Le champ **Élévation** de Taille & position les soulève du sol (0 à 8 m) : pose-les à 2 à 4 m pour figurer des bandeaux suspendus, ou laisse 0 pour un panneau posé au sol.
+
+L’espace prière est un volume séparé avec son propre sol et ses cloisons à hauteur réglable : 0 pour un simple plateau au sol, 0,60 m pour une cloison basse comme sur le plan, jusqu’à 4 m pour une pièce fermée. Tu peux ajouter jusqu’à 6 espaces secondaires (prière, réserve, atelier, seconde zone).
 
 ## 3. Plan 2D : la main sur la géométrie
 
@@ -40,23 +42,27 @@ Bouton **Plan 2D** dans l’en-tête du panneau Éléments (étape Aménager).
 - **Répéter en grille** : type d’élément, colonnes, rangées, écarts X et Z, angle, centrage dans l’espace ou départ du coin gauche. Refuse la grille si elle dépasse le local, avec message clair.
 - **10 préréglages de type** dont Table ronde (sans chaises), Table & chaises, Buffet, Barrière avec visuels, Arche d’entrée, Lettrage lumineux, Étoile lumineuse, Tapis, Comptoir, Kakémono.
 - **Bornes** : 12 × 12 au maximum, 120 éléments par grille ; chaque élément reste mobile ensuite.
-- **Repères** : lignes or pendant le déplacement quand l’aimant trouve un alignement.
+- **Repères** : lignes or pendant le déplacement quand l’aimant trouve un alignement. Les espaces secondaires apparaissent en contour pointillé dans le plan et restent des zones de pose.
+- **Côtés d'un polygone** : dans Espace > Espace > Polygone, le bloc **Dimensions des côtés** donne un champ par côté, en mètres. En polygone régulier, changer une longueur ajuste la surface et tous les côtés. En polygone personnalisé, chaque côté garde sa longueur exacte et le polygone est recalculé fermé et convexe ; les sommets restent déplaçables à la main et les champs se mettent à jour en direct. Une longueur impossible est refusée avec un message clair.
 
 ## 4. Mode opératoire conseillé pour le plan Maggi
 
-1. Créer un projet Espace, puis dans **Espace** choisir un local rectangulaire suffisamment grand pour les 25 tables et leurs circulations. Le plan ne donnant pas de cotes, commencer par un rectangle d’environ 24 × 24 m (570 m²) et ajuster.
-2. **Aménager > Plan 2D > 5 × 5 tables rondes > Créer la grille** : la grille se centre dans l’espace.
-3. Ajouter les deux **Buffet** (ou les créer avec la grille 1 × 1), les placer à gauche et à droite, puis les faire pivoter à 90° si besoin.
-4. Poser le **Tapis** en rectangle long depuis l’entrée, puis un **Tapis rond** pour l’espace prière.
-5. Poser l’**Arche d’entrée** au débouché du tapis avec le texte MAGGI, puis les deux **Barrières avec visuels** de part et d’autre.
-6. Ajouter **Lettrage lumineux** et **Étoile lumineuse** ; importer les visuels dans la bibliothèque pour les panneaux libres (mur accordéon, photo call, bandeaux inclinés).
-7. Pour les deux bandeaux du haut : créer deux panneaux libres longs, les incliner avec la poignée de rotation (aimant parallèle), puis déposer les visuels.
-8. Passer en **Présenter** pour l’aperçu local, l’export et le lien client.
+1. Créer un projet Espace, puis dans **Espace** choisir un local rectangulaire suffisamment grand pour les 25 tables et leurs circulations. Le plan ne donnant pas de cotes, commencer par un rectangle d’environ 24 × 24 m (570 m²) et ajuster. Si le local est polygonal, régler le nombre de côtés puis leurs longueurs dans **Dimensions des côtés**.
+2. **Aménager > Plan 2D > 5 × 5 tables rondes > Créer la grille** : la grille se centre dans la pièce principale.
+3. Dans **Espace > Autres espaces > Ajouter un espace**, ajouter l’espace prière : forme Rond, diamètre 5,05 m (20 m²), cloisons 0,60 m, position X à droite de la pièce principale et Z à 0. Ajuster X / Z pour l’écarter selon le plan.
+4. Ajouter les deux **Buffet** (ou les créer avec la grille 1 × 1), les placer à gauche et à droite, puis les faire pivoter à 90° si besoin.
+5. Poser le **Tapis** en rectangle long depuis l’entrée, puis un **Tapis rond** au centre de l’espace prière.
+6. Poser l’**Arche d’entrée** au débouché du tapis avec le texte MAGGI, puis les deux **Barrières avec visuels** de part et d’autre.
+7. Ajouter **Lettrage lumineux** et **Étoile lumineuse** ; importer les visuels dans la bibliothèque pour les panneaux libres (mur accordéon, photo call, bandeaux inclinés).
+8. Pour les deux bandeaux du haut : créer deux panneaux libres longs, régler leur **Élévation** (2,20 m par exemple), les incliner avec la poignée de rotation (aimant parallèle), puis déposer les visuels.
+9. Passer en **Présenter** pour l’aperçu local, l’export et le lien client.
 
 ## 5. Limites actuelles
 
 - Pas de cotes sur le PDF : les dimensions exactes du local, des tables et des allées restent à valider avec le client.
 - Les visuels des panneaux, barrières et kakémonos sont des images importées (PNG, JPG, WebP, SVG ou PDF), pas du texte 3D libre, sauf pour **Lettrage lumineux** et **Arche d’entrée** qui prennent un texte.
-- Pas encore d’élévation pour les panneaux libres ni de duplication en miroir ; les grilles et l’aimant couvrent la disposition au sol.
-- Le plan 2D ne déplace que les meubles et panneaux libres ; les panneaux muraux restent gérés par Habiller et l’aimant de rotation ne concerne pas les murs.
+- **Élévation des panneaux libres** : de 0 à 8 m. Les meubles et panneaux libres ne peuvent pas encore être inclinés sur deux axes (tangage / roulis) : seule la rotation au sol et l’élévation sont réglables.
+- **Espaces secondaires** : 6 au maximum ; ils n’ont pas d’entrée propre ni de panneaux muraux à poser sur leurs cloisons ; leurs cloisons sont pleines ou basses, sans porte. Les meubles, tapis, arches et panneaux libres s’y placent librement.
+- **Polygones par côtés** : en mode personnalisé, les longueurs données produisent un polygone convexe fermé unique ; un tracé concave ou en L se fait encore en déplaçant les sommets à la main.
+- Le plan 2D déplace les meubles et panneaux libres ; les panneaux muraux restent gérés par Habiller. Les ancres de l’aimant restent le centre et les murs de la pièce principale, plus les centres des espaces secondaires et des autres éléments.
 - Performances : une grille de 25 à 120 éléments reste fluide sur desktop ; à vérifier sur appareil réel pour les très grandes grilles.

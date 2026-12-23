@@ -622,6 +622,7 @@ export const SpaceStudio: React.FC = () => {
             stands={project.stands}
             furniture={project.furniture}
             freePanels={project.freePanels}
+            annexes={project.annexes}
             tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
@@ -695,11 +696,13 @@ export const SpaceStudio: React.FC = () => {
               {step === 'espace' && (
                 <SetupWizard
                   venue={project.venue}
+                  annexes={project.annexes ?? []}
                   ambience={project.ambience}
                   assets={project.assets}
                   assetData={assetData}
                   importFiles={importFiles}
                   onVenue={updateVenue}
+                  onAnnexes={(annexes) => updateProject({ annexes })}
                   onReplaceVenue={replaceVenue}
                   onAmbience={(ambience) => updateProject({ ambience })}
                 />

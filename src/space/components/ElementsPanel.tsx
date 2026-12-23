@@ -1569,7 +1569,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 
           <Collapsible
             title="Taille & position"
-            summary={`${fmtNumber(selectedFree.width, 2)} × ${fmtNumber(selectedFree.height, 2)} m · X ${fmtNumber(selectedFree.x, 2)} · Z ${fmtNumber(selectedFree.z, 2)}`}
+            summary={`${fmtNumber(selectedFree.width, 2)} × ${fmtNumber(selectedFree.height, 2)} m · X ${fmtNumber(selectedFree.x, 2)} · Z ${fmtNumber(selectedFree.z, 2)}${
+              (selectedFree.elevation ?? 0) > 0
+                ? ` · Élév. ${fmtNumber(selectedFree.elevation ?? 0, 2)}`
+                : ''
+            }`}
             open={openSection === 'dims'}
             onToggle={() => toggleSection('dims')}
           >
@@ -1597,7 +1601,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 decimals={2}
               />
             </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
               <NumberField
                 label="X"
                 value={selectedFree.x}
@@ -1617,6 +1621,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 decimals={2}
               />
               <NumberField
+                label="Élévation"
+                value={selectedFree.elevation ?? 0}
+                onChange={(v) =>
+                  updateFree(selectedFree.id, { elevation: Math.max(0, Math.min(8, v)) })
+                }
+                min={0}
+                max={8}
+                unit="m"
+                decimals={2}
+              />
+              <NumberField
                 label="Rotation"
                 value={normDeg((selectedFree.rotation * 180) / Math.PI)}
                 onChange={(deg) =>
@@ -1630,6 +1645,10 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 decimals={0}
               />
             </div>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+              L’élévation soulève le panneau du sol : bandeau suspendu, arche ou panneau libre en
+              hauteur. À 0, le panneau repose au sol.
+            </p>
           </Collapsible>
 
           <Collapsible
