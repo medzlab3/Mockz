@@ -1,7 +1,7 @@
 # Mockz — Vue d’ensemble du projet (état au 23 décembre 2026)
 
 > Document vivant : ce que fait Mockz aujourd’hui, comment c’est construit, comment le tester et ce qui reste à faire.
-> **Un seul dépôt, deux studios 3D** : **Mockz Print** (mockups d’imprimés, route par défaut) et **Mockz Espace** (configurateur d’espaces, route `?app=space`).
+> **Un seul dépôt, deux studios 3D** : **Mockz Print** (mockups d’imprimés) et **Mockz Espace** (configurateur d’espaces), réunis derrière un tableau de bord unique « Mes projets ».
 
 ---
 
@@ -19,13 +19,14 @@ Routes utiles :
 
 | URL | Usage |
 |---|---|
-| `http://localhost:5173/` | Accueil : choix Mockz Print / Mockz Espace |
-| `?app=space` | **Mes projets** Mockz Espace (tableau de bord local + cloud) |
+| `http://localhost:5173/` | **Mes projets** unifié (Espace + Print), filtre Tous |
+| `?app=space` | **Mes projets** unifié, filtre Espace |
 | `?app=space&p=<projectId>` | Studio Mockz Espace (brouillon local) |
 | `?app=space&view=client&preview=<projectId>` | Aperçu client local d’un brouillon |
 | `?app=space&view=client&s=<shareId>` | Lien client publié (Firestore, lecture seule + commentaires/BAT) |
-| `?app=print` | **Mes projets Print** (tableau de bord local + cloud) |
+| `?app=print` | **Mes projets** unifié, filtre Print |
 | `?app=print&p=<projectId>` | Éditeur Mockz Print |
+| `?app=print&view=client&p=<projectId>` | Vue client Print (lecture cloud, commentaires et BAT) |
 
 Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index multi-projets (`mockz_space_projects_index_v1`), images pleine résolution dans **IndexedDB** (`mockz-space`), publication dans **Firestore** (`spaceShares/<shareId>` + `spaceAssets/<hash>`), comptes légers / synchro multi-appareils dans `spaceWorkspaces/<clé>` + `spaceProjects/<clé>_<projectId>`. Aucun stockage payant. Détail complet : [`docs/SPACE.md`](./docs/SPACE.md).
 
@@ -37,7 +38,7 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - Import PDF multi-pages côté client (`pdfjs-dist`) et images par page, formats visibles en 3D.
 - Simulateur papier & finitions : grammages 120/250/350 g, couchés mat/brillant, kraft, texturé, dorure, vernis.
 - Vues caméra, rotation auto, export PNG, partage client avec BAT.
-- **Mes projets Print** (`?app=print`) : tableau de bord multi-clients (nom + client, format, pages, BAT, retours), création, renommage, duplication, suppression, export/import `.json` avec pages et visuels ; nom/client visibles dans l’en-tête de l’éditeur et enregistrés dans le document cloud `projects/<id>`.
+- **Mes projets** : le tableau de bord unifié (`/`, `?app=space` ou `?app=print` selon le filtre) gère aussi les projets Print (nom + client, format, pages, BAT, retours), création, renommage, duplication, suppression confirmée, export/import `.json` avec pages et visuels ; nom/client visibles dans l’en-tête de l’éditeur et enregistrés dans le document cloud `projects/<id>`.
 - **Espace de travail cloud partagé** avec Mockz Espace (même clé) : la synchro récupère/envoie aussi les projets Print entre appareils.
 - Code : `src/App.tsx` (aiguilleur) + `src/print/PrintStudio.tsx`, `src/print/state/printProjects.ts`, `src/print/state/printFiles.ts`, `src/print/components/PrintProjectsDashboard.tsx`, `src/utils/cloudSync.ts`.
 
@@ -87,7 +88,8 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 
 ### 3.7 Mes projets & compte cloud léger
 
-- **Tableau de bord `?app=space`** : grille de cartes (aperçu plan SVG, forme, surface, dimensions, nb panneaux/éléments, client, date), recherche, création (nom + client), renommage, duplication, suppression confirmée, **export / import `.json`** avec visuels inclus. Lien direct vers **Projets Print**.
+- **Tableau de bord unifié « Mes projets »** (`UnifiedDashboard.tsx`, route `/`) : projets Espace et Print dans une seule grille (aperçu plan SVG ou couverture livret, type, client, dimensions/format, date), filtres Tous / Espace / Print avec compteurs, recherche, statuts réels (Brouillon, Partagé, Commenté, BAT validé — retours et BAT Espace lus depuis `spaceShares/<shareId>`), création avec choix du type, renommage/client, duplication, suppression confirmée, export / import `.json`, bandeau de sauvegarde cloud expliqué simplement. Les routes `?app=space` et `?app=print` ouvrent le même écran sur le filtre correspondant.
+- **Modales courbes** : `SpaceShareModal` et `VideoExportModal` adoptent le design system (la modale Vidéo est refaite : sélection des vues, ordre, durée par vue, options techniques repliées, progression, téléchargement).
 - **Sauvegarde locale automatique** par projet + flush sur fermeture de page : on peut quitter un client, ouvrir un autre projet et revenir sans perte. Aucun compte n’est nécessaire pour cet usage.
 - **Espace de travail cloud gratuit** (optionnel) : clé secrète de 20 caractères (formatée `ABCD-EFGH-…`) créée ou saisie pour retrouver les projets sur un autre appareil ; sync bidirectionnelle (projets + assets référencés) **pour Mockz Espace et Mockz Print avec la même clé** ; envoi automatique différé dans l’éditeur Espace (« Cloud à jour / Synchro cloud… / Cloud en attente »), fiche Print poussée après chaque auto-save ; tombstones pour propager les suppressions, déconnexion sans perte. Pas de mot de passe ni d’email transactionnel : zéro coût, zéro backend d’auth.
 
@@ -103,7 +105,13 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - **Sélection contextuelle conservée** : cliquer un panneau dans la scène ouvre Habiller ; cliquer un meuble ou un panneau libre ouvre Aménager. Les accordéons exclusifs restent utilisés à l'intérieur des panneaux ; ils sont restylés en cartes courbes 20 px, chevron en pastille, état ouvert or doux.
 - **Actions destructives protégées** : « Démo » et « Réinitialiser » ouvrent une confirmation courbe (`ConfirmDialog.tsx`, rôle dialogue, focus sur confirmer, Échap) et rappellent que ⌘Z reste disponible.
 - **ColorField unique** conservé : **Noir**, **Blanc**, puis **pipette qui ouvre directement le sélecteur natif** (nuancier + pipette + champ HEX intégré), sans panneau intermédiaire.
-- **Responsive vérifié** à 1440, 1024 et 390 px : à 1024 px, rail 80 px, inspecteur 352 px, scène 592 px, barre compactée ; à 390 px, scène en haut (42 vh), rail horizontal de pilules, inspecteur en feuille, barre sans débordement. `documentElement.scrollWidth === innerWidth`, `inspector.scrollWidth === clientWidth`. `prefers-reduced-motion` respecté.
+- **Responsive vérifié** à 1440, 1024, 390 et 360 px : à 1024 px, rail 80 px, inspecteur 352 px, scène 592 px, barre compactée ; à 390 px, scène en haut (42 vh), rail horizontal de pilules, inspecteur en feuille, barre sans débordement. `documentElement.scrollWidth === innerWidth`, `inspector.scrollWidth === clientWidth`. `prefers-reduced-motion` respecté.
+
+### 3.9 Étape 4 & contrôle final (étape 5)
+
+- **Vue client Espace mobile** : en-tête flottant courbe avec eyebrow (`Aperçu local` ou `Version N`), retour à l’éditeur, barre de vues en pilule, dock mobile à libellés visibles (`Commenter`, `Valider le bon à tirer` / `BAT validé`, `Parcours`), aide de navigation au-dessus du dock. La modale BAT (`SpaceBatModal`) est refaite en carte courbe accessible (résumé, nom, notes, case de confirmation avec libellé, reçu de validation).
+- **Print aligné** : en-tête éditeur (`Header.tsx`) avec logo M, projet/client, format et vues en pilules, actions libellées et `Exporter HD` en or ; en-tête client (`ClientHeader.tsx`) flottant avec spécifications et barre d’actions mobile scrollable où `Valider le BAT` est prioritaire ; sidebar et capsule de contrôles harmonisées, FAB commentaires remonté pour ne plus masquer les contrôles ; capsule de contrôles sans recadrage à 390 et 360 px.
+- **Contrastes** : tokens vérifiés ; `--mz-faint` ajusté à `#8f7e6a` pour dépasser 4,5:1 sur fond et panneau (4,83:1 et 5,00:1). Focus clavier visible (contour or 2 px) sur boutons, liens et rôles interactifs ; champs avec bordure or au focus. Détail du contrôle final : `docs/design/etape-5/CONTROLE-FINAL.md`.
 
 ---
 
@@ -161,10 +169,13 @@ Points techniques à ne pas régresser :
 ## 5. Phases & reste à faire
 
 - **Phases 0 → 6 du plan livrées** : moteur de pièce & vues, panneaux & visuels, stands & branding, vues/plan/parcours, lien client/commentaires/BAT, finitions (ambiances, export PNG nommé, accessibilité/focus/reduced-motion, états vides/erreurs, docs `docs/SPACE.md` + ce document, tests 115, build). S’y ajoutent les lots demandés : polygones réguliers & personnalisés, paillote 3 formes, mobilier/déco (18 types), kakémonos & logos suspendus, marquages par face, barrière 0,3 m, ColorField natif, accordéons exclusifs, **Mes projets Espace + Print** et **espace de travail cloud par clé partagé entre les deux studios**.
+- **Refonte UI/UX (branche `design/refonte-ui-ux`) livrée en 5 étapes** : audit, maquette 3 directions (A · Atelier + courbes de C · Terrain), design system et studio Espace à quatre temps, puis tableau de bord unifié, modales courbes, vue client mobile et Print aligné. Le contrôle final vérifie 1440 / 1024 / 390 / 360 px, le clavier, les contrastes et la fluidité de la scène ; détail dans `docs/design/etape-5/CONTROLE-FINAL.md`.
 - **Reste / pistes** :
   - Récupération de clé d’espace (email/mot de passe) si un backend d’auth gratuit est ajouté plus tard ; aujourd’hui la clé est un bearer secret et l’export `.json` sert de sauvegarde de secours.
   - Nettoyage serveur des documents supprimés (projets Espace/Print orphelins, `delete` interdit côté client).
+  - Modales internes de Print (BAT, partage, finitions, commentaires) et tiroir de commentaires Espace : fonctionnels, styles sombres antérieurs à harmoniser lors d’un prochain passage.
+  - Lecteur d’écran réel, Safari et Firefox non testés ; export vidéo toujours lié à un onglet visible (WebM temps réel).
 
 ---
 
-*Document tenu à jour à chaque lot livré. Dernier lot : polygones réguliers/personnalisés, paillote 3 formes, éléments déco & suspension, Mes projets Espace + Print, espace de travail cloud partagé par clé, règles Firestore déployées, docs techniques (115 tests).*
+*Document tenu à jour à chaque lot livré. Dernier lot : refonte UI/UX complète en 5 étapes (design system Atelier + courbes, studio Espace à quatre temps, tableau de bord unifié, hub Présenter/Partager et modale Vidéo, vue client mobile et BAT, Print aligné), 115 tests, build vérifié.*

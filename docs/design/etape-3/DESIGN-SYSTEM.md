@@ -19,7 +19,7 @@ Fichier : `src/styles/space-shell.css`.
 | Panneau inspecteur | `#14100d` |
 | Texte principal | `#f3eadc` |
 | Texte secondaire | `#ad9d8a` |
-| Texte discret | `#857665` |
+| Texte discret | `#8f7e6a` |
 | Or signature | `#ffc300` |
 | Encre sur or | `#1c150e` |
 | Filet | `rgba(244, 234, 218, .10)` |
@@ -77,9 +77,13 @@ Fichier : `src/styles/space-shell.css`.
 - Aucune erreur console.
 - Non vérifié dans cette étape : lecteur d'écran réel, Safari, Firefox, appareil physique ; lots tableau de bord, vue client et Print.
 
-## 7. Reste pour l'étape 4
+## 7. Étape 4 : lots livrés
 
-1. Tableau de bord unifié Espace + Print et clé d'espace simplifiée.
-2. Hub Présenter & partager complet : modales courbes, republication, retours client.
-3. Vue client mobile : libellés visibles, BAT, aperçu local.
-4. Print aligné sur la même coque et corrigé en responsive.
+1. **Tableau de bord unifié** `src/components/UnifiedDashboard.tsx` : `/` en filtre Tous, `?app=space` et `?app=print` en filtres dédiés ; cartes Espace et Print, filtres, recherche, statuts (Brouillon, Partagé, Commenté, BAT validé), création/renommage/duplication/suppression confirmée, export/import `.json`, bandeau de sauvegarde cloud.
+2. **Présenter et partager** : `SpaceShareModal` habillée par les classes `mz-share-*`, `VideoExportModal` refaite en `mzv-*` (vues, ordre, durée, options repliées, progression, téléchargement).
+3. **Vue client Espace** : en-tête flottant `cs-head`, dock mobile `cs-dock` à libellés visibles, `SpaceBatModal` en carte `bat-*` accessible.
+4. **Print aligné** : `Header.tsx` en `print-head` + `ph-*`, `ClientHeader.tsx` en `cs-head` + `pc-mobile-bar`, sidebar `print-side`, capsule `print-controls-capsule`.
+
+## 8. Contrôle final (étape 5)
+
+Voir `docs/design/etape-5/CONTROLE-FINAL.md` : tailles 1440 / 1024 / 390 / 360, clavier, contrastes, scène 3D, tests et build.
