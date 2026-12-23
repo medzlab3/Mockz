@@ -233,6 +233,32 @@ describe('snapshot de publication', () => {
     );
   });
 
+  it('referencedAssetIds : visuel de kakémono / logo suspendu inclus', () => {
+    const project = fixtureProject();
+    project.furniture = [
+      {
+        id: 'kakemono-1',
+        kind: 'kakemono',
+        x: 0,
+        z: 0,
+        rotation: 0,
+        width: 1,
+        depth: 0.5,
+        height: 2,
+        color: '#f4efe4',
+        accent: '#2b241d',
+        decorAssetId: 'asset-decor'
+      }
+    ];
+    project.assets = [
+      ...project.assets,
+      { ...project.assets[0], id: 'asset-decor', name: 'Logo kakémono.svg' }
+    ];
+    expect(referencedAssetIds(project)).toContain('asset-decor');
+    project.furniture[0].decorAssetId = null;
+    expect(referencedAssetIds(project)).not.toContain('asset-decor');
+  });
+
   it('findPanelLocation : retrouve le mur et l’index 1-based du panneau', () => {
     const project = fixtureProject();
     const panelId = project.runs[0].panels[2].id;

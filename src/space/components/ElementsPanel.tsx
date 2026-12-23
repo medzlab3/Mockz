@@ -6,12 +6,17 @@ import {
   Columns3,
   Copy,
   Fence,
+  Flag,
+  Flower2,
+  GalleryVerticalEnd,
   Goal,
   Image as ImageIcon,
+  Lamp,
   Layers,
   PanelsTopLeft,
   RotateCcw,
   RotateCw,
+  Sparkles,
   SquareDashed,
   Store,
   Table2,
@@ -26,8 +31,10 @@ import {
   FreePanelItem,
   FurnitureItem,
   FurnitureKind,
+  PailloteShape,
   PanelShapeKind,
   PillarFaceBrand,
+  DecorStyle,
   SpaceProject,
   TableShape,
   FigureVariant
@@ -56,6 +63,7 @@ import { ColorField } from './ColorField';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 import { AssetPickerModal } from './AssetPickerModal';
+import { CHECKER_STYLE } from './uiStyles';
 import { makeId } from '../utils/format';
 
 export interface SelectedElement {
@@ -84,6 +92,11 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   foosball: Goal,
   swing: Armchair,
   figure: Users,
+  flowerpot: Flower2,
+  lamp: Lamp,
+  garland: Sparkles,
+  kakemono: GalleryVerticalEnd,
+  banner: Flag,
   carpet: SquareDashed,
   stanchion: Fence
 };
@@ -207,7 +220,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   selectedElement,
   onSelectElement
 }) => {
-  const [pickerTarget, setPickerTarget] = useState<'inner' | 'outer' | 'brand' | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<
+    'inner' | 'outer' | 'brand' | 'decor' | null
+  >(null);
   const [importing, setImporting] = useState(false);
   const [pillarFace, setPillarFace] = useState(0);
   const [openSection, setOpenSection] = useState<
@@ -248,7 +263,21 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     }
     const item = furniture.find((f) => f.id === selectedElement.id);
     const hasOpts =
-      !!item && ['table', 'shelf', 'figure', 'cube', 'pillar', 'stanchion'].includes(item.kind);
+      !!item &&
+      [
+        'table',
+        'shelf',
+        'figure',
+        'cube',
+        'pillar',
+        'stanchion',
+        'paillote',
+        'flowerpot',
+        'lamp',
+        'garland',
+        'kakemono',
+        'banner'
+      ].includes(item.kind);
     setOpenSection(hasOpts ? 'opts' : 'dims');
   }, [selectedElement?.id]);
 
@@ -355,8 +384,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     }
   };
 
-  const openPicker = (target: 'inner' | 'outer' | 'brand') => {
-    if (target === 'brand') {
+  const openPicker = (target: 'inner' | 'outer' | 'brand' | 'decor') => {
+    if (target === 'brand' || target === 'decor') {
       if (!selectedFurniture) return;
     } else if (!selectedFree) {
       return;
@@ -372,6 +401,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       } else {
         updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: assetId });
       }
+      setPickerTarget(null);
+      return;
+    }
+    if (pickerTarget === 'decor') {
+      if (!selectedFurniture) return;
+      updateFurniture(selectedFurniture.id, { decorAssetId: assetId });
       setPickerTarget(null);
       return;
     }
@@ -393,6 +428,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         } else {
           updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: first.id });
         }
+        setPickerTarget(null);
+      } else if (pickerTarget === 'decor' && selectedFurniture) {
+        updateFurniture(selectedFurniture.id, { decorAssetId: first.id });
         setPickerTarget(null);
       } else if (first && selectedFree && pickerTarget) {
         const visual = makePanelVisual(first.id);
@@ -426,7 +464,32 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
   const hasFurnitureOptions =
     !!selectedFurniture &&
-    ['table', 'shelf', 'figure', 'cube', 'pillar', 'stanchion'].includes(selectedFurniture.kind);
+    [
+      'table',
+      'shelf',
+      'figure',
+      'cube',
+      'pillar',
+      'stanchion',
+      'paillote',
+      'flowerpot',
+      'lamp',
+      'garland',
+      'kakemono',
+      'banner'
+    ].includes(selectedFurniture.kind);
+  const primaryLabel =
+    selectedFurniture?.kind === 'kakemono'
+      ? 'Fond de la toile'
+      : selectedFurniture?.kind === 'banner'
+        ? 'Fond de la bannière'
+        : 'Couleur principale';
+  const dimLabels =
+    selectedFurniture?.kind === 'garland'
+      ? { w: 'Portée', d: 'Flèche', h: 'Hauteur d’accroche' }
+      : selectedFurniture?.kind === 'banner'
+        ? { w: 'Largeur', d: 'Élévation', h: 'Hauteur du visuel' }
+        : { w: 'Largeur', d: 'Profondeur', h: 'Hauteur' };
   const pillarFaces =
     selectedFurniture?.kind === 'pillar' ? pillarFaceBrands(selectedFurniture) : null;
   const activePillarFace = pillarFaces
@@ -440,7 +503,45 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         ? 'Accent (corde, bagues)'
         : selectedFurniture?.kind === 'cube' || selectedFurniture?.kind === 'pillar'
           ? 'Accent (marquage, liseré)'
-          : 'Accent (chaises, pieds, motifs)';
+          : selectedFurniture?.kind === 'flowerpot'
+            ? 'Accent (fleurs, feuillage)'
+            : selectedFurniture?.kind === 'lamp'
+              ? 'Accent (ampoule, lumière)'
+              : selectedFurniture?.kind === 'garland'
+                ? 'Accent (ampoules, fanions, fleurs)'
+                : selectedFurniture?.kind === 'kakemono' || selectedFurniture?.kind === 'banner'
+                  ? 'Accent (structure, cordes)'
+                  : 'Accent (chaises, pieds, motifs)';
+  const optionsSummary = !selectedFurniture
+    ? ''
+    : selectedFurniture.kind === 'paillote'
+      ? `Paillote · ${
+          ({ round: 'circulaire', square: 'carrée', rect: 'rectangulaire' } as Record<string, string>)[
+            selectedFurniture.pailloteShape ?? 'round'
+          ] ?? 'circulaire'
+        }`
+      : selectedFurniture.kind === 'flowerpot'
+        ? `Pot ${
+            ({ round: 'rond', square: 'carré', long: 'jardinière' } as Record<string, string>)[
+              selectedFurniture.decorStyle ?? 'round'
+            ] ?? 'rond'
+          }`
+        : selectedFurniture.kind === 'lamp'
+          ? (selectedFurniture.decorStyle ?? 'floor') === 'spot'
+            ? 'Projecteur sur pied'
+            : 'Lampadaire'
+          : selectedFurniture.kind === 'garland'
+            ? `Guirlande ${
+                ({ lights: 'lumineuse', flags: 'fanions', foliage: 'végétale' } as Record<
+                  string,
+                  string
+                >)[selectedFurniture.decorStyle ?? 'lights'] ?? 'lumineuse'
+              }`
+            : selectedFurniture.kind === 'kakemono'
+              ? 'Kakémono sur pied'
+              : selectedFurniture.kind === 'banner'
+                ? 'Logo suspendu'
+                : FURNITURE_SPECS[selectedFurniture.kind].label;
 
   return (
     <div className="pb-6">
@@ -455,7 +556,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         {/* Bibliothèque */}
         <Collapsible
           title="Ajouter un élément"
-          summary={`${FURNITURE_ORDER.length + 1} éléments · mobilier, scène, circulation, stand`}
+          summary={`${FURNITURE_ORDER.length + 1} éléments · mobilier, déco, scène, circulation, stand`}
           open={openSection === 'library'}
           onToggle={() => toggleSection('library')}
         >
@@ -469,6 +570,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           </p>
           <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'scene').map(renderKindCard)}
+          </div>
+
+          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+            Déco &amp; suspension
+          </p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'decor').map(
+              renderKindCard
+            )}
           </div>
 
           <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
@@ -672,10 +782,164 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         {selectedFurniture && limits && hasFurnitureOptions && (
           <Collapsible
             title="Options & marquage"
-            summary={FURNITURE_SPECS[selectedFurniture.kind].label}
+            summary={optionsSummary}
             open={openSection === 'opts'}
             onToggle={() => toggleSection('opts')}
           >
+            {selectedFurniture.kind === 'flowerpot' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Forme du pot</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'round', label: 'Rond' },
+                      { id: 'square', label: 'Carré' },
+                      { id: 'long', label: 'Jardinière' }
+                    ]}
+                    value={selectedFurniture.decorStyle ?? 'round'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { decorStyle: id as DecorStyle })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Rond : pot terracotta et buisson fleuri. Carré : bac et arbuste.
+                  Jardinière : bac allongé et rangée de plantations.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'lamp' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Type de lumière</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'floor', label: 'Lampadaire' },
+                      { id: 'spot', label: 'Projecteur' }
+                    ]}
+                    value={selectedFurniture.decorStyle ?? 'floor'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { decorStyle: id as DecorStyle })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Lampadaire : mât et abat-jour diffusant. Projecteur : trépied et tête orientée
+                  vers le sol.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'garland' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">
+                  Type de guirlande
+                </span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'lights', label: 'Lumineuse' },
+                      { id: 'flags', label: 'Fanions' },
+                      { id: 'foliage', label: 'Végétale' }
+                    ]}
+                    value={selectedFurniture.decorStyle ?? 'lights'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { decorStyle: id as DecorStyle })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Portée = largeur tendue, Flèche = creux de la chaînette, Hauteur = hauteur
+                  d’accroche des deux extrémités.
+                </p>
+              </div>
+            )}
+
+            {(selectedFurniture.kind === 'kakemono' || selectedFurniture.kind === 'banner') && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">
+                  Visuel ou logo imprimé
+                </span>
+                <div className="mt-1.5 flex items-center gap-2.5">
+                  <div
+                    className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dark-700/70"
+                    style={CHECKER_STYLE}
+                  >
+                    {selectedFurniture.decorAssetId &&
+                    assetData[selectedFurniture.decorAssetId] ? (
+                      <img
+                        src={assetData[selectedFurniture.decorAssetId]}
+                        alt="Visuel de la toile"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <ImageIcon className="h-5 w-5 text-dark-500" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-dark-100">
+                      {selectedFurniture.decorAssetId
+                        ? project.assets.find((a) => a.id === selectedFurniture.decorAssetId)
+                            ?.name ?? 'Visuel'
+                        : 'Aucun visuel'}
+                    </p>
+                    <div className="mt-1.5 flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openPicker('decor')}
+                        className="rounded-lg border border-dark-700/70 px-2.5 py-1 text-[10px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                      >
+                        {selectedFurniture.decorAssetId ? 'Changer' : 'Choisir'}
+                      </button>
+                      {selectedFurniture.decorAssetId && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateFurniture(selectedFurniture.id, { decorAssetId: null })
+                          }
+                          className="rounded-lg border border-dark-700/70 px-2.5 py-1 text-[10px] font-semibold text-dark-400 transition-colors hover:border-red-400/40 hover:text-red-300"
+                        >
+                          Retirer
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG
+                  transparent laisse apparaître le fond de la toile.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'paillote' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">
+                  Forme de la paillote
+                </span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'round', label: 'Circulaire' },
+                      { id: 'square', label: 'Carrée' },
+                      { id: 'rect', label: 'Rectangulaire' }
+                    ]}
+                    value={selectedFurniture.pailloteShape ?? 'round'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, {
+                        pailloteShape: id as PailloteShape
+                      })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Circulaire : toiture conique. Carrée : toit pyramide à 4 pentes.
+                  Rectangulaire : toit en croupe allongé avec poteaux intermédiaires.
+                </p>
+              </div>
+            )}
+
             {selectedFurniture.kind === 'table' && (
               <div className="space-y-2.5">
                 <div>
@@ -1016,7 +1280,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 <NumberField
-                  label="Largeur"
+                  label={dimLabels.w}
                   value={selectedFurniture.width}
                   onChange={(v) =>
                     updateFurniture(selectedFurniture.id, {
@@ -1029,7 +1293,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   decimals={2}
                 />
                 <NumberField
-                  label="Profondeur"
+                  label={dimLabels.d}
                   value={selectedFurniture.depth}
                   onChange={(v) =>
                     updateFurniture(selectedFurniture.id, {
@@ -1042,7 +1306,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   decimals={2}
                 />
                 <NumberField
-                  label="Hauteur"
+                  label={dimLabels.h}
                   value={selectedFurniture.height}
                   onChange={(v) =>
                     updateFurniture(selectedFurniture.id, {
@@ -1125,13 +1389,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         {selectedFurniture && limits && (
           <Collapsible
             title="Couleurs"
-            summary="Couleur principale · accent"
+            summary={`${primaryLabel} · accent`}
             open={openSection === 'colors'}
             onToggle={() => toggleSection('colors')}
           >
             <div className="space-y-2">
               <ColorField
-                label="Couleur principale"
+                label={primaryLabel}
                 value={selectedFurniture.color}
                 onChange={(hex) => updateFurniture(selectedFurniture.id, { color: hex })}
               />
@@ -1413,7 +1677,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       <AssetPickerModal
         open={
           !!pickerTarget &&
-          (pickerTarget === 'brand' ? !!selectedFurniture : !!selectedFree)
+          (pickerTarget === 'brand' || pickerTarget === 'decor'
+            ? !!selectedFurniture
+            : !!selectedFree)
         }
         assets={project.assets}
         assetData={assetData}

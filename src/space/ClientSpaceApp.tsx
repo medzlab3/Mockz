@@ -138,12 +138,9 @@ export function ClientSpaceApp() {
           const draft = loadDraft(previewId);
           if (!draft) throw new Error('Aucun brouillon local pour cet aperçu.');
           const snap = buildSnapshot(draft);
-          const ids = referencedAssetIds({
-            venue: snap.venue,
-            runs: snap.runs,
-            stands: snap.stands,
-            assets: snap.assets
-          });
+          // Le brouillon complet porte aussi les panneaux libres et le mobilier
+          // (visuels de kakémonos, logos suspendus, marquages de cubes/piliers…).
+          const ids = referencedAssetIds(draft);
           setProgress({ percent: 35, label: 'Chargement des visuels…' });
           const loaded: Record<string, string> = {};
           let done = 0;

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { FurnitureItem } from '../types';
 import { pillarFaceBrands } from '../furniture';
-import { getCubeBrandTexture } from './textures';
+import { getCubeBrandTexture, getPanelFrontTexture } from './textures';
 
 export interface SceneBuildHelpers {
   geo: <T extends THREE.BufferGeometry>(g: T) => T;
@@ -132,6 +132,42 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
+  };
+
+  /** Deux plans texte/image (recto/verso lisibles) devant un support déjà construit. */
+  const addFabricImage = (
+    parent: THREE.Object3D,
+    assetId: string | null | undefined,
+    w: number,
+    h: number,
+    y: number,
+    baseColor: string
+  ): void => {
+    if (!assetId) return;
+    const tex = getPanelFrontTexture({
+      assetId,
+      panelWidth: w,
+      panelHeight: h,
+      fit: 'contain',
+      alphaMode: 'substrate',
+      baseColor
+    });
+    if (!tex) return;
+    const mat = helpers.mat(
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.02 })
+    );
+    const geo = helpers.geo(new THREE.PlaneGeometry(w, h));
+    const front = new THREE.Mesh(geo, mat);
+    front.position.set(0, y, 0.014);
+    front.castShadow = true;
+    front.receiveShadow = true;
+    parent.add(front);
+    const back = new THREE.Mesh(geo, mat);
+    back.position.set(0, y, -0.014);
+    back.rotation.y = Math.PI;
+    back.castShadow = true;
+    back.receiveShadow = true;
+    parent.add(back);
   };
 
   const main = getMat(item.color, {
@@ -309,40 +345,94 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     }
 
     case 'paillote': {
-      const w = 2.6;
-      const d = 2.6;
-      const h = 2.9;
-      const postH = 1.86;
-      box(content, w - 0.04, 0.1, d - 0.04, 0, 0.05, 0, acc);
-      // Poteaux
-      for (const sx of [-1, 1]) {
+      const shape = item.pailloteShape ?? 'round';
+      const w = Math.max(0.8, item.width);
+      const d = Math.max(0.8, item.depth);
+      const h = Math.max(1.2, item.height);
+      const baseH = Math.max(0.06, Math.min(0.14, h * 0.045));
+      const roofH = Math.max(0.6, Math.min(1.5, h * 0.4));
+      const postH = Math.max(0.6, h - baseH - roofH);
+      const roofBaseY = baseH + postH - 0.02;
+      const margin = Math.max(0.12, Math.min(w, d) * 0.07);
+      const postR = Math.max(0.04, Math.min(0.075, Math.min(w, d) * 0.024));
+
+      // Socle
+      box(content, w - 0.04, baseH, d - 0.04, 0, baseH / 2, 0, acc);
+
+      // Poteaux : 4 coins + 2 poteaux intermédiaires sur les longs côtés d'un rectangle
+      const postXs = [-w / 2 + margin, w / 2 - margin];
+      if (shape === 'rect' && w / d > 1.35) postXs.splice(1, 0, 0);
+      for (const x of postXs) {
         for (const sz of [-1, 1]) {
-          cyl(content, 0.055, 0.07, postH, sx * (w / 2 - 0.16), 0.1 + postH / 2, sz * (d / 2 - 0.16), acc, 10);
+          cyl(content, postR * 0.8, postR, postH, x, baseH + postH / 2, sz * (d / 2 - margin), acc, 10);
         }
       }
-      // Lien haut (ceinture)
-      box(content, w - 0.2, 0.08, 0.08, 0, 0.1 + postH - 0.06, -(d / 2 - 0.16), acc);
-      box(content, w - 0.2, 0.08, 0.08, 0, 0.1 + postH - 0.06, d / 2 - 0.16, acc);
-      box(content, 0.08, 0.08, d - 0.2, -(w / 2 - 0.16), 0.1 + postH - 0.06, 0, acc);
-      box(content, 0.08, 0.08, d - 0.2, w / 2 - 0.16, 0.1 + postH - 0.06, 0, acc);
-      // Toit de paille : cone + frange + faîtière
-      const roofR = Math.max(w, d) * 0.74;
-      const roofH = 0.98;
-      const roofBaseY = 0.1 + postH - 0.02;
-      add(content, new THREE.ConeGeometry(roofR, roofH, 28), main, 0, roofBaseY + roofH / 2, 0);
-      add(
-        content,
-        new THREE.CylinderGeometry(roofR * 0.985, roofR * 0.985, 0.16, 28, 1, true),
-        main,
-        0,
-        roofBaseY - 0.02,
-        0
+      // Ceinture haute (poutres périphériques)
+      const beamY = baseH + postH - 0.05;
+      box(content, w - margin * 2, 0.08, 0.08, 0, beamY, -(d / 2 - margin), acc);
+      box(content, w - margin * 2, 0.08, 0.08, 0, beamY, d / 2 - margin, acc);
+      box(content, 0.08, 0.08, d - margin * 2, -(w / 2 - margin), beamY, 0, acc);
+      box(content, 0.08, 0.08, d - margin * 2, w / 2 - margin, beamY, 0, acc);
+
+      const roofMat = helpers.mat(
+        new THREE.MeshStandardMaterial({
+          color: safeColor(item.color, '#c9a35a'),
+          roughness: 0.97,
+          metalness: 0,
+          flatShading: true
+        })
       );
-      add(content, new THREE.SphereGeometry(0.08, 10, 8), acc, 0, roofBaseY + roofH, 0);
-      // Petit comptoir intérieur
-      box(content, 1.4, 0.78, 0.42, 0, 0.1 + 0.39, -(d / 2 - 0.55), acc);
-      box(content, 1.5, 0.05, 0.5, 0, 0.1 + 0.8, -(d / 2 - 0.55), main);
-      content.scale.set(item.width / w, item.height / h, item.depth / d);
+
+      if (shape === 'round') {
+        // Toit de paille conique facetté + frange + faîtière
+        const roofR = Math.max(w, d) * 0.7;
+        add(content, new THREE.ConeGeometry(roofR, roofH, 18), roofMat, 0, roofBaseY + roofH / 2, 0);
+        add(
+          content,
+          new THREE.CylinderGeometry(roofR * 0.985, roofR * 0.985, 0.16, 28, 1, true),
+          roofMat,
+          0,
+          roofBaseY - 0.02,
+          0
+        );
+        add(content, new THREE.SphereGeometry(0.075, 10, 8), acc, 0, roofBaseY + roofH, 0);
+      } else {
+        // Toit pyramidal / en croupe : pyramide 4 pans étirée aux dimensions du kiosque
+        const roofGeo = new THREE.ConeGeometry(1, roofH, 4, 1);
+        roofGeo.rotateY(Math.PI / 4);
+        const roofMesh = new THREE.Mesh(helpers.geo(roofGeo), roofMat);
+        roofMesh.position.set(0, roofBaseY + roofH / 2, 0);
+        const halfSpanX = (w / 2) * 1.13;
+        const halfSpanZ = (d / 2) * 1.13;
+        roofMesh.scale.set(halfSpanX / Math.SQRT1_2, 1, halfSpanZ / Math.SQRT1_2);
+        roofMesh.castShadow = true;
+        roofMesh.receiveShadow = true;
+        content.add(roofMesh);
+        // Bords de toiture (avant/arrière + côtés)
+        const eave = 0.055;
+        box(content, w * 1.02, eave, eave, 0, roofBaseY, -d * 0.49, acc);
+        box(content, w * 1.02, eave, eave, 0, roofBaseY, d * 0.49, acc);
+        box(content, eave, eave, d * 1.02, -w * 0.49, roofBaseY, 0, acc);
+        box(content, eave, eave, d * 1.02, w * 0.49, roofBaseY, 0, acc);
+        add(content, new THREE.SphereGeometry(0.075, 10, 8), acc, 0, roofBaseY + roofH, 0);
+      }
+
+      // Petit comptoir intérieur sur la face arrière
+      const counterW = Math.min(w * 0.62, 1.8);
+      const counterD = Math.min(0.45, d * 0.2);
+      const counterH = Math.min(0.85, h * 0.32);
+      const counterZ = -(d / 2 - margin - counterD / 2 - 0.04);
+      box(content, counterW, counterH, counterD, 0, baseH + counterH / 2, counterZ, acc);
+      box(
+        content,
+        counterW + 0.1,
+        0.05,
+        counterD + 0.08,
+        0,
+        baseH + counterH + 0.025,
+        counterZ,
+        main
+      );
       break;
     }
 
@@ -664,6 +754,309 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       content.scale.multiply(
         new THREE.Vector3(item.width / 0.55, item.height / canonH, item.depth / 0.5)
       );
+      break;
+    }
+
+    case 'flowerpot': {
+      const style = item.decorStyle ?? 'round';
+      const w = Math.max(0.2, item.width);
+      const d = Math.max(0.2, item.depth);
+      const h = Math.max(0.3, item.height);
+      const leafMat = getMat('#3f7d46', { rough: 0.86, metal: 0 });
+      const leafLight = getMat('#5da35a', { rough: 0.84, metal: 0 });
+      const flowerMat = acc;
+      const soil = dark;
+      const potH =
+        style === 'long'
+          ? Math.min(0.46, Math.max(0.18, h * 0.42))
+          : Math.min(0.55, Math.max(0.22, h * 0.38));
+      const plantH = Math.max(0.14, h - potH);
+      const addShrub = (x: number, z: number, scale: number) => {
+        const cy = potH + plantH * 0.46;
+        add(
+          content,
+          new THREE.SphereGeometry(Math.min(0.2, plantH * 0.42, scale), 10, 8),
+          leafMat,
+          x,
+          cy,
+          z
+        ).scale.set(1, 1.1, 1);
+        add(
+          content,
+          new THREE.SphereGeometry(Math.min(0.13, plantH * 0.3, scale), 8, 6),
+          leafLight,
+          x + scale * 0.45,
+          cy - plantH * 0.12,
+          z + scale * 0.25
+        );
+        add(
+          content,
+          new THREE.SphereGeometry(Math.min(0.075, plantH * 0.16, scale * 0.5), 8, 6),
+          flowerMat,
+          x - scale * 0.38,
+          cy + plantH * 0.2,
+          z - scale * 0.22
+        );
+        add(
+          content,
+          new THREE.SphereGeometry(Math.min(0.06, plantH * 0.13, scale * 0.42), 8, 6),
+          flowerMat,
+          x + scale * 0.15,
+          cy + plantH * 0.34,
+          z - scale * 0.3
+        );
+      };
+
+      if (style === 'long') {
+        box(content, w * 0.96, potH, d * 0.9, 0, potH / 2, 0, main);
+        box(content, w * 0.99, 0.05, d * 0.94, 0, potH - 0.025, 0, acc);
+        box(content, w * 0.9, 0.02, d * 0.82, 0, potH + 0.005, 0, soil);
+        const count = Math.max(2, Math.min(10, Math.round(w / 0.3)));
+        for (let i = 0; i < count; i += 1) {
+          const t = count === 1 ? 0.5 : i / (count - 1);
+          const x = -w * 0.36 + t * w * 0.72;
+          addShrub(x, ((i % 3) - 1) * d * 0.13, Math.max(0.11, Math.min(0.18, d * 0.3)));
+        }
+      } else if (style === 'square') {
+        const side = Math.min(w, d);
+        box(content, side * 0.86, potH, side * 0.86, 0, potH / 2, 0, main);
+        box(content, side * 0.94, 0.055, side * 0.94, 0, potH - 0.027, 0, acc);
+        box(content, side * 0.78, 0.02, side * 0.78, 0, potH + 0.005, 0, soil);
+        addShrub(0, 0, Math.min(0.2, side * 0.3, plantH * 0.45));
+        addShrub(side * 0.2, -side * 0.12, Math.min(0.15, side * 0.22, plantH * 0.35));
+      } else {
+        const r = Math.min(w, d) * 0.5;
+        cyl(content, r * 0.72, r * 0.9, potH, 0, potH / 2, 0, main, 20);
+        add(content, new THREE.TorusGeometry(r * 0.88, 0.028, 8, 24), acc, 0, potH - 0.02, 0, Math.PI / 2, 0, 0);
+        cyl(content, r * 0.78, r * 0.78, 0.02, 0, potH + 0.005, 0, soil, 18);
+        addShrub(0, 0, Math.min(0.21, r * 0.42, plantH * 0.48));
+        addShrub(r * 0.22, r * 0.12, Math.min(0.14, r * 0.28, plantH * 0.34));
+      }
+      break;
+    }
+
+    case 'lamp': {
+      const style = item.decorStyle ?? 'floor';
+      const h = Math.max(0.4, item.height);
+      const w = Math.max(0.15, item.width);
+      const litMat = helpers.mat(
+        new THREE.MeshStandardMaterial({
+          color: safeColor(item.accent, '#ffd66b'),
+          emissive: safeColor(item.accent, '#ffd66b'),
+          emissiveIntensity: 1.7,
+          roughness: 0.32,
+          metalness: 0.05
+        })
+      );
+      const shadeMat = helpers.mat(
+        new THREE.MeshStandardMaterial({
+          color: safeColor(item.color, '#2b241d'),
+          roughness: 0.82,
+          metalness: 0.05,
+          side: THREE.DoubleSide
+        })
+      );
+      if (style === 'spot') {
+        // Projecteur sur pied : trépied + tête orientée vers le bas
+        const hubY = h * 0.52;
+        for (let i = 0; i < 3; i += 1) {
+          const a = (i * Math.PI * 2) / 3;
+          rod(
+            content,
+            new THREE.Vector3(0, hubY, 0),
+            new THREE.Vector3(Math.sin(a) * w * 0.55, 0.02, Math.cos(a) * w * 0.55),
+            0.018,
+            main,
+            8
+          );
+        }
+        cyl(content, 0.02, 0.024, h * 0.22, 0, hubY + h * 0.11, 0, main, 10);
+        const headY = h * 0.86;
+        const head = new THREE.Group();
+        head.position.set(0, headY, 0);
+        head.rotation.x = 0.85;
+        content.add(head);
+        add(head, new THREE.CylinderGeometry(0.075, 0.11, 0.24, 14), main, 0, 0, 0);
+        add(head, new THREE.CylinderGeometry(0.085, 0.085, 0.025, 14), litMat, 0, 0.12, 0);
+        const light = new THREE.PointLight(new THREE.Color(item.accent), 7, Math.max(4, h * 2.5), 2);
+        light.position.set(0, headY - 0.25, 0.35);
+        content.add(light);
+      } else {
+        // Lampadaire : socle lourd, mât, abat-jour et ampoule émissive
+        cyl(content, Math.min(0.21, w * 0.42), Math.min(0.24, w * 0.5), 0.045, 0, 0.0225, 0, main, 20);
+        const poleH = h * 0.72;
+        cyl(content, 0.02, 0.026, poleH, 0, 0.045 + poleH / 2, 0, main, 12);
+        const shadeY = 0.045 + poleH + 0.1;
+        add(
+          content,
+          new THREE.CylinderGeometry(0.13, 0.25, 0.28, 22, 1, true),
+          shadeMat,
+          0,
+          shadeY,
+          0
+        );
+        add(content, new THREE.SphereGeometry(0.065, 12, 10), litMat, 0, shadeY - 0.03, 0);
+        add(content, new THREE.CylinderGeometry(0.045, 0.045, 0.02, 12), main, 0, shadeY + 0.15, 0);
+        const light = new THREE.PointLight(new THREE.Color(item.accent), 6, Math.max(4, h * 2.2), 2);
+        light.position.set(0, shadeY + 0.02, 0);
+        content.add(light);
+      }
+      break;
+    }
+
+    case 'garland': {
+      const style = item.decorStyle ?? 'lights';
+      const span = Math.max(0.4, item.width);
+      const sag = Math.max(0.05, item.depth);
+      const topH = Math.max(0.4, item.height);
+      const a = new THREE.Vector3(-span / 2, topH, 0);
+      const b = new THREE.Vector3(span / 2, topH, 0);
+      const ctrlY = Math.max(0.02, topH - 2 * sag);
+      const curve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3(0, ctrlY, 0), b);
+
+      const cableMat =
+        style === 'foliage' ? getMat('#3f7d46', { rough: 0.86, metal: 0 }) : main;
+      add(
+        content,
+        new THREE.TubeGeometry(curve, 32, style === 'foliage' ? 0.026 : 0.012, 6, false),
+        cableMat
+      );
+      for (const p of [a, b]) {
+        add(content, new THREE.SphereGeometry(0.045, 10, 8), acc, p.x, p.y, p.z);
+      }
+
+      if (style === 'flags') {
+        const count = Math.max(3, Math.min(18, Math.round(span / 0.36)));
+        const flagShape = new THREE.Shape();
+        flagShape.moveTo(-0.085, 0);
+        flagShape.lineTo(0.085, 0);
+        flagShape.lineTo(0, -0.2);
+        flagShape.closePath();
+        const flagGeo = helpers.geo(new THREE.ShapeGeometry(flagShape));
+        const matA = helpers.mat(
+          new THREE.MeshStandardMaterial({
+            color: safeColor(item.accent, '#ffc300'),
+            roughness: 0.76,
+            side: THREE.DoubleSide
+          })
+        );
+        const matB = helpers.mat(
+          new THREE.MeshStandardMaterial({
+            color: safeColor('#f2ede2'),
+            roughness: 0.76,
+            side: THREE.DoubleSide
+          })
+        );
+        for (let i = 0; i < count; i += 1) {
+          const t = (i + 0.5) / count;
+          const p = curve.getPoint(t);
+          const mesh = new THREE.Mesh(flagGeo, i % 2 === 0 ? matA : matB);
+          mesh.position.set(p.x, p.y - 0.01, 0.01);
+          mesh.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.06;
+          mesh.castShadow = true;
+          content.add(mesh);
+        }
+      } else if (style === 'foliage') {
+        const count = Math.max(6, Math.min(52, Math.round(span / 0.17)));
+        const leafGeo = helpers.geo(new THREE.IcosahedronGeometry(1, 0));
+        const leafA = getMat('#3f7d46', { rough: 0.88, metal: 0 });
+        const leafB = getMat('#5da35a', { rough: 0.86, metal: 0 });
+        for (let i = 0; i < count; i += 1) {
+          const t = (i + 0.5) / count;
+          const p = curve.getPoint(t);
+          const side = i % 2 === 0 ? 1 : -1;
+          const mesh = new THREE.Mesh(leafGeo, i % 3 === 0 ? leafB : leafA);
+          mesh.position.set(
+            p.x + side * 0.035,
+            p.y + (i % 3 === 0 ? 0.02 : -0.045),
+            side * 0.035
+          );
+          mesh.rotation.set(0.4 * i, 0.8 * i, 0.2 * i);
+          mesh.scale.set(0.085, 0.13, 0.07);
+          mesh.castShadow = true;
+          content.add(mesh);
+          if (i % 6 === 2) {
+            add(content, new THREE.SphereGeometry(0.048, 8, 6), acc, p.x - side * 0.04, p.y + 0.035, 0.02);
+          }
+        }
+      } else {
+        // Guirlande lumineuse : douilles + ampoules émissives le long de la chaînette
+        const count = Math.max(4, Math.min(26, Math.round(span / 0.3)));
+        const litMat = helpers.mat(
+          new THREE.MeshStandardMaterial({
+            color: safeColor(item.accent, '#ffc300'),
+            emissive: safeColor(item.accent, '#ffc300'),
+            emissiveIntensity: 1.8,
+            roughness: 0.3
+          })
+        );
+        for (let i = 0; i < count; i += 1) {
+          const t = (i + 0.5) / count;
+          const p = curve.getPoint(t);
+          cyl(content, 0.02, 0.026, 0.055, p.x, p.y - 0.035, 0, dark, 8);
+          add(content, new THREE.SphereGeometry(0.05, 10, 8), litMat, p.x, p.y - 0.095, 0);
+        }
+      }
+      break;
+    }
+
+    case 'kakemono': {
+      const w = Math.max(0.3, item.width);
+      const d = Math.max(0.2, item.depth);
+      const h = Math.max(0.8, item.height);
+      const fabricBottom = 0.24;
+      const fabricH = Math.max(0.25, h - fabricBottom - 0.06);
+      // Pieds croisés + mâts latéraux
+      box(content, Math.min(w + 0.24, 1.4), 0.05, 0.07, 0, 0.025, 0, acc);
+      for (const sx of [-1, 1]) {
+        box(content, 0.07, 0.05, d, sx * w * 0.3, 0.025, 0, acc);
+        cyl(content, 0.022, 0.026, h, sx * (w / 2 + 0.055), h / 2, 0, acc, 10);
+      }
+      // Barres haute et basse
+      box(content, w + 0.16, 0.045, 0.045, 0, h - 0.025, 0, acc);
+      box(content, w + 0.16, 0.045, 0.045, 0, fabricBottom - 0.025, 0, acc);
+      // Toile (fond couleur principale) + visuel recto/verso
+      box(content, w, fabricH, 0.022, 0, fabricBottom + fabricH / 2, 0, main);
+      addFabricImage(content, item.decorAssetId, w, fabricH, fabricBottom + fabricH / 2, item.color);
+      break;
+    }
+
+    case 'banner': {
+      const w = Math.max(0.4, item.width);
+      const bh = Math.max(0.25, item.height);
+      const elev = Math.max(0.15, item.depth);
+      const centerY = elev + bh / 2;
+      // Câble supérieur tendu entre deux points (avec flèche)
+      const cableY = elev + bh + 0.42;
+      const span = w + 0.5;
+      const a = new THREE.Vector3(-span / 2, cableY, 0);
+      const b = new THREE.Vector3(span / 2, cableY, 0);
+      const cable = new THREE.QuadraticBezierCurve3(
+        a,
+        new THREE.Vector3(0, cableY - 0.32, 0),
+        b
+      );
+      add(content, new THREE.TubeGeometry(cable, 24, 0.012, 6, false), acc);
+      for (const p of [a, b]) {
+        add(content, new THREE.SphereGeometry(0.045, 10, 8), acc, p.x, p.y, p.z);
+      }
+      // Cordons de suspension jusqu'aux coins hauts de la bannière
+      for (const sx of [-1, 1]) {
+        const anchor = cable.getPoint(sx < 0 ? 0.16 : 0.84);
+        rod(
+          content,
+          new THREE.Vector3(sx * w * 0.46, elev + bh, 0),
+          new THREE.Vector3(anchor.x, anchor.y, 0),
+          0.011,
+          metal,
+          6
+        );
+      }
+      // Barres + toile + visuel
+      box(content, w + 0.08, 0.04, 0.04, 0, elev + bh, 0, acc);
+      box(content, w + 0.08, 0.04, 0.04, 0, elev, 0, acc);
+      box(content, w, bh, 0.022, 0, centerY, 0, main);
+      addFabricImage(content, item.decorAssetId, w, bh, centerY, item.color);
       break;
     }
 

@@ -142,10 +142,18 @@ export type FurnitureKind =
   | 'swing'
   | 'figure'
   | 'carpet'
-  | 'stanchion';
+  | 'stanchion'
+  | 'flowerpot'
+  | 'lamp'
+  | 'garland'
+  | 'kakemono'
+  | 'banner';
+
+export type DecorStyle = 'round' | 'square' | 'long' | 'floor' | 'spot' | 'lights' | 'flags' | 'foliage';
 
 export type TableShape = 'rect' | 'round' | 'oval';
 export type FigureVariant = 'woman' | 'man' | 'child';
+export type PailloteShape = 'round' | 'square' | 'rect';
 export type BrandMode = 'none' | 'letter' | 'logo';
 
 /** Marquage d'une face latérale de pilier : lettre(s) ou logo, ou rien. */
@@ -174,6 +182,12 @@ export interface FurnitureItem {
   levels?: number;
   /** Figurant : femme (pagne), homme (boubou), enfant. */
   variant?: FigureVariant;
+  /** Paillote : toiture circulaire, carrée ou rectangulaire. */
+  pailloteShape?: PailloteShape;
+  /** Décoration : variante de pot, lumière, guirlande. */
+  decorStyle?: DecorStyle;
+  /** Kakémono / logo suspendu : visuel ou logo affiché (asset de la bibliothèque). */
+  decorAssetId?: string | null;
   /** Cube : marquage lettre ou logo répété sur les 6 faces. */
   brandMode?: BrandMode;
   brandText?: string;

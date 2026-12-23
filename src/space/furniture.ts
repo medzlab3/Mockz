@@ -3,10 +3,12 @@
 // ─────────────────────────────────────────────────────────────
 
 import {
+  DecorStyle,
   FigureVariant,
   FreePanelItem,
   FurnitureItem,
   FurnitureKind,
+  PailloteShape,
   PillarFaceBrand,
   TableShape
 } from './types';
@@ -15,7 +17,7 @@ export interface FurnitureSpec {
   kind: FurnitureKind;
   label: string;
   hint: string;
-  group: 'mobilier' | 'scene' | 'circulation';
+  group: 'mobilier' | 'scene' | 'circulation' | 'decor';
   defaults: {
     width: number;
     depth: number;
@@ -26,6 +28,8 @@ export interface FurnitureSpec {
     chairs?: number;
     levels?: number;
     variant?: FigureVariant;
+    pailloteShape?: PailloteShape;
+    decorStyle?: DecorStyle;
     posts?: number;
   };
 }
@@ -84,9 +88,16 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
   paillote: {
     kind: 'paillote',
     label: 'Paillote',
-    hint: 'Kiosque à toit de paille sur poteaux',
+    hint: 'Kiosque à toit de paille sur poteaux — circulaire, carrée ou rectangulaire',
     group: 'scene',
-    defaults: { width: 2.6, depth: 2.6, height: 2.9, color: '#c9a35a', accent: '#6b4a2f' }
+    defaults: {
+      width: 2.6,
+      depth: 2.6,
+      height: 2.9,
+      color: '#c9a35a',
+      accent: '#6b4a2f',
+      pailloteShape: 'round'
+    }
   },
   bike: {
     kind: 'bike',
@@ -121,6 +132,75 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
       color: '#e0762c',
       accent: '#1f8a8a',
       variant: 'woman'
+    }
+  },
+  flowerpot: {
+    kind: 'flowerpot',
+    label: 'Pot de fleurs',
+    hint: 'Pot rond, bac carré ou jardinière fleurie',
+    group: 'decor',
+    defaults: {
+      width: 0.6,
+      depth: 0.6,
+      height: 1.15,
+      color: '#b5653c',
+      accent: '#3f8a4f',
+      decorStyle: 'round'
+    }
+  },
+  lamp: {
+    kind: 'lamp',
+    label: 'Lumière',
+    hint: 'Lampadaire ou projecteur sur pied',
+    group: 'decor',
+    defaults: {
+      width: 0.5,
+      depth: 0.5,
+      height: 1.7,
+      color: '#2b241d',
+      accent: '#ffd66b',
+      decorStyle: 'floor'
+    }
+  },
+  garland: {
+    kind: 'garland',
+    label: 'Guirlande',
+    hint: 'Lumineuse, fanions ou végétale — tendue d’un point à l’autre',
+    group: 'decor',
+    defaults: {
+      width: 3.2,
+      depth: 0.35,
+      height: 2.8,
+      color: '#3b2f1f',
+      accent: '#ffc300',
+      decorStyle: 'lights'
+    }
+  },
+  kakemono: {
+    kind: 'kakemono',
+    label: 'Kakémono',
+    hint: 'Toile verticale sur pied avec visuel ou logo',
+    group: 'decor',
+    defaults: {
+      width: 0.85,
+      depth: 0.5,
+      height: 2.0,
+      color: '#f4efe4',
+      accent: '#2b241d',
+      decorStyle: 'round'
+    }
+  },
+  banner: {
+    kind: 'banner',
+    label: 'Logo suspendu',
+    hint: 'Image ou logo tendu entre deux points',
+    group: 'decor',
+    defaults: {
+      width: 1.6,
+      depth: 2.2,
+      height: 0.8,
+      color: '#f4efe4',
+      accent: '#2b241d'
     }
   },
   carpet: {
@@ -158,6 +238,11 @@ export const FURNITURE_ORDER: FurnitureKind[] = [
   'foosball',
   'swing',
   'figure',
+  'flowerpot',
+  'lamp',
+  'garland',
+  'kakemono',
+  'banner',
   'carpet',
   'stanchion'
 ];
@@ -219,6 +304,9 @@ export function createFurnitureItem(
     ...(d.chairs !== undefined ? { chairs: d.chairs } : {}),
     ...(d.levels !== undefined ? { levels: d.levels } : {}),
     ...(d.variant ? { variant: d.variant } : {}),
+    ...(d.pailloteShape ? { pailloteShape: d.pailloteShape } : {}),
+    ...(d.decorStyle ? { decorStyle: d.decorStyle } : {}),
+    ...(kind === 'kakemono' || kind === 'banner' ? { decorAssetId: null } : {}),
     ...(d.posts !== undefined ? { posts: d.posts } : {}),
     ...(kind === 'cube' || kind === 'pillar'
       ? { brandMode: 'none' as const, brandText: kind === 'pillar' ? 'A' : 'M', brandAssetId: null }
@@ -282,6 +370,16 @@ export function furnitureLimits(kind: FurnitureKind): {
       return { minW: 0.8, maxW: 8, minD: 0.2, maxD: 1, minH: 0.3, maxH: 1.4 };
     case 'swing':
       return { minW: 1.4, maxW: 3.6, minD: 0.9, maxD: 2.2, minH: 1.7, maxH: 3 };
+    case 'flowerpot':
+      return { minW: 0.2, maxW: 3.2, minD: 0.2, maxD: 3.2, minH: 0.3, maxH: 4.5 };
+    case 'lamp':
+      return { minW: 0.15, maxW: 2.2, minD: 0.15, maxD: 2.2, minH: 0.4, maxH: 6 };
+    case 'garland':
+      return { minW: 0.8, maxW: 16, minD: 0.05, maxD: 1.5, minH: 0.4, maxH: 10 };
+    case 'kakemono':
+      return { minW: 0.3, maxW: 4.5, minD: 0.2, maxD: 1.5, minH: 0.8, maxH: 5 };
+    case 'banner':
+      return { minW: 0.4, maxW: 10, minD: 0.2, maxD: 6, minH: 0.25, maxH: 4 };
     case 'shelf':
       return { minW: 0.5, maxW: 3.5, minD: 0.2, maxD: 0.8, minH: 0.6, maxH: 3.2 };
     case 'vitrine':

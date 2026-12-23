@@ -165,6 +165,14 @@ describe('nouveaux éléments : pilier cube, tapis, barrière cordes, balançoir
     expect(FURNITURE_SPECS.stanchion.defaults.accent.toLowerCase()).toBe('#c0392b');
     const carpet = createFurnitureItem('carpet', 't1');
     expect(carpet.depth).toBeGreaterThan(1);
+    const paillote = createFurnitureItem('paillote', 'pa1');
+    expect(paillote.pailloteShape).toBe('round');
+    const kakemono = createFurnitureItem('kakemono', 'km1');
+    expect(kakemono.decorAssetId).toBeNull();
+    const banner = createFurnitureItem('banner', 'bn1');
+    expect(banner.decorAssetId).toBeNull();
+    const garland = createFurnitureItem('garland', 'gl1');
+    expect(garland.decorStyle).toBe('lights');
     const swing = createFurnitureItem('swing', 'sw1');
     expect(swing.width).toBeGreaterThanOrEqual(2);
   });
