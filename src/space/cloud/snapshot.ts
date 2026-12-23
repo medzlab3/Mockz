@@ -82,6 +82,9 @@ export function referencedAssetIds(source: AssetSource): string[] {
     if (fp.visual?.assetId) ids.add(fp.visual.assetId);
     if (fp.outerVisual?.assetId) ids.add(fp.outerVisual.assetId);
   }
+  for (const fur of source.furniture || []) {
+    if (fur.brandMode === 'logo' && fur.brandAssetId) ids.add(fur.brandAssetId);
+  }
   const known = source.assets ? new Set(source.assets.map((a) => a.id)) : null;
   return Array.from(ids)
     .filter((id) => !known || known.has(id))

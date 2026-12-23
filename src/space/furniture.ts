@@ -8,7 +8,7 @@ export interface FurnitureSpec {
   kind: FurnitureKind;
   label: string;
   hint: string;
-  group: 'mobilier' | 'scene';
+  group: 'mobilier' | 'scene' | 'circulation';
   defaults: {
     width: number;
     depth: number;
@@ -19,6 +19,7 @@ export interface FurnitureSpec {
     chairs?: number;
     levels?: number;
     variant?: FigureVariant;
+    posts?: number;
   };
 }
 
@@ -62,9 +63,16 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
   cube: {
     kind: 'cube',
     label: 'Cube',
-    hint: 'Cube plein, couleur unie',
+    hint: 'Cube plein, lettre ou logo sur toutes les faces',
     group: 'mobilier',
     defaults: { width: 0.6, depth: 0.6, height: 0.6, color: '#ffc300', accent: '#17130c' }
+  },
+  pillar: {
+    kind: 'pillar',
+    label: 'Pilier cube',
+    hint: 'Cube haut de signalétique (lettre ou logo sur toutes les faces)',
+    group: 'mobilier',
+    defaults: { width: 0.5, depth: 0.5, height: 2.2, color: '#ffc300', accent: '#17130c' }
   },
   paillote: {
     kind: 'paillote',
@@ -87,6 +95,13 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
     group: 'scene',
     defaults: { width: 1.5, depth: 0.82, height: 0.9, color: '#7a4a2b', accent: '#2f7d46' }
   },
+  swing: {
+    kind: 'swing',
+    label: 'Balançoire 2 places',
+    hint: 'Balançoire banc 2 places sur portique bois',
+    group: 'scene',
+    defaults: { width: 2.2, depth: 1.3, height: 2.2, color: '#c9a35a', accent: '#2f7d46' }
+  },
   figure: {
     kind: 'figure',
     label: 'Figurant',
@@ -100,6 +115,27 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
       accent: '#1f8a8a',
       variant: 'woman'
     }
+  },
+  carpet: {
+    kind: 'carpet',
+    label: 'Tapis',
+    hint: 'Tapis de sol posé à l’entrée, longueur réglable',
+    group: 'circulation',
+    defaults: { width: 1.6, depth: 3, height: 0.015, color: '#8f2f2a', accent: '#ffc300' }
+  },
+  stanchion: {
+    kind: 'stanchion',
+    label: 'Barrière cordes',
+    hint: 'Piliers à corde rouge pour faire circuler le public',
+    group: 'circulation',
+    defaults: {
+      width: 2.4,
+      depth: 0.4,
+      height: 0.95,
+      color: '#c9a54a',
+      accent: '#c0392b',
+      posts: 4
+    }
   }
 };
 
@@ -109,10 +145,14 @@ export const FURNITURE_ORDER: FurnitureKind[] = [
   'counter',
   'vitrine',
   'cube',
+  'pillar',
   'paillote',
   'bike',
   'foosball',
-  'figure'
+  'swing',
+  'figure',
+  'carpet',
+  'stanchion'
 ];
 
 export function createFurnitureItem(
@@ -139,6 +179,10 @@ export function createFurnitureItem(
     ...(d.chairs !== undefined ? { chairs: d.chairs } : {}),
     ...(d.levels !== undefined ? { levels: d.levels } : {}),
     ...(d.variant ? { variant: d.variant } : {}),
+    ...(d.posts !== undefined ? { posts: d.posts } : {}),
+    ...(kind === 'cube' || kind === 'pillar'
+      ? { brandMode: 'none' as const, brandText: kind === 'pillar' ? 'A' : 'M', brandAssetId: null }
+      : {}),
     label: spec.label
   };
 }
@@ -187,6 +231,14 @@ export function furnitureLimits(kind: FurnitureKind): {
       return { minW: 1.0, maxW: 2.2, minD: 0.55, maxD: 1.2, minH: 0.65, maxH: 1.15 };
     case 'cube':
       return { minW: 0.2, maxW: 2.5, minD: 0.2, maxD: 2.5, minH: 0.2, maxH: 2.5 };
+    case 'pillar':
+      return { minW: 0.2, maxW: 1.5, minD: 0.2, maxD: 1.5, minH: 0.2, maxH: 5 };
+    case 'carpet':
+      return { minW: 0.4, maxW: 8, minD: 0.3, maxD: 20, minH: 0.005, maxH: 0.05 };
+    case 'stanchion':
+      return { minW: 0.8, maxW: 8, minD: 0.2, maxD: 1, minH: 0.7, maxH: 1.4 };
+    case 'swing':
+      return { minW: 1.4, maxW: 3.6, minD: 0.9, maxD: 2.2, minH: 1.7, maxH: 3 };
     case 'shelf':
       return { minW: 0.5, maxW: 3.5, minD: 0.2, maxD: 0.8, minH: 0.6, maxH: 3.2 };
     case 'vitrine':

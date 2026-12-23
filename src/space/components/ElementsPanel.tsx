@@ -1,14 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Armchair,
   Bike,
   Box,
+  Columns3,
   Copy,
+  Fence,
   Goal,
   Image as ImageIcon,
   Layers,
   PanelsTopLeft,
   RotateCcw,
   RotateCw,
+  SquareDashed,
   Store,
   Table2,
   Trash2,
@@ -18,9 +22,11 @@ import {
 } from 'lucide-react';
 import {
   AssetMeta,
+  BrandMode,
   FreePanelItem,
   FurnitureItem,
   FurnitureKind,
+  PanelShapeKind,
   SpaceProject,
   TableShape,
   FigureVariant
@@ -33,6 +39,8 @@ import {
   furnitureLimits
 } from '../furniture';
 import { resolveVenue } from '../geometry/room';
+import { entranceCarpetPlacement } from '../geometry/placement';
+import { PANEL_SHAPE_LABELS, PANEL_SHAPE_ORDER } from '../geometry/panelShapes';
 import { makePanelVisual } from '../geometry/panels';
 import {
   PANEL_MATERIAL_ORDER,
@@ -66,10 +74,14 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   counter: Store,
   vitrine: PanelsTopLeft,
   cube: Box,
+  pillar: Columns3,
   paillote: TreePalm,
   bike: Bike,
   foosball: Goal,
-  figure: Users
+  swing: Armchair,
+  figure: Users,
+  carpet: SquareDashed,
+  stanchion: Fence
 };
 
 const QUICK_COLORS = [
@@ -198,7 +210,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   selectedElement,
   onSelectElement
 }) => {
-  const [pickerTarget, setPickerTarget] = useState<'inner' | 'outer' | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'inner' | 'outer' | 'brand' | null>(null);
   const [importing, setImporting] = useState(false);
 
   const furniture = useMemo(() => project.furniture ?? [], [project.furniture]);
@@ -217,8 +229,21 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const addFurniture = (kind: FurnitureKind) => {
     const id = makeId('fur');
     const spec = FURNITURE_SPECS[kind];
-    const spot = freeSpot(project, spec.defaults.width, spec.defaults.depth);
-    const item = createFurnitureItem(kind, id, spot.x, spot.z, 0);
+    let x: number;
+    let z: number;
+    let rotation = 0;
+    if (kind === 'carpet') {
+      // Tapis posé automatiquement au seuil de l'entrée, dans l'axe de la porte
+      const spot = entranceCarpetPlacement(project.venue, spec.defaults.depth, spec.defaults.width);
+      x = spot.x;
+      z = spot.z;
+      rotation = spot.rotation;
+    } else {
+      const spot = freeSpot(project, spec.defaults.width, spec.defaults.depth);
+      x = spot.x;
+      z = spot.z;
+    }
+    const item = createFurnitureItem(kind, id, x, z, rotation);
     mutateProject((prev) => ({
       ...prev,
       furniture: [...(prev.furniture ?? []), item]
@@ -296,12 +321,22 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     }
   };
 
-  const openPicker = (face: 'inner' | 'outer') => {
-    if (!selectedFree) return;
-    setPickerTarget(face);
+  const openPicker = (target: 'inner' | 'outer' | 'brand') => {
+    if (target === 'brand') {
+      if (!selectedFurniture) return;
+    } else if (!selectedFree) {
+      return;
+    }
+    setPickerTarget(target);
   };
 
   const applyPickedAsset = (assetId: string) => {
+    if (pickerTarget === 'brand') {
+      if (!selectedFurniture) return;
+      updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: assetId });
+      setPickerTarget(null);
+      return;
+    }
     if (!selectedFree || !pickerTarget) return;
     const visual = makePanelVisual(assetId);
     updateFree(selectedFree.id, pickerTarget === 'inner' ? { visual } : { outerVisual: visual });
@@ -313,7 +348,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     try {
       const metas = await importFiles(files);
       const first = metas[0];
-      if (first && selectedFree && pickerTarget) {
+      if (!first) return;
+      if (pickerTarget === 'brand' && selectedFurniture) {
+        updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: first.id });
+        setPickerTarget(null);
+      } else if (first && selectedFree && pickerTarget) {
         const visual = makePanelVisual(first.id);
         updateFree(selectedFree.id, pickerTarget === 'inner' ? { visual } : { outerVisual: visual });
         setPickerTarget(null);
@@ -343,6 +382,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
+  const accentLabel =
+    selectedFurniture?.kind === 'carpet'
+      ? 'Accent (bordure, franges)'
+      : selectedFurniture?.kind === 'stanchion'
+        ? 'Accent (corde, bagues)'
+        : 'Accent (chaises, pieds, motifs)';
 
   return (
     <div className="pb-6">
@@ -375,6 +420,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 
         <section>
           <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+            Circulation &amp; sol
+          </h3>
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'circulation').map(
+              renderKindCard
+            )}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Stand
           </h3>
           <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -391,8 +447,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             </button>
           </div>
           <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-            Glissez un élément dans la vue 3D pour le déplacer au sol. Combinez panneaux libres,
-            comptoir, étagère, table et figurants pour monter un stand complet.
+            Glissez un élément dans la vue 3D pour le déplacer au sol, à l’intérieur comme en
+            dehors de l’enceinte. Le tapis se pose à l’entrée ; le cube et le pilier acceptent une
+            lettre ou un logo sur toutes leurs faces.
           </p>
         </section>
 
@@ -602,48 +659,216 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
+            {(selectedFurniture.kind === 'cube' || selectedFurniture.kind === 'pillar') && (
+              <div className="space-y-2">
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">
+                    Marquage sur toutes les faces
+                  </span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'none', label: 'Aucun' },
+                        { id: 'letter', label: 'Lettre' },
+                        { id: 'logo', label: 'Logo' }
+                      ]}
+                      value={selectedFurniture.brandMode ?? 'none'}
+                      onChange={(modeId) => {
+                        const mode = modeId as BrandMode;
+                        updateFurniture(selectedFurniture.id, { brandMode: mode });
+                        if (mode === 'logo' && !selectedFurniture.brandAssetId) {
+                          openPicker('brand');
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                {(selectedFurniture.brandMode ?? 'none') === 'letter' && (
+                  <div>
+                    <label className="text-[10px] font-semibold text-dark-400" htmlFor="brand-text">
+                      Lettre ou mot (6 caractères max)
+                    </label>
+                    <input
+                      id="brand-text"
+                      type="text"
+                      aria-label="Texte du marquage"
+                      maxLength={6}
+                      value={selectedFurniture.brandText ?? ''}
+                      onChange={(e) =>
+                        updateFurniture(selectedFurniture.id, {
+                          brandText: e.target.value.toUpperCase().slice(0, 6)
+                        })
+                      }
+                      placeholder="M"
+                      className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-center text-sm font-black uppercase tracking-[0.18em] text-dark-50 outline-none transition-colors focus:border-gold-400/60"
+                    />
+                  </div>
+                )}
+                {(selectedFurniture.brandMode ?? 'none') === 'logo' && (
+                  <div className="flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-900/50 p-1.5">
+                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dark-700/70 bg-dark-950">
+                      {selectedFurniture.brandAssetId &&
+                      assetData[selectedFurniture.brandAssetId] ? (
+                        <img
+                          src={assetData[selectedFurniture.brandAssetId]}
+                          alt=""
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <ImageIcon className="h-3.5 w-3.5 text-dark-500" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[10px] font-semibold text-dark-200">
+                        Logo du cube
+                      </span>
+                      <span className="block text-[9px] text-dark-400">
+                        {selectedFurniture.brandAssetId ? 'Logo appliqué' : 'Aucun logo choisi'}
+                      </span>
+                    </div>
+                    {selectedFurniture.brandAssetId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateFurniture(selectedFurniture.id, { brandAssetId: null })
+                        }
+                        className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+                      >
+                        Retirer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openPicker('brand')}
+                      className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                    >
+                      Choisir
+                    </button>
+                  </div>
+                )}
+                <p className="text-[10px] leading-relaxed text-dark-400">
+                  Le marquage est répété sur les six faces du{' '}
+                  {selectedFurniture.kind === 'pillar' ? 'pilier' : 'cube'}, sans déformation.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'stanchion' && (
+              <div className="space-y-1.5">
+                <Stepper
+                  label="Piliers"
+                  value={Math.max(2, Math.min(8, selectedFurniture.posts ?? 4))}
+                  min={2}
+                  max={8}
+                  onChange={(v) => updateFurniture(selectedFurniture.id, { posts: v })}
+                />
+                <p className="text-[10px] leading-relaxed text-dark-400">
+                  Une corde rouge relie automatiquement chaque pilier au suivant ; la largeur
+                  règle l’écartement de la file.
+                </p>
+              </div>
+            )}
+
             {/* Dimensions */}
-            <div className="grid grid-cols-3 gap-2">
-              <NumberField
-                label="Largeur"
-                value={selectedFurniture.width}
-                onChange={(v) =>
-                  updateFurniture(selectedFurniture.id, {
-                    width: Math.max(limits.minW, Math.min(limits.maxW, v))
-                  })
-                }
-                min={limits.minW}
-                max={limits.maxW}
-                unit="m"
-                decimals={2}
-              />
-              <NumberField
-                label="Profondeur"
-                value={selectedFurniture.depth}
-                onChange={(v) =>
-                  updateFurniture(selectedFurniture.id, {
-                    depth: Math.max(limits.minD, Math.min(limits.maxD, v))
-                  })
-                }
-                min={limits.minD}
-                max={limits.maxD}
-                unit="m"
-                decimals={2}
-              />
-              <NumberField
-                label="Hauteur"
-                value={selectedFurniture.height}
-                onChange={(v) =>
-                  updateFurniture(selectedFurniture.id, {
-                    height: Math.max(limits.minH, Math.min(limits.maxH, v))
-                  })
-                }
-                min={limits.minH}
-                max={limits.maxH}
-                unit="m"
-                decimals={2}
-              />
-            </div>
+            {selectedFurniture.kind === 'carpet' ? (
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField
+                  label="Largeur"
+                  value={selectedFurniture.width}
+                  onChange={(v) =>
+                    updateFurniture(selectedFurniture.id, {
+                      width: Math.max(limits.minW, Math.min(limits.maxW, v))
+                    })
+                  }
+                  min={limits.minW}
+                  max={limits.maxW}
+                  unit="m"
+                  decimals={2}
+                />
+                <NumberField
+                  label="Longueur"
+                  value={selectedFurniture.depth}
+                  onChange={(v) =>
+                    updateFurniture(selectedFurniture.id, {
+                      depth: Math.max(limits.minD, Math.min(limits.maxD, v))
+                    })
+                  }
+                  min={limits.minD}
+                  max={limits.maxD}
+                  unit="m"
+                  decimals={2}
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <NumberField
+                  label="Largeur"
+                  value={selectedFurniture.width}
+                  onChange={(v) =>
+                    updateFurniture(selectedFurniture.id, {
+                      width: Math.max(limits.minW, Math.min(limits.maxW, v))
+                    })
+                  }
+                  min={limits.minW}
+                  max={limits.maxW}
+                  unit="m"
+                  decimals={2}
+                />
+                <NumberField
+                  label="Profondeur"
+                  value={selectedFurniture.depth}
+                  onChange={(v) =>
+                    updateFurniture(selectedFurniture.id, {
+                      depth: Math.max(limits.minD, Math.min(limits.maxD, v))
+                    })
+                  }
+                  min={limits.minD}
+                  max={limits.maxD}
+                  unit="m"
+                  decimals={2}
+                />
+                <NumberField
+                  label="Hauteur"
+                  value={selectedFurniture.height}
+                  onChange={(v) =>
+                    updateFurniture(selectedFurniture.id, {
+                      height: Math.max(limits.minH, Math.min(limits.maxH, v))
+                    })
+                  }
+                  min={limits.minH}
+                  max={limits.maxH}
+                  unit="m"
+                  decimals={2}
+                />
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'carpet' && (
+              <div className="space-y-1.5">
+                <p className="text-[10px] leading-relaxed text-dark-400">
+                  Le tapis démarre au seuil de l’entrée et avance de la longueur choisie. Glissez-le
+                  pour le déplacer ailleurs, même dehors.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const spot = entranceCarpetPlacement(
+                      project.venue,
+                      selectedFurniture.depth,
+                      selectedFurniture.width
+                    );
+                    updateFurniture(selectedFurniture.id, {
+                      x: spot.x,
+                      z: spot.z,
+                      rotation: spot.rotation
+                    });
+                  }}
+                  className="w-full rounded-lg border border-gold-400/35 bg-gold-400/10 px-2 py-1.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                >
+                  Recentrer à l’entrée
+                </button>
+              </div>
+            )}
 
             {/* Position & rotation */}
             <div className="grid grid-cols-3 gap-2">
@@ -689,7 +914,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 presets={QUICK_COLORS}
               />
               <ColorField
-                label="Accent (chaises, pieds, motifs)"
+                label={accentLabel}
                 value={selectedFurniture.accent}
                 onChange={(hex) => updateFurniture(selectedFurniture.id, { accent: hex })}
                 presets={QUICK_COLORS}
@@ -773,6 +998,35 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 unit="m"
                 decimals={2}
               />
+            </div>
+
+            {/* Forme du panneau libre */}
+            <div>
+              <span className="text-[10px] font-semibold text-dark-400">Forme du panneau</span>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {PANEL_SHAPE_ORDER.map((s) => {
+                  const active = (selectedFree.shape ?? 'flat') === s;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => updateFree(selectedFree.id, { shape: s as PanelShapeKind })}
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                          : 'border-dark-700/70 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                      }`}
+                    >
+                      {PANEL_SHAPE_LABELS[s]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                Droit, zigzag accordéon, courbe, vague ou plié — la largeur et les points
+                d’accroche restent identiques.
+              </p>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -921,7 +1175,10 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       </div>
 
       <AssetPickerModal
-        open={!!selectedFree && !!pickerTarget}
+        open={
+          !!pickerTarget &&
+          (pickerTarget === 'brand' ? !!selectedFurniture : !!selectedFree)
+        }
         assets={project.assets}
         assetData={assetData}
         onPick={applyPickedAsset}

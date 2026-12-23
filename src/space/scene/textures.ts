@@ -289,6 +289,101 @@ function roundRectPath(
   ctx.closePath();
 }
 
+const cubeBrandCache = new Map<string, THREE.CanvasTexture>();
+
+export interface CubeBrandRequest {
+  mode: 'letter' | 'logo';
+  text?: string;
+  assetId?: string | null;
+  /** Couleur de fond du cube */
+  baseColor: string;
+  /** Couleur de la lettre */
+  color: string;
+  /** Rapport largeur/hauteur de la face (défaut 1) pour ne pas déformer la marque. */
+  aspect?: number;
+}
+
+/**
+ * Marquage d'un cube / pilier appliqué sur toutes ses faces :
+ * - letter : lettre(s) centrée(s) sur fond couleur du cube ;
+ * - logo : image de la bibliothèque centrée (contain) sur fond couleur du cube.
+ * Retourne null tant que l'image du logo n'est pas chargée.
+ */
+export function getCubeBrandTexture(req: CubeBrandRequest): THREE.CanvasTexture | null {
+  const letter = (req.text ?? '').trim().toUpperCase().slice(0, 6) || 'M';
+  const assetId = req.mode === 'logo' ? req.assetId ?? '' : '';
+  const img = req.mode === 'logo' ? (assetId ? imageCache.get(assetId) : undefined) : undefined;
+  if (req.mode === 'logo' && !img) return null;
+
+  const aspect = Math.max(0.2, Math.min(6, req.aspect ?? 1));
+  const key = `${req.mode}|${letter}|${assetId}|${req.baseColor}|${req.color}|${aspect.toFixed(2)}`;
+  const cached = cubeBrandCache.get(key);
+  if (cached) return cached;
+
+  const maxSide = 512;
+  const W = aspect >= 1 ? maxSide : Math.max(64, Math.round(maxSide * aspect));
+  const H = aspect >= 1 ? Math.max(64, Math.round(maxSide / aspect)) : maxSide;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = /^#[0-9a-fA-F]{6}$/.test(req.baseColor) ? req.baseColor : '#ffc300';
+  ctx.fillRect(0, 0, W, H);
+
+  // Fin liseré couleur accent pour asseoir la marque sur chaque face
+  ctx.strokeStyle = /^#[0-9a-fA-F]{6}$/.test(req.color) ? req.color : '#17130c';
+  ctx.lineWidth = Math.max(4, Math.min(W, H) * 0.025);
+  ctx.globalAlpha = 0.35;
+  const inset = Math.max(6, Math.min(W, H) * 0.035);
+  ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
+  ctx.globalAlpha = 1;
+
+  if (req.mode === 'letter') {
+    const family = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+    ctx.fillStyle = /^#[0-9a-fA-F]{6}$/.test(req.color) ? req.color : '#17130c';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let fontSize = Math.round(Math.min(W, H) * 0.72);
+    const maxW = W * 0.78;
+    const maxH = H * 0.72;
+    for (let i = 0; i < 14; i++) {
+      ctx.font = `900 ${fontSize}px ${family}`;
+      const w = ctx.measureText(letter).width;
+      const scale = Math.min(1, maxW / Math.max(1, w), maxH / Math.max(1, fontSize));
+      if (scale >= 0.999) break;
+      fontSize = Math.max(12, Math.floor(fontSize * Math.min(0.96, scale)));
+    }
+    ctx.font = `900 ${fontSize}px ${family}`;
+    ctx.fillText(letter, W / 2, H / 2 + Math.min(W, H) * 0.03);
+  } else if (img) {
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const box = Math.min(W, H) * 0.72;
+    const scale = Math.min(box / Math.max(1, iw), box / Math.max(1, ih));
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  if (cubeBrandCache.size > 60) {
+    const firstKey = cubeBrandCache.keys().next().value;
+    if (firstKey) {
+      cubeBrandCache.get(firstKey)?.dispose();
+      cubeBrandCache.delete(firstKey);
+    }
+  }
+  cubeBrandCache.set(key, tex);
+  return tex;
+}
+
 /** Badge numéroté (1, 2, 3…) affiché sur les faces des panneaux dans l'éditeur. */
 export function getPanelNumberTexture(n: number): THREE.CanvasTexture {
   const cached = numberTexCache.get(n);

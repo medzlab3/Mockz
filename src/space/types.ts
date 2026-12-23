@@ -65,12 +65,16 @@ export interface PanelVisual {
   alphaMode: 'substrate' | 'cutout';
 }
 
+export type PanelShapeKind = 'flat' | 'zigzag' | 'curve' | 'wave' | 'fold';
+
 export interface Panel {
   id: string;
   width: number;
   height: number;
   material: 'pvc' | 'forex' | 'wood' | 'acrylic' | 'backlit';
   trim: 'none' | 'alu' | 'wood';
+  /** Profil du panneau : droit, zigzag accordéon, courbe, vague ou plié (défaut : flat). */
+  shape?: PanelShapeKind;
   /** Visuel face intérieure (pièce) */
   visual: PanelVisual | null;
   /** Visuel face extérieure (hors pièce) — indépendant */
@@ -119,13 +123,18 @@ export type FurnitureKind =
   | 'counter'
   | 'vitrine'
   | 'cube'
+  | 'pillar'
   | 'paillote'
   | 'bike'
   | 'foosball'
-  | 'figure';
+  | 'swing'
+  | 'figure'
+  | 'carpet'
+  | 'stanchion';
 
 export type TableShape = 'rect' | 'round' | 'oval';
 export type FigureVariant = 'woman' | 'man' | 'child';
+export type BrandMode = 'none' | 'letter' | 'logo';
 
 /** Élément libre posé au sol (rotation en radians autour de Y, x/z en mètres). */
 export interface FurnitureItem {
@@ -146,6 +155,12 @@ export interface FurnitureItem {
   levels?: number;
   /** Figurant : femme (pagne), homme (boubou), enfant. */
   variant?: FigureVariant;
+  /** Cube / pilier : marquage lettre ou logo sur toutes les faces. */
+  brandMode?: BrandMode;
+  brandText?: string;
+  brandAssetId?: string | null;
+  /** Barrière à cordes : nombre de piliers (2..8), corde tendue entre chacun. */
+  posts?: number;
   label?: string;
 }
 
@@ -160,6 +175,8 @@ export interface FreePanelItem {
   depth: number;
   material: Panel['material'];
   trim: Panel['trim'];
+  /** Profil du panneau libre : droit, zigzag, courbe, vague ou plié. */
+  shape?: PanelShapeKind;
   visual: PanelVisual | null;
   outerVisual?: PanelVisual | null;
   label?: string;

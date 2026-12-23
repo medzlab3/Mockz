@@ -14,7 +14,16 @@ import {
   Wand2,
   X
 } from 'lucide-react';
-import { AssetMeta, Panel, PanelRun, PanelVisual, SpaceProject, WallId } from '../types';
+import {
+  AssetMeta,
+  Panel,
+  PanelRun,
+  PanelShapeKind,
+  PanelVisual,
+  SpaceProject,
+  WallId
+} from '../types';
+import { PANEL_SHAPE_LABELS, PANEL_SHAPE_ORDER } from '../geometry/panelShapes';
 import { getWallIdsForShape, LIMITS, resolveVenue, sanitizeVenue } from '../geometry/room';
 import {
   autoFillRun,
@@ -905,6 +914,33 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                       Élargir pousse les panneaux suivants du même mur ; la hauteur reste libre
                       (5 cm – 15 m), même au-delà du mur.
                     </p>
+
+                    {/* Forme du panneau : droit, zigzag, courbe, vague, plié */}
+                    <div className="mt-3">
+                      <span className="text-[10px] font-semibold text-dark-400">
+                        Forme du panneau
+                      </span>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {PANEL_SHAPE_ORDER.map((s) => {
+                          const current = selectedPanel.shape ?? 'flat';
+                          return (
+                            <button
+                              key={s}
+                              type="button"
+                              onClick={() => updateSelected({ shape: s as PanelShapeKind })}
+                              aria-pressed={current === s}
+                              className={chipClass(current === s)}
+                            >
+                              {PANEL_SHAPE_LABELS[s]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                        Droit, zigzag accordéon, courbe, vague ou plié : la largeur et les
+                        jointures avec les panneaux voisins restent identiques.
+                      </p>
+                    </div>
 
                     <div className="mt-3">
                       <Collapsible

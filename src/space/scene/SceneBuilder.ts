@@ -7,6 +7,7 @@ import {
   FurnitureItem,
   Panel,
   PanelRun,
+  PanelShapeKind,
   PanelVisual,
   SceneEntity,
   SpaceCommentPin,
@@ -20,6 +21,11 @@ import {
   ResolvedVenue
 } from '../geometry/room';
 import { getPillarPlacements, layoutRun, PlacedPanel } from '../geometry/panels';
+import {
+  panelProfile,
+  panelProfileExtent,
+  panelSurfaceAt
+} from '../geometry/panelShapes';
 import { PANEL_MATERIALS, PANEL_TRIMS } from '../panelMaterials';
 import { createCarpetTexture, createConcreteTexture, createOakTexture } from './materials';
 import {
@@ -770,6 +776,7 @@ export class RoomModel {
     const spec = PANEL_MATERIALS[panel.material];
     const depth = run.depth;
     const entity: SceneEntity = opts?.entity ?? { type: 'panel', id: panel.id };
+    const shape: PanelShapeKind = panel.shape ?? 'flat';
 
     const group = new THREE.Group();
     group.position.set(placed.x, placed.y, placed.z);
@@ -791,26 +798,21 @@ export class RoomModel {
     // Une face en découpe remplace le corps : le panneau devient une silhouette découpée
     const hasBody = !innerCut && !outerCut;
 
-    if (hasBody) {
-      const bodyMat = this.mat(
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(spec.baseColor),
-          roughness: spec.roughness,
-          metalness: spec.metalness
-        })
-      );
-      const body = new THREE.Mesh(
-        this.geo(new THREE.BoxGeometry(panel.width, panel.height, depth)),
-        bodyMat
-      );
-      body.castShadow = true;
-      body.receiveShadow = true;
-      body.userData.entity = entity;
-      group.add(body);
-    }
+    const bodyMat = hasBody
+      ? this.mat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(spec.baseColor),
+            roughness: spec.roughness,
+            metalness: spec.metalness
+          })
+        )
+      : null;
 
-    const addFace = (visual: PanelVisual | null, face: 'inner' | 'outer') => {
-      if (!visual || !visual.assetId || !getCachedImage(visual.assetId)) return;
+    /** Matériau texturé d'une face (ou null si le visuel n'est pas encore chargé). */
+    const makeFaceMaterial = (
+      visual: PanelVisual | null
+    ): { mat: THREE.MeshStandardMaterial; isCutout: boolean } | null => {
+      if (!visual || !visual.assetId || !getCachedImage(visual.assetId)) return null;
       const tex = getPanelFrontTexture({
         assetId: visual.assetId,
         panelWidth: panel.width,
@@ -819,7 +821,7 @@ export class RoomModel {
         alphaMode: visual.alphaMode,
         baseColor: spec.baseColor
       });
-      if (!tex) return;
+      if (!tex) return null;
       const isCutout = visual.alphaMode === 'cutout';
       const mat = this.mat(
         new THREE.MeshStandardMaterial({
@@ -834,76 +836,185 @@ export class RoomModel {
           emissiveIntensity: panel.material === 'backlit' ? 0.4 : 0
         })
       );
-      const mesh = new THREE.Mesh(
-        this.geo(new THREE.PlaneGeometry(panel.width, panel.height)),
-        mat
-      );
-      const z = depth / 2 + 0.002;
-      if (face === 'inner') {
-        mesh.position.set(0, 0, z);
-      } else {
-        mesh.position.set(0, 0, -z);
-        mesh.rotation.y = Math.PI;
-      }
-      mesh.castShadow = false;
-      mesh.receiveShadow = !isCutout;
-      mesh.userData.entity = entity;
-      mesh.userData.face = face;
-      group.add(mesh);
+      return { mat, isCutout };
     };
 
-    addFace(innerVisual, 'inner');
-    addFace(outerVisual, 'outer');
-
-    // Numéro du panneau (1, 2, 3…) sur les deux faces — repère visuel de l'éditeur
-    if (this.showPanelNumbers && number > 0) {
-      this.addPanelNumberBadge(group, panel, number, depth);
-    }
-
-    // Bords (alu / bois) : cadre périphérique visible des deux faces
-    if (panel.trim !== 'none') {
-      const trimSpec = PANEL_TRIMS[panel.trim];
-      const trimMat = this.mat(
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(trimSpec.color),
-          roughness: trimSpec.roughness,
-          metalness: trimSpec.metalness
-        })
-      );
-      const bar = 0.035;
-      const barDepth = Math.max(depth, 0.05) + 0.02;
-      const addTrim = (w: number, h: number, x: number, y: number) => {
-        const mesh = new THREE.Mesh(
-          this.geo(new THREE.BoxGeometry(w, h, barDepth)),
-          trimMat
+    if (shape === 'flat') {
+      // ── Panneau droit : boîte + faces texturées + bords ──────
+      if (bodyMat) {
+        const body = new THREE.Mesh(
+          this.geo(new THREE.BoxGeometry(panel.width, panel.height, depth)),
+          bodyMat
         );
-        mesh.position.set(x, y, 0);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        body.userData.entity = entity;
+        group.add(body);
+      }
+
+      const addFace = (visual: PanelVisual | null, face: 'inner' | 'outer') => {
+        const fm = makeFaceMaterial(visual);
+        if (!fm) return;
+        const mesh = new THREE.Mesh(
+          this.geo(new THREE.PlaneGeometry(panel.width, panel.height)),
+          fm.mat
+        );
+        const z = depth / 2 + 0.002;
+        if (face === 'inner') {
+          mesh.position.set(0, 0, z);
+        } else {
+          mesh.position.set(0, 0, -z);
+          mesh.rotation.y = Math.PI;
+        }
+        mesh.castShadow = false;
+        mesh.receiveShadow = !fm.isCutout;
         mesh.userData.entity = entity;
+        mesh.userData.face = face;
         group.add(mesh);
       };
-      addTrim(panel.width, bar, 0, panel.height / 2 - bar / 2);
-      addTrim(panel.width, bar, 0, -panel.height / 2 + bar / 2);
-      addTrim(bar, Math.max(0.02, panel.height - bar * 2), -panel.width / 2 + bar / 2, 0);
-      addTrim(bar, Math.max(0.02, panel.height - bar * 2), panel.width / 2 - bar / 2, 0);
-    }
 
-    // Surbrillance de sélection (éditeur)
-    if (selected) {
-      const outlineMat = this.mat(new THREE.LineBasicMaterial({ color: 0xffc300 }));
-      const boxGeo = this.geo(
-        new THREE.BoxGeometry(
-          panel.width + 0.05,
-          panel.height + 0.05,
-          Math.max(depth, 0.06) + 0.05
-        )
-      );
-      const edgeGeo = new THREE.EdgesGeometry(boxGeo);
-      this.geometries.push(edgeGeo);
-      const outline = new THREE.LineSegments(edgeGeo, outlineMat);
-      outline.renderOrder = 2;
-      group.add(outline);
+      addFace(innerVisual, 'inner');
+      addFace(outerVisual, 'outer');
+
+      // Numéro du panneau (1, 2, 3…) sur les deux faces — repère visuel de l'éditeur
+      if (this.showPanelNumbers && number > 0) {
+        this.addPanelNumberBadge(group, panel, number, depth, 'flat');
+      }
+
+      // Bords (alu / bois) : cadre périphérique visible des deux faces
+      if (panel.trim !== 'none') {
+        const trimSpec = PANEL_TRIMS[panel.trim];
+        const trimMat = this.mat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(trimSpec.color),
+            roughness: trimSpec.roughness,
+            metalness: trimSpec.metalness
+          })
+        );
+        const bar = 0.035;
+        const barDepth = Math.max(depth, 0.05) + 0.02;
+        const addTrim = (w: number, h: number, x: number, y: number) => {
+          const mesh = new THREE.Mesh(
+            this.geo(new THREE.BoxGeometry(w, h, barDepth)),
+            trimMat
+          );
+          mesh.position.set(x, y, 0);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.userData.entity = entity;
+          group.add(mesh);
+        };
+        addTrim(panel.width, bar, 0, panel.height / 2 - bar / 2);
+        addTrim(panel.width, bar, 0, -panel.height / 2 + bar / 2);
+        addTrim(bar, Math.max(0.02, panel.height - bar * 2), -panel.width / 2 + bar / 2, 0);
+        addTrim(bar, Math.max(0.02, panel.height - bar * 2), panel.width / 2 - bar / 2, 0);
+      }
+
+      // Surbrillance de sélection (éditeur)
+      if (selected) {
+        const outlineMat = this.mat(new THREE.LineBasicMaterial({ color: 0xffc300 }));
+        const boxGeo = this.geo(
+          new THREE.BoxGeometry(
+            panel.width + 0.05,
+            panel.height + 0.05,
+            Math.max(depth, 0.06) + 0.05
+          )
+        );
+        const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+        this.geometries.push(edgeGeo);
+        const outline = new THREE.LineSegments(edgeGeo, outlineMat);
+        outline.renderOrder = 2;
+        group.add(outline);
+      }
+    } else {
+      // ── Panneau plié : zigzag, courbe, vague ou pli ──────────
+      // Le profil est découpé en segments droits ; chaque segment porte son
+      // corps (avec épaisseur) et ses faces texturées avec les bons UV pour
+      // que le visuel reste continu d'un pli à l'autre.
+      const pts = panelProfile(shape, panel.width);
+      const innerFaceMat = innerVisual ? makeFaceMaterial(innerVisual) : null;
+      const outerFaceMat = outerVisual ? makeFaceMaterial(outerVisual) : null;
+      const faceOffset = depth / 2 + 0.002;
+
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 1e-4) continue;
+        const cx = (a.x + b.x) / 2;
+        const cz = (a.z + b.z) / 2;
+        const ry = -Math.atan2(dz, dx);
+
+        if (bodyMat) {
+          const body = new THREE.Mesh(
+            this.geo(new THREE.BoxGeometry(len, panel.height, depth)),
+            bodyMat
+          );
+          body.position.set(cx, 0, cz);
+          body.rotation.y = ry;
+          body.castShadow = true;
+          body.receiveShadow = true;
+          body.userData.entity = entity;
+          group.add(body);
+        }
+
+        const placeFace = (
+          fm: { mat: THREE.MeshStandardMaterial; isCutout: boolean } | null,
+          face: 'inner' | 'outer'
+        ) => {
+          if (!fm) return;
+          const geo = new THREE.PlaneGeometry(len, panel.height);
+          const uv = geo.attributes.uv as THREE.BufferAttribute;
+          for (let j = 0; j < uv.count; j += 1) {
+            const ou = uv.getX(j);
+            // Face intérieure : u croît de a vers b ; face extérieure (plane
+            // tournée de π) : u décroît pour que le visuel ne soit pas miroir.
+            const nu =
+              face === 'inner' ? a.u + (b.u - a.u) * ou : b.u + (a.u - b.u) * ou;
+            uv.setX(j, nu);
+          }
+          uv.needsUpdate = true;
+          const mesh = new THREE.Mesh(this.geo(geo), fm.mat);
+          const nx = Math.sin(ry);
+          const nz = Math.cos(ry);
+          const sgn = face === 'inner' ? 1 : -1;
+          mesh.position.set(
+            cx + nx * faceOffset * sgn,
+            0,
+            cz + nz * faceOffset * sgn
+          );
+          mesh.rotation.y = face === 'inner' ? ry : ry + Math.PI;
+          mesh.castShadow = false;
+          mesh.receiveShadow = !fm.isCutout;
+          mesh.userData.entity = entity;
+          mesh.userData.face = face;
+          group.add(mesh);
+        };
+
+        placeFace(innerFaceMat, 'inner');
+        placeFace(outerFaceMat, 'outer');
+      }
+
+      if (this.showPanelNumbers && number > 0) {
+        this.addPanelNumberBadge(group, panel, number, depth, shape);
+      }
+
+      if (selected) {
+        const ext = panelProfileExtent(shape, panel.width);
+        const outlineMat = this.mat(new THREE.LineBasicMaterial({ color: 0xffc300 }));
+        const outDepth = Math.max(depth, 0.06) + (ext.maxZ - ext.minZ) + 0.05;
+        const boxGeo = this.geo(
+          new THREE.BoxGeometry(panel.width + 0.05, panel.height + 0.05, outDepth)
+        );
+        const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+        this.geometries.push(edgeGeo);
+        const outline = new THREE.LineSegments(edgeGeo, outlineMat);
+        outline.position.z = (ext.maxZ + ext.minZ) / 2;
+        outline.renderOrder = 2;
+        group.add(outline);
+      }
     }
 
     parent.add(group);
@@ -922,6 +1033,7 @@ export class RoomModel {
         height: fp.height,
         material: fp.material,
         trim: fp.trim,
+        shape: fp.shape ?? 'flat',
         visual: fp.visual,
         outerVisual: fp.outerVisual ?? null,
         label: fp.label
@@ -1003,7 +1115,8 @@ export class RoomModel {
     group: THREE.Group,
     panel: Panel,
     number: number,
-    depth: number
+    depth: number,
+    shape: PanelShapeKind = 'flat'
   ): void {
     const tex = getPanelNumberTexture(number);
     const size = Math.max(0.11, Math.min(0.24, Math.min(panel.width, panel.height) * 0.18));
@@ -1018,23 +1131,26 @@ export class RoomModel {
     );
     const geo = this.geo(new THREE.PlaneGeometry(size, size));
     const entity = { type: 'panel' as const, id: panel.id };
+    const zOff = depth / 2 + 0.014;
     const place = (face: 'inner' | 'outer') => {
+      const targetX =
+        face === 'inner'
+          ? -panel.width / 2 + margin + size / 2
+          : panel.width / 2 - margin - size / 2;
+      const u = (targetX + panel.width / 2) / Math.max(0.001, panel.width);
+      const surf =
+        shape === 'flat'
+          ? { x: targetX, z: 0, angle: 0, nx: 0, nz: 1 }
+          : panelSurfaceAt(shape, panel.width, u);
+      const sgn = face === 'inner' ? 1 : -1;
       const mesh = new THREE.Mesh(geo, mat);
       mesh.renderOrder = 5;
-      if (face === 'inner') {
-        mesh.position.set(
-          -panel.width / 2 + margin + size / 2,
-          panel.height / 2 - margin - size / 2,
-          depth / 2 + 0.014
-        );
-      } else {
-        mesh.position.set(
-          panel.width / 2 - margin - size / 2,
-          panel.height / 2 - margin - size / 2,
-          -depth / 2 - 0.014
-        );
-        mesh.rotation.y = Math.PI;
-      }
+      mesh.position.set(
+        surf.x + surf.nx * zOff * sgn,
+        panel.height / 2 - margin - size / 2,
+        surf.z + surf.nz * zOff * sgn
+      );
+      mesh.rotation.y = face === 'inner' ? surf.angle : surf.angle + Math.PI;
       mesh.userData.entity = entity;
       mesh.userData.face = face;
       // Le badge est purement décoratif : il ne doit pas intercepter les clics

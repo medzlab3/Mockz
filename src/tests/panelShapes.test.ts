@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PANEL_SHAPE_LABELS,
+  PANEL_SHAPE_ORDER,
+  panelProfile,
+  panelProfileExtent,
+  panelSurfaceAt
+} from '../space/geometry/panelShapes';
+import { clampPlacement, entranceCarpetPlacement } from '../space/geometry/placement';
+import { resolveVenue } from '../space/geometry/room';
+import { createFurnitureItem, FURNITURE_SPECS } from '../space/furniture';
+import { VenueSpec } from '../space/types';
+
+const rectVenue = (over: Partial<VenueSpec> = {}): VenueSpec => ({
+  shape: 'rect',
+  area: 24,
+  aspect: 1.5,
+  wallHeight: 2.6,
+  doors: [
+    {
+      wall: 's',
+      offset: 0.5,
+      width: 1.2,
+      height: 2.1,
+      design: 'frame',
+      color: '#ffc300',
+      sign: '',
+      textColor: '#17130c',
+      signAssetId: null,
+      svgAssetId: null,
+      svgHeight: 2.6
+    }
+  ],
+  floor: 'concrete',
+  walls: 'white',
+  hiddenWalls: [],
+  ...over
+});
+
+describe('profils de panneaux (zigzag, courbe, vague, plié)', () => {
+  it('propose 5 formes dont le droit', () => {
+    expect(PANEL_SHAPE_ORDER).toEqual(['flat', 'zigzag', 'curve', 'wave', 'fold']);
+    expect(PANEL_SHAPE_ORDER.every((s) => !!PANEL_SHAPE_LABELS[s])).toBe(true);
+  });
+
+  it('reste droit et jointif aux extrémités pour toutes les formes', () => {
+    for (const shape of PANEL_SHAPE_ORDER) {
+      const pts = panelProfile(shape, 1.4);
+      expect(pts[0].x).toBeCloseTo(-0.7, 6);
+      expect(pts[pts.length - 1].x).toBeCloseTo(0.7, 6);
+      expect(pts[0].z).toBeCloseTo(0, 6);
+      expect(pts[pts.length - 1].z).toBeCloseTo(0, 6);
+    }
+  });
+
+  it('le profil droit est plat, les autres ont un relief', () => {
+    expect(panelProfileExtent('flat', 1.4)).toEqual({ minZ: 0, maxZ: 0 });
+    for (const shape of ['zigzag', 'curve', 'wave', 'fold'] as const) {
+      const ext = panelProfileExtent(shape, 1.4);
+      expect(Math.max(Math.abs(ext.minZ), Math.abs(ext.maxZ))).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('zigzag alterne les plis de part et d’autre du plan', () => {
+    const pts = panelProfile('zigzag', 1.4);
+    expect(pts.length).toBeGreaterThanOrEqual(5);
+    const signs = new Set(
+      pts.slice(1, -1).map((p) => (p.z > 0 ? 1 : p.z < 0 ? -1 : 0))
+    );
+    expect(signs.has(1)).toBe(true);
+    expect(signs.has(-1)).toBe(true);
+  });
+
+  it('vague produit plusieurs oscillations', () => {
+    const pts = panelProfile('wave', 1.4);
+    const signs = pts
+      .map((p) => (p.z > 1e-6 ? 1 : p.z < -1e-6 ? -1 : 0))
+      .filter((s) => s !== 0);
+    let changes = 0;
+    for (let i = 1; i < signs.length; i += 1) {
+      if (signs[i] !== signs[i - 1]) changes += 1;
+    }
+    expect(signs).toContain(1);
+    expect(signs).toContain(-1);
+    expect(changes).toBeGreaterThanOrEqual(1);
+  });
+
+  it('surfaceAt situe le centre d’un panneau droit et sa normale', () => {
+    const s = panelSurfaceAt('flat', 1.2, 0.5);
+    expect(s.x).toBeCloseTo(0, 6);
+    expect(s.z).toBeCloseTo(0, 6);
+    expect(s.angle).toBeCloseTo(0, 6);
+    expect(s.nx).toBeCloseTo(0, 6);
+    expect(s.nz).toBeCloseTo(1, 6);
+    // Le sommet d'un pli est bien déporté hors du plan
+    const fold = panelSurfaceAt('fold', 1.2, 0.5);
+    expect(fold.z).toBeGreaterThan(0.05);
+    // Les extrémités restent dans le plan
+    expect(panelSurfaceAt('zigzag', 1.2, 0).z).toBeCloseTo(0, 6);
+    expect(panelSurfaceAt('zigzag', 1.2, 1).z).toBeCloseTo(0, 6);
+  });
+});
+
+describe('placement libre et tapis d’entrée', () => {
+  it('clampPlacement autorise l’extérieur de l’enceinte dans une couronne', () => {
+    const rv = resolveVenue(rectVenue());
+    const inside = clampPlacement(rv, 1, 1);
+    expect(inside.x).toBe(1);
+    // Juste dehors (2 m derrière le mur sud) : autorisé
+    const outside = clampPlacement(rv, 0, rv.depth / 2 + 2);
+    expect(outside.z).toBeCloseTo(rv.depth / 2 + 2, 3);
+    // Très loin : borné à la couronne d'extension
+    const far = clampPlacement(rv, 999, 999);
+    expect(far.x).toBeCloseTo(rv.width / 2 + 12, 3);
+    expect(far.z).toBeCloseTo(rv.depth / 2 + 12, 3);
+  });
+
+  it('le tapis démarre au seuil de la porte sud et pointe vers l’intérieur', () => {
+    const venue = rectVenue();
+    const rv = resolveVenue(venue);
+    const spot = entranceCarpetPlacement(venue, 3, 1.6);
+    // Porte sud : centre x = 0, mur à z = +depth/2 ; tapis vers -z
+    expect(spot.x).toBeCloseTo(0, 2);
+    expect(spot.z).toBeLessThan(rv.depth / 2);
+    expect(spot.z).toBeCloseTo(rv.depth / 2 - 1.5 - 0.04, 2);
+    expect(spot.rotation).toBeCloseTo(Math.PI, 4);
+    // L'axe local +Z du tapis (sin r, cos r) pointe vers -Z (intérieur)
+    expect(Math.sin(spot.rotation)).toBeCloseTo(0, 4);
+    expect(Math.cos(spot.rotation)).toBeCloseTo(-1, 4);
+  });
+
+  it('place le tapis à l’entrée d’un cercle vers le centre', () => {
+    const venue = rectVenue({ shape: 'circle', area: 80 });
+    const rv = resolveVenue(venue);
+    const spot = entranceCarpetPlacement(venue, 2.5, 1.4);
+    const dist = Math.hypot(spot.x, spot.z);
+    expect(dist).toBeLessThan(rv.radius);
+    // Direction intérieure = -position normalisée ; l'axe local +Z doit la suivre
+    const inwardX = -spot.x / Math.max(1e-6, dist);
+    const inwardZ = -spot.z / Math.max(1e-6, dist);
+    expect(Math.sin(spot.rotation) * inwardX + Math.cos(spot.rotation) * inwardZ).toBeGreaterThan(
+      0.999
+    );
+  });
+});
+
+describe('nouveaux éléments : pilier cube, tapis, barrière cordes, balançoire', () => {
+  it('déclare les nouveaux types avec leurs valeurs par défaut', () => {
+    for (const k of ['pillar', 'carpet', 'stanchion', 'swing'] as const) {
+      expect(FURNITURE_SPECS[k]).toBeTruthy();
+    }
+    const pillar = createFurnitureItem('pillar', 'p1');
+    expect(pillar.height).toBeGreaterThan(1.5);
+    expect(pillar.brandMode).toBe('none');
+    expect(pillar.brandText).toMatch(/[A-Z]/);
+    const cube = createFurnitureItem('cube', 'c1');
+    expect(cube.brandMode).toBe('none');
+    const stanchion = createFurnitureItem('stanchion', 's1');
+    expect(stanchion.posts).toBe(4);
+    expect(FURNITURE_SPECS.stanchion.defaults.accent.toLowerCase()).toBe('#c0392b');
+    const carpet = createFurnitureItem('carpet', 't1');
+    expect(carpet.depth).toBeGreaterThan(1);
+    const swing = createFurnitureItem('swing', 'sw1');
+    expect(swing.width).toBeGreaterThanOrEqual(2);
+  });
+});

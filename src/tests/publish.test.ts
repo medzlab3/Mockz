@@ -145,6 +145,29 @@ describe('snapshot de publication', () => {
     expect(ids).toContain('asset-a');
   });
 
+  it('referencedAssetIds : logo de cube / pilier inclus', () => {
+    const project = fixtureProject();
+    project.furniture = [
+      {
+        id: 'cube-logo',
+        kind: 'cube',
+        x: 0,
+        z: 0,
+        rotation: 0,
+        width: 0.6,
+        depth: 0.6,
+        height: 0.6,
+        color: '#ffc300',
+        accent: '#17130c',
+        brandMode: 'logo',
+        brandAssetId: 'asset-unused'
+      }
+    ];
+    expect(referencedAssetIds(project)).toContain('asset-unused');
+    project.furniture[0].brandMode = 'none';
+    expect(referencedAssetIds(project)).not.toContain('asset-unused');
+  });
+
   it('referencedAssetIds : visuels intérieurs/extérieurs, enseigne, portail SVG', () => {
     const project = fixtureProject();
     const ids = referencedAssetIds(project);

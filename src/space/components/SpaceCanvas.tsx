@@ -15,6 +15,7 @@ import {
   VenueSpec
 } from '../types';
 import { resolveVenue } from '../geometry/room';
+import { clampPlacement } from '../geometry/placement';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { prepareTourPlayerData } from '../geometry/tourMath';
 import { RoomModel } from '../scene/SceneBuilder';
@@ -839,22 +840,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           const fp = floorPointAtRef.current(ev.clientX, ev.clientY);
           if (!fp) return;
           const rv = resolveVenue(venueRef.current);
-          let nx = fp.x - offX;
-          let nz = fp.z - offZ;
-          const margin = 0.25;
-          if (rv.shape === 'circle') {
-            const maxR = Math.max(0.4, rv.radius - margin);
-            const dist = Math.hypot(nx, nz);
-            if (dist > maxR) {
-              nx = (nx / dist) * maxR;
-              nz = (nz / dist) * maxR;
-            }
-          } else {
-            const mx = Math.max(0.4, rv.width / 2 - margin);
-            const mz = Math.max(0.4, rv.depth / 2 - margin);
-            nx = Math.max(-mx, Math.min(mx, nx));
-            nz = Math.max(-mz, Math.min(mz, nz));
-          }
+          const bounded = clampPlacement(rv, fp.x - offX, fp.z - offZ);
+          const nx = bounded.x;
+          const nz = bounded.z;
           onMoveEntityRef.current?.(kind, id, Math.round(nx * 100) / 100, Math.round(nz * 100) / 100);
         };
         const onUp = () => {

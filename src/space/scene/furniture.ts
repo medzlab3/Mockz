@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { FurnitureItem } from '../types';
-import { FURNITURE_SPECS } from '../furniture';
+import { getCubeBrandTexture } from './textures';
 
 export interface SceneBuildHelpers {
   geo: <T extends THREE.BufferGeometry>(g: T) => T;
@@ -23,8 +23,6 @@ function safeColor(value: string, fallback = '#b08a5a'): THREE.Color {
 }
 
 export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers): THREE.Group {
-  const spec = FURNITURE_SPECS[item.kind] ?? FURNITURE_SPECS.cube;
-  const def = spec.defaults;
   const root = new THREE.Group();
   root.position.set(item.x, 0, item.z);
   root.rotation.y = item.rotation;
@@ -146,14 +144,44 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
   const cream = getMat('#f2ede2', { rough: 0.7, metal: 0.02 });
 
   switch (item.kind) {
-    case 'cube': {
-      const w = def.width;
-      const h = def.height;
-      const d = def.depth;
-      box(content, w, h, d, 0, h / 2, 0, main);
-      box(content, w * 0.92, 0.04, d * 0.92, 0, 0.02, 0, acc);
-      box(content, w * 0.9, 0.018, d * 0.9, 0, h - 0.009, 0, acc);
-      content.scale.set(item.width / w, item.height / h, item.depth / d);
+    case 'cube':
+    case 'pillar': {
+      const w = Math.max(0.1, item.width);
+      const h = Math.max(0.1, item.height);
+      const d = Math.max(0.1, item.depth);
+      const mode = item.brandMode ?? 'none';
+      const makeBrandMat = (aspect: number): THREE.Material | null => {
+        if (mode === 'none') return null;
+        const tex = getCubeBrandTexture({
+          mode: mode === 'letter' ? 'letter' : 'logo',
+          text: item.brandText,
+          assetId: item.brandAssetId,
+          baseColor: item.color,
+          color: item.accent,
+          aspect
+        });
+        if (!tex) return null;
+        return helpers.mat(
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.58, metalness: 0.05 })
+        );
+      };
+      const zMat = makeBrandMat(w / h) ?? main;
+      const xMat = makeBrandMat(d / h) ?? main;
+      const yMat = makeBrandMat(w / d) ?? main;
+      const branded = mode !== 'none' && (zMat !== main || xMat !== main || yMat !== main);
+      const faceMesh = new THREE.Mesh(
+        helpers.geo(new THREE.BoxGeometry(w, h, d)),
+        [xMat, xMat, yMat, yMat, zMat, zMat]
+      );
+      faceMesh.position.y = h / 2;
+      faceMesh.castShadow = true;
+      faceMesh.receiveShadow = true;
+      content.add(faceMesh);
+      if (!branded) {
+        // Finitions locales : socle et couronnement couleur accent
+        box(content, w * 0.92, 0.04, d * 0.92, 0, 0.02, 0, acc);
+        box(content, w * 0.9, 0.018, d * 0.9, 0, h - 0.009, 0, acc);
+      }
       break;
     }
 
@@ -318,6 +346,195 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       // Béquille
       rod(content, new THREE.Vector3(rear.x + 0.05, r * 0.9, 0), new THREE.Vector3(rear.x + 0.02, 0, 0.12), 0.015, metal);
       content.scale.set(item.width / w, item.height / h, item.depth / d);
+      break;
+    }
+
+    case 'swing': {
+      const w = 2.2;
+      const d = 1.3;
+      const h = 2.2;
+      const beamY = h - 0.12;
+      // Poutre supérieure
+      add(
+        content,
+        new THREE.CylinderGeometry(0.06, 0.06, w + 0.16, 12),
+        main,
+        0,
+        beamY,
+        0,
+        0,
+        0,
+        Math.PI / 2
+      );
+      // Portiques en A à chaque extrémité
+      for (const sx of [-1, 1]) {
+        const x = sx * (w / 2 - 0.14);
+        for (const sz of [-1, 1]) {
+          rod(
+            content,
+            new THREE.Vector3(x, beamY, 0),
+            new THREE.Vector3(x, 0.02, sz * (d / 2)),
+            0.05,
+            main,
+            10
+          );
+          add(content, new THREE.SphereGeometry(0.06, 10, 8), main, x, beamY, 0);
+        }
+        // Entretoise basse entre les deux pieds
+        rod(
+          content,
+          new THREE.Vector3(x, 0.4, -d * 0.27),
+          new THREE.Vector3(x, 0.4, d * 0.27),
+          0.032,
+          acc,
+          8
+        );
+        // Chaperon de poutre
+        add(content, new THREE.SphereGeometry(0.075, 10, 8), acc, sx * (w / 2 + 0.06), beamY, 0);
+      }
+      const seatY = 0.58;
+      const seatW = w * 0.56;
+      const seatD = 0.48;
+      // Chaînes / cordes au-dessus du banc
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          rod(
+            content,
+            new THREE.Vector3(sx * seatW * 0.42, beamY - 0.02, 0),
+            new THREE.Vector3(sx * seatW * 0.42, seatY + 0.02, sz * seatD * 0.38),
+            0.016,
+            metal,
+            6
+          );
+        }
+      }
+      // Banc 2 places
+      box(content, seatW, 0.055, seatD, 0, seatY, 0, main);
+      const cw = (seatW - 0.1) / 2;
+      for (const sx of [-1, 1]) {
+        box(content, cw, 0.06, seatD - 0.08, sx * (cw / 2 + 0.015), seatY + 0.055, 0.01, acc);
+      }
+      // Dossier incliné
+      const back = new THREE.Group();
+      back.position.set(0, seatY + 0.02, -seatD / 2 + 0.02);
+      back.rotation.x = -0.14;
+      content.add(back);
+      box(back, seatW, 0.44, 0.05, 0, 0.22, 0, main);
+      for (const sx of [-1, 1]) {
+        box(back, cw - 0.04, 0.34, 0.045, sx * (cw / 2 + 0.015), 0.22, 0.04, acc);
+      }
+      // Accoudoirs latéraux + séparateur central (2 places)
+      for (const sx of [-1, 1]) {
+        rod(
+          content,
+          new THREE.Vector3(sx * (seatW / 2 + 0.025), seatY + 0.3, -seatD / 2 + 0.04),
+          new THREE.Vector3(sx * (seatW / 2 + 0.025), seatY + 0.3, seatD / 2 - 0.02),
+          0.028,
+          main,
+          8
+        );
+        rod(
+          content,
+          new THREE.Vector3(sx * (seatW / 2 + 0.025), seatY, seatD / 2 - 0.03),
+          new THREE.Vector3(sx * (seatW / 2 + 0.025), seatY + 0.3, seatD / 2 - 0.02),
+          0.022,
+          main,
+          8
+        );
+      }
+      box(content, 0.05, 0.05, seatD - 0.08, 0, seatY + 0.3, 0, main);
+      box(content, 0.045, 0.3, 0.045, 0, seatY + 0.15, 0, acc);
+      content.scale.set(item.width / w, item.height / h, item.depth / d);
+      break;
+    }
+
+    case 'carpet': {
+      const w = Math.max(0.1, item.width);
+      const d = Math.max(0.1, item.depth);
+      const h = Math.max(0.005, item.height);
+      const matMesh = new THREE.Mesh(
+        helpers.geo(new THREE.BoxGeometry(w, h, d)),
+        main
+      );
+      matMesh.position.y = h / 2;
+      matMesh.castShadow = false;
+      matMesh.receiveShadow = true;
+      content.add(matMesh);
+      const border = Math.max(0.025, Math.min(0.12, Math.min(w, d) * 0.08));
+      const stripH = 0.004;
+      const stripY = h + stripH / 2;
+      const strip = (sw: number, sd: number, x: number, z: number) => {
+        const mesh = new THREE.Mesh(helpers.geo(new THREE.BoxGeometry(sw, stripH, sd)), acc);
+        mesh.position.set(x, stripY, z);
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        content.add(mesh);
+      };
+      // Cadre périphérique
+      strip(w, border, 0, d / 2 - border / 2);
+      strip(w, border, 0, -d / 2 + border / 2);
+      strip(border, Math.max(0.02, d - border * 2), w / 2 - border / 2, 0);
+      strip(border, Math.max(0.02, d - border * 2), -w / 2 + border / 2, 0);
+      // Deux filets intérieurs dans la longueur
+      if (d > 1.2) {
+        const inner = border * 0.28;
+        strip(w - border * 5, inner, 0, d / 2 - border * 2.4);
+        strip(w - border * 5, inner, 0, -d / 2 + border * 2.4);
+      }
+      // Franges aux deux extrémités
+      const fringeCount = Math.max(6, Math.min(26, Math.round(w / 0.09)));
+      const fringeLen = Math.min(0.08, d * 0.05);
+      const fw = w / (fringeCount * 2);
+      for (let i = 0; i < fringeCount; i += 1) {
+        const x = -w / 2 + (i + 0.5) * (w / fringeCount);
+        for (const sz of [-1, 1]) {
+          const mesh = new THREE.Mesh(helpers.geo(new THREE.BoxGeometry(fw, 0.003, fringeLen)), acc);
+          mesh.position.set(x, 0.004, sz * (d / 2 + fringeLen / 2));
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          content.add(mesh);
+        }
+      }
+      break;
+    }
+
+    case 'stanchion': {
+      const w = Math.max(0.6, item.width);
+      const h = Math.max(0.6, item.height);
+      const count = Math.max(2, Math.min(8, Math.round(item.posts ?? 4)));
+      const baseR = Math.max(0.1, Math.min(0.2, item.depth * 0.45));
+      const halfSpan = Math.max(0.1, w / 2 - Math.min(baseR * 0.7, w * 0.2));
+      const xs: number[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const t = count === 1 ? 0.5 : i / (count - 1);
+        xs.push(-halfSpan + t * halfSpan * 2);
+      }
+      for (const x of xs) {
+        // Socle plein + embase
+        cyl(content, baseR, baseR * 1.08, 0.035, x, 0.0175, 0, main, 24);
+        cyl(content, baseR * 0.52, baseR * 0.7, 0.025, x, 0.045, 0, acc, 18);
+        // Mât
+        cyl(content, 0.024, 0.028, h - 0.14, x, (h - 0.14) / 2 + 0.05, 0, main, 16);
+        // Bague décorative
+        cyl(content, 0.036, 0.036, 0.045, x, h * 0.58, 0, acc, 16);
+        // Pommeau
+        add(content, new THREE.SphereGeometry(0.058, 14, 12), main, x, h - 0.035, 0);
+        add(content, new THREE.SphereGeometry(0.02, 8, 8), acc, x, h + 0.015, 0);
+      }
+      // Corde rouge entre chaque paire de piliers (chaînette tombante)
+      for (let i = 0; i < xs.length - 1; i += 1) {
+        const a = new THREE.Vector3(xs[i], h - 0.1, 0);
+        const b = new THREE.Vector3(xs[i + 1], h - 0.1, 0);
+        const span = Math.abs(xs[i + 1] - xs[i]);
+        const sag = Math.max(0.1, Math.min(0.28, span * 0.11));
+        const mid = new THREE.Vector3((a.x + b.x) / 2, h - 0.1 - sag, 0);
+        const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+        add(content, new THREE.TubeGeometry(curve, 20, 0.024, 8, false), acc);
+        // Petits crochets de fixation
+        for (const p of [a, b]) {
+          add(content, new THREE.SphereGeometry(0.034, 10, 8), acc, p.x, p.y, 0);
+        }
+      }
       break;
     }
 
