@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Armchair,
   Bike,
@@ -27,6 +27,7 @@ import {
   FurnitureItem,
   FurnitureKind,
   PanelShapeKind,
+  PillarFaceBrand,
   SpaceProject,
   TableShape,
   FigureVariant
@@ -36,7 +37,9 @@ import {
   createFurnitureItem,
   FURNITURE_ORDER,
   FURNITURE_SPECS,
-  furnitureLimits
+  furnitureLimits,
+  PILLAR_FACE_LABELS,
+  pillarFaceBrands
 } from '../furniture';
 import { resolveVenue } from '../geometry/room';
 import { entranceCarpetPlacement } from '../geometry/placement';
@@ -83,13 +86,6 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   carpet: SquareDashed,
   stanchion: Fence
 };
-
-const QUICK_COLORS = [
-  { label: 'Or', value: '#ffc300' },
-  { label: 'Blanc', value: '#f4efe4' },
-  { label: 'Noyer', value: '#7a4a2b' },
-  { label: 'Noir', value: '#1b1814' }
-];
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
@@ -212,6 +208,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 }) => {
   const [pickerTarget, setPickerTarget] = useState<'inner' | 'outer' | 'brand' | null>(null);
   const [importing, setImporting] = useState(false);
+  const [pillarFace, setPillarFace] = useState(0);
 
   const furniture = useMemo(() => project.furniture ?? [], [project.furniture]);
   const freePanels = useMemo(() => project.freePanels ?? [], [project.freePanels]);
@@ -225,6 +222,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     selectedElement?.type === 'freePanel'
       ? freePanels.find((f) => f.id === selectedElement.id) ?? null
       : null;
+
+  // Revenir sur la face Avant quand on sélectionne un autre élément
+  useEffect(() => {
+    setPillarFace(0);
+  }, [selectedElement?.id]);
 
   const addFurniture = (kind: FurnitureKind) => {
     const id = makeId('fur');
@@ -274,6 +276,14 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       ...prev,
       freePanels: (prev.freePanels ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f))
     }));
+  };
+
+  const updatePillarFace = (faceIndex: number, patch: Partial<PillarFaceBrand>) => {
+    if (!selectedFurniture) return;
+    const faces = pillarFaceBrands(selectedFurniture).map((face, idx) =>
+      idx === faceIndex ? { ...face, ...patch } : face
+    );
+    updateFurniture(selectedFurniture.id, { faceBrands: faces });
   };
 
   const removeElement = (type: 'furniture' | 'freePanel', id: string) => {
@@ -333,7 +343,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const applyPickedAsset = (assetId: string) => {
     if (pickerTarget === 'brand') {
       if (!selectedFurniture) return;
-      updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: assetId });
+      if (selectedFurniture.kind === 'pillar') {
+        updatePillarFace(pillarFace, { mode: 'logo', assetId });
+      } else {
+        updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: assetId });
+      }
       setPickerTarget(null);
       return;
     }
@@ -350,7 +364,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       const first = metas[0];
       if (!first) return;
       if (pickerTarget === 'brand' && selectedFurniture) {
-        updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: first.id });
+        if (selectedFurniture.kind === 'pillar') {
+          updatePillarFace(pillarFace, { mode: 'logo', assetId: first.id });
+        } else {
+          updateFurniture(selectedFurniture.id, { brandMode: 'logo', brandAssetId: first.id });
+        }
         setPickerTarget(null);
       } else if (first && selectedFree && pickerTarget) {
         const visual = makePanelVisual(first.id);
@@ -382,12 +400,20 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
+  const pillarFaces =
+    selectedFurniture?.kind === 'pillar' ? pillarFaceBrands(selectedFurniture) : null;
+  const activePillarFace = pillarFaces
+    ? pillarFaces[Math.max(0, Math.min(3, pillarFace))]
+    : null;
+  const activePillarLabel = PILLAR_FACE_LABELS[Math.max(0, Math.min(3, pillarFace))];
   const accentLabel =
     selectedFurniture?.kind === 'carpet'
       ? 'Accent (bordure, franges)'
       : selectedFurniture?.kind === 'stanchion'
         ? 'Accent (corde, bagues)'
-        : 'Accent (chaises, pieds, motifs)';
+        : selectedFurniture?.kind === 'cube' || selectedFurniture?.kind === 'pillar'
+          ? 'Accent (marquage, liseré)'
+          : 'Accent (chaises, pieds, motifs)';
 
   return (
     <div className="pb-6">
@@ -448,8 +474,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           </div>
           <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
             Glissez un élément dans la vue 3D pour le déplacer au sol, à l’intérieur comme en
-            dehors de l’enceinte. Le tapis se pose à l’entrée ; le cube et le pilier acceptent une
-            lettre ou un logo sur toutes leurs faces.
+            dehors de l’enceinte. Le tapis se pose à l’entrée ; le cube accepte une lettre ou un logo
+            sur ses 6 faces, le pilier sur chacune de ses 4 faces latérales.
           </p>
         </section>
 
@@ -659,7 +685,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
-            {(selectedFurniture.kind === 'cube' || selectedFurniture.kind === 'pillar') && (
+            {selectedFurniture.kind === 'cube' && (
               <div className="space-y-2">
                 <div>
                   <span className="text-[10px] font-semibold text-dark-400">
@@ -747,8 +773,138 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   </div>
                 )}
                 <p className="text-[10px] leading-relaxed text-dark-400">
-                  Le marquage est répété sur les six faces du{' '}
-                  {selectedFurniture.kind === 'pillar' ? 'pilier' : 'cube'}, sans déformation.
+                  Le même marquage est dupliqué sur les 6 faces du cube, dessus et dessous compris,
+                  sans déformation.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'pillar' && pillarFaces && activePillarFace && (
+              <div className="space-y-2">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-dark-400">
+                      Marquage par face
+                    </span>
+                    <span className="text-[9px] text-dark-500">4 faces latérales</span>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-4 gap-1">
+                    {PILLAR_FACE_LABELS.map((faceLabel, idx) => {
+                      const active = pillarFace === idx;
+                      const marked = pillarFaces[idx].mode !== 'none';
+                      return (
+                        <button
+                          key={faceLabel}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setPillarFace(idx)}
+                          className={`relative rounded-lg border px-1 py-1.5 text-[10px] font-bold transition-colors ${
+                            active
+                              ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                              : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                          }`}
+                        >
+                          {faceLabel}
+                          {marked && (
+                            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-gold-400" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">
+                    Face {activePillarLabel.toLowerCase()}
+                  </span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'none', label: 'Aucun' },
+                        { id: 'letter', label: 'Lettre' },
+                        { id: 'logo', label: 'Logo' }
+                      ]}
+                      value={activePillarFace.mode}
+                      onChange={(modeId) => {
+                        const mode = modeId as BrandMode;
+                        updatePillarFace(pillarFace, { mode });
+                        if (mode === 'logo' && !activePillarFace.assetId) {
+                          openPicker('brand');
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {activePillarFace.mode === 'letter' && (
+                  <div>
+                    <label
+                      className="text-[10px] font-semibold text-dark-400"
+                      htmlFor={`pillar-face-text-${pillarFace}`}
+                    >
+                      Lettre ou mot (6 caractères max)
+                    </label>
+                    <input
+                      id={`pillar-face-text-${pillarFace}`}
+                      type="text"
+                      aria-label={`Texte du marquage — face ${activePillarLabel.toLowerCase()}`}
+                      maxLength={6}
+                      value={activePillarFace.text}
+                      onChange={(e) =>
+                        updatePillarFace(pillarFace, {
+                          text: e.target.value.toUpperCase().slice(0, 6)
+                        })
+                      }
+                      placeholder="A"
+                      className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-center text-sm font-black uppercase tracking-[0.18em] text-dark-50 outline-none transition-colors focus:border-gold-400/60"
+                    />
+                  </div>
+                )}
+
+                {activePillarFace.mode === 'logo' && (
+                  <div className="flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-900/50 p-1.5">
+                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dark-700/70 bg-dark-950">
+                      {activePillarFace.assetId && assetData[activePillarFace.assetId] ? (
+                        <img
+                          src={assetData[activePillarFace.assetId]}
+                          alt=""
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <ImageIcon className="h-3.5 w-3.5 text-dark-500" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[10px] font-semibold text-dark-200">
+                        Logo — face {activePillarLabel.toLowerCase()}
+                      </span>
+                      <span className="block text-[9px] text-dark-400">
+                        {activePillarFace.assetId ? 'Logo appliqué' : 'Aucun logo choisi'}
+                      </span>
+                    </div>
+                    {activePillarFace.assetId && (
+                      <button
+                        type="button"
+                        onClick={() => updatePillarFace(pillarFace, { assetId: null })}
+                        className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+                      >
+                        Retirer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openPicker('brand')}
+                      className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                    >
+                      Choisir
+                    </button>
+                  </div>
+                )}
+
+                <p className="text-[10px] leading-relaxed text-dark-400">
+                  Chaque face latérale se règle séparément ; le dessus et le dessous du pilier
+                  gardent la couleur principale définie.
                 </p>
               </div>
             )}
@@ -911,13 +1067,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 label="Couleur principale"
                 value={selectedFurniture.color}
                 onChange={(hex) => updateFurniture(selectedFurniture.id, { color: hex })}
-                presets={QUICK_COLORS}
               />
               <ColorField
                 label={accentLabel}
                 value={selectedFurniture.accent}
                 onChange={(hex) => updateFurniture(selectedFurniture.id, { accent: hex })}
-                presets={QUICK_COLORS}
               />
             </div>
           </section>

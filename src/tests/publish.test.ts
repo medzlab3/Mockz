@@ -168,6 +168,40 @@ describe('snapshot de publication', () => {
     expect(referencedAssetIds(project)).not.toContain('asset-unused');
   });
 
+  it('referencedAssetIds : logos par face de pilier, dessus/dessous ignorés', () => {
+    const project = fixtureProject();
+    project.furniture = [
+      {
+        id: 'pilier-logo',
+        kind: 'pillar',
+        x: 0,
+        z: 0,
+        rotation: 0,
+        width: 0.5,
+        depth: 0.5,
+        height: 2.2,
+        color: '#ffc300',
+        accent: '#17130c',
+        brandMode: 'letter',
+        brandText: 'A',
+        brandAssetId: null,
+        faceBrands: [
+          { mode: 'letter', text: 'A', assetId: null },
+          { mode: 'logo', text: 'B', assetId: 'asset-face' },
+          { mode: 'none', text: 'C', assetId: null },
+          { mode: 'none', text: 'D', assetId: null }
+        ]
+      }
+    ];
+    project.assets = [
+      ...project.assets,
+      { ...project.assets[0], id: 'asset-face', name: 'Logo face.svg' }
+    ];
+    expect(referencedAssetIds(project)).toContain('asset-face');
+    project.furniture[0].faceBrands![1] = { mode: 'letter', text: 'B', assetId: null };
+    expect(referencedAssetIds(project)).not.toContain('asset-face');
+  });
+
   it('referencedAssetIds : visuels intérieurs/extérieurs, enseigne, portail SVG', () => {
     const project = fixtureProject();
     const ids = referencedAssetIds(project);

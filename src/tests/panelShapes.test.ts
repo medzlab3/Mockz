@@ -8,7 +8,12 @@ import {
 } from '../space/geometry/panelShapes';
 import { clampPlacement, entranceCarpetPlacement } from '../space/geometry/placement';
 import { resolveVenue } from '../space/geometry/room';
-import { createFurnitureItem, FURNITURE_SPECS } from '../space/furniture';
+import {
+  createFurnitureItem,
+  FURNITURE_SPECS,
+  furnitureLimits,
+  pillarFaceBrands
+} from '../space/furniture';
 import { VenueSpec } from '../space/types';
 
 const rectVenue = (over: Partial<VenueSpec> = {}): VenueSpec => ({
@@ -162,5 +167,42 @@ describe('nouveaux éléments : pilier cube, tapis, barrière cordes, balançoir
     expect(carpet.depth).toBeGreaterThan(1);
     const swing = createFurnitureItem('swing', 'sw1');
     expect(swing.width).toBeGreaterThanOrEqual(2);
+  });
+
+  it('barrière : hauteur réglable dès 0,3 m', () => {
+    expect(furnitureLimits('stanchion').minH).toBe(0.3);
+  });
+
+  it('pilier : 4 faces latérales normalisées et indépendantes', () => {
+    const pillar = createFurnitureItem('pillar', 'p2');
+    const faces = pillarFaceBrands(pillar);
+    expect(faces).toHaveLength(4);
+    expect(faces.every((f) => f.mode === 'none')).toBe(true);
+
+    // Ancien pilier avec marquage global : converti sur les 4 faces latérales
+    const legacy = { ...pillar, brandMode: 'letter' as const, brandText: 'z' };
+    delete (legacy as { faceBrands?: unknown }).faceBrands;
+    const legacyFaces = pillarFaceBrands(legacy);
+    expect(legacyFaces.map((f) => `${f.mode}:${f.text}`)).toEqual([
+      'letter:Z',
+      'letter:Z',
+      'letter:Z',
+      'letter:Z'
+    ]);
+
+    // Faces indépendantes : chacune sa lettre, son logo ou aucun marquage
+    const custom = {
+      ...pillar,
+      faceBrands: [
+        { mode: 'letter' as const, text: 'M', assetId: null },
+        { mode: 'logo' as const, text: 'A', assetId: 'asset-logo' },
+        { mode: 'none' as const, text: 'X', assetId: null },
+        { mode: 'letter' as const, text: 'Z', assetId: null }
+      ]
+    };
+    const merged = pillarFaceBrands(custom);
+    expect(merged.map((f) => f.mode)).toEqual(['letter', 'logo', 'none', 'letter']);
+    expect(merged[1].assetId).toBe('asset-logo');
+    expect(merged.map((f) => f.text)).toEqual(['M', 'A', 'X', 'Z']);
   });
 });

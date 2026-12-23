@@ -2,7 +2,14 @@
 //  Catalogue d'éléments à poser (mobilier, paillote, figuration)
 // ─────────────────────────────────────────────────────────────
 
-import { FigureVariant, FreePanelItem, FurnitureItem, FurnitureKind, TableShape } from './types';
+import {
+  FigureVariant,
+  FreePanelItem,
+  FurnitureItem,
+  FurnitureKind,
+  PillarFaceBrand,
+  TableShape
+} from './types';
 
 export interface FurnitureSpec {
   kind: FurnitureKind;
@@ -155,6 +162,39 @@ export const FURNITURE_ORDER: FurnitureKind[] = [
   'stanchion'
 ];
 
+export const PILLAR_FACE_LABELS = ['Avant', 'Droite', 'Arrière', 'Gauche'] as const;
+
+export function makePillarFaceBrand(text = 'A'): PillarFaceBrand {
+  return { mode: 'none', text, assetId: null };
+}
+
+/**
+ * Normalise les 4 faces latérales d'un pilier. Les anciens piliers (marquage
+ * global `brandMode`) sont convertis en 4 faces identiques ; les nouveaux
+ * piliers sans `faceBrands` démarrent sans marquage.
+ */
+export function pillarFaceBrands(item: FurnitureItem): PillarFaceBrand[] {
+  const legacyMode = item.faceBrands ? 'none' : (item.brandMode ?? 'none');
+  const legacyText = item.faceBrands ? 'A' : (item.brandText ?? 'A');
+  const legacyAsset = item.faceBrands ? null : (item.brandAssetId ?? null);
+  const source = Array.isArray(item.faceBrands) ? item.faceBrands : [];
+  return Array.from({ length: 4 }, (_, i) => {
+    const f = source[i];
+    if (!f) {
+      return {
+        mode: legacyMode,
+        text: (legacyText || 'A').toUpperCase().slice(0, 6),
+        assetId: legacyAsset
+      };
+    }
+    return {
+      mode: f.mode === 'letter' || f.mode === 'logo' ? f.mode : 'none',
+      text: (f.text ?? 'A').toUpperCase().slice(0, 6),
+      assetId: f.assetId ?? null
+    };
+  });
+}
+
 export function createFurnitureItem(
   kind: FurnitureKind,
   id: string,
@@ -182,6 +222,9 @@ export function createFurnitureItem(
     ...(d.posts !== undefined ? { posts: d.posts } : {}),
     ...(kind === 'cube' || kind === 'pillar'
       ? { brandMode: 'none' as const, brandText: kind === 'pillar' ? 'A' : 'M', brandAssetId: null }
+      : {}),
+    ...(kind === 'pillar'
+      ? { faceBrands: Array.from({ length: 4 }, () => makePillarFaceBrand('A')) }
       : {}),
     label: spec.label
   };
@@ -236,7 +279,7 @@ export function furnitureLimits(kind: FurnitureKind): {
     case 'carpet':
       return { minW: 0.4, maxW: 8, minD: 0.3, maxD: 20, minH: 0.005, maxH: 0.05 };
     case 'stanchion':
-      return { minW: 0.8, maxW: 8, minD: 0.2, maxD: 1, minH: 0.7, maxH: 1.4 };
+      return { minW: 0.8, maxW: 8, minD: 0.2, maxD: 1, minH: 0.3, maxH: 1.4 };
     case 'swing':
       return { minW: 1.4, maxW: 3.6, minD: 0.9, maxD: 2.2, minH: 1.7, maxH: 3 };
     case 'shelf':

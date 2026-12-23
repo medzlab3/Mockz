@@ -13,6 +13,7 @@ import {
   VenueSpec,
   WallId
 } from '../types';
+import { pillarFaceBrands } from '../furniture';
 
 export const SHARE_ID_LENGTH = 16;
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -83,7 +84,13 @@ export function referencedAssetIds(source: AssetSource): string[] {
     if (fp.outerVisual?.assetId) ids.add(fp.outerVisual.assetId);
   }
   for (const fur of source.furniture || []) {
-    if (fur.brandMode === 'logo' && fur.brandAssetId) ids.add(fur.brandAssetId);
+    if (fur.kind === 'pillar') {
+      for (const face of pillarFaceBrands(fur)) {
+        if (face.mode === 'logo' && face.assetId) ids.add(face.assetId);
+      }
+    } else if (fur.brandMode === 'logo' && fur.brandAssetId) {
+      ids.add(fur.brandAssetId);
+    }
   }
   const known = source.assets ? new Set(source.assets.map((a) => a.id)) : null;
   return Array.from(ids)

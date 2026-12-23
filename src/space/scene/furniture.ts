@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { FurnitureItem } from '../types';
+import { pillarFaceBrands } from '../furniture';
 import { getCubeBrandTexture } from './textures';
 
 export interface SceneBuildHelpers {
@@ -144,8 +145,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
   const cream = getMat('#f2ede2', { rough: 0.7, metal: 0.02 });
 
   switch (item.kind) {
-    case 'cube':
-    case 'pillar': {
+    case 'cube': {
       const w = Math.max(0.1, item.width);
       const h = Math.max(0.1, item.height);
       const d = Math.max(0.1, item.depth);
@@ -169,6 +169,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const xMat = makeBrandMat(d / h) ?? main;
       const yMat = makeBrandMat(w / d) ?? main;
       const branded = mode !== 'none' && (zMat !== main || xMat !== main || yMat !== main);
+      // Cube : le même marquage est dupliqué sur les 6 faces
       const faceMesh = new THREE.Mesh(
         helpers.geo(new THREE.BoxGeometry(w, h, d)),
         [xMat, xMat, yMat, yMat, zMat, zMat]
@@ -182,6 +183,47 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         box(content, w * 0.92, 0.04, d * 0.92, 0, 0.02, 0, acc);
         box(content, w * 0.9, 0.018, d * 0.9, 0, h - 0.009, 0, acc);
       }
+      break;
+    }
+
+    case 'pillar': {
+      const w = Math.max(0.1, item.width);
+      const h = Math.max(0.1, item.height);
+      const d = Math.max(0.1, item.depth);
+      const faces = pillarFaceBrands(item);
+      const makeSideMat = (
+        face: (typeof faces)[number],
+        aspect: number
+      ): THREE.Material | null => {
+        if (face.mode === 'none') return null;
+        const tex = getCubeBrandTexture({
+          mode: face.mode === 'letter' ? 'letter' : 'logo',
+          text: face.text,
+          assetId: face.assetId,
+          baseColor: item.color,
+          color: item.accent,
+          aspect
+        });
+        if (!tex) return null;
+        return helpers.mat(
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.58, metalness: 0.05 })
+        );
+      };
+      // Faces latérales seulement : Droite (+X), Gauche (−X), Avant (+Z), Arrière (−Z).
+      // Le dessus (+Y) et le dessous (−Y) restent dans la couleur principale définie,
+      // sans bandeau ni socle accent qui recouvrirait ces faces.
+      const rightMat = makeSideMat(faces[1], d / h) ?? main;
+      const leftMat = makeSideMat(faces[3], d / h) ?? main;
+      const frontMat = makeSideMat(faces[0], w / h) ?? main;
+      const backMat = makeSideMat(faces[2], w / h) ?? main;
+      const faceMesh = new THREE.Mesh(
+        helpers.geo(new THREE.BoxGeometry(w, h, d)),
+        [rightMat, leftMat, main, main, frontMat, backMat]
+      );
+      faceMesh.position.y = h / 2;
+      faceMesh.castShadow = true;
+      faceMesh.receiveShadow = true;
+      content.add(faceMesh);
       break;
     }
 
@@ -500,7 +542,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
 
     case 'stanchion': {
       const w = Math.max(0.6, item.width);
-      const h = Math.max(0.6, item.height);
+      const h = Math.max(0.3, item.height);
       const count = Math.max(2, Math.min(8, Math.round(item.posts ?? 4)));
       const baseR = Math.max(0.1, Math.min(0.2, item.depth * 0.45));
       const halfSpan = Math.max(0.1, w / 2 - Math.min(baseR * 0.7, w * 0.2));

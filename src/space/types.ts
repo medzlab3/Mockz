@@ -136,6 +136,13 @@ export type TableShape = 'rect' | 'round' | 'oval';
 export type FigureVariant = 'woman' | 'man' | 'child';
 export type BrandMode = 'none' | 'letter' | 'logo';
 
+/** Marquage d'une face latérale de pilier : lettre(s) ou logo, ou rien. */
+export interface PillarFaceBrand {
+  mode: BrandMode;
+  text: string;
+  assetId: string | null;
+}
+
 /** Élément libre posé au sol (rotation en radians autour de Y, x/z en mètres). */
 export interface FurnitureItem {
   id: string;
@@ -155,10 +162,16 @@ export interface FurnitureItem {
   levels?: number;
   /** Figurant : femme (pagne), homme (boubou), enfant. */
   variant?: FigureVariant;
-  /** Cube / pilier : marquage lettre ou logo sur toutes les faces. */
+  /** Cube : marquage lettre ou logo répété sur les 6 faces. */
   brandMode?: BrandMode;
   brandText?: string;
   brandAssetId?: string | null;
+  /**
+   * Pilier : marquage indépendant des 4 faces latérales, dans l'ordre
+   * [Avant (+Z), Droite (+X), Arrière (-Z), Gauche (-X)].
+   * Le dessus et le dessous gardent la couleur principale.
+   */
+  faceBrands?: PillarFaceBrand[];
   /** Barrière à cordes : nombre de piliers (2..8), corde tendue entre chacun. */
   posts?: number;
   label?: string;
