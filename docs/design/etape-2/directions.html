@@ -1,0 +1,1447 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockz · Étape 2 · Trois directions</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffc300'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='19' font-weight='700' fill='%231a130d'%3EM%3C/text%3E%3C/svg%3E">
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { color-scheme: dark; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 240, 220, .16); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 240, 220, .28); }
+body {
+  background: #080706;
+  color: #f1e8da;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; }
+button { cursor: pointer; }
+svg { display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── Barre de revue (hors maquette) ───────────────────────── */
+.review-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 20px;
+  background: #0a0807;
+  border-bottom: 1px solid rgba(255, 240, 220, .08);
+  min-height: 56px;
+  flex-wrap: wrap;
+}
+.review-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.kicker { font-size: 10px; font-weight: 800; letter-spacing: .16em; color: #ffc300; white-space: nowrap; }
+.review-title strong { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 500; font-size: 17px; white-space: nowrap; }
+.review-sub { font-size: 11px; color: #9e9182; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switcher { margin-left: auto; display: flex; gap: 2px; background: #140f0c; padding: 3px; border-radius: 999px; border: 1px solid rgba(255, 240, 220, .08); }
+.switcher button {
+  border: 0; background: none; color: #b7a897;
+  font-size: 11px; font-weight: 600; line-height: 1; letter-spacing: .01em;
+  padding: 9px 12px; border-radius: 999px; white-space: nowrap;
+}
+.switcher button:hover { color: #fff; }
+.switcher button:focus-visible { outline: 2px solid #ffc300; outline-offset: 2px; }
+.switcher button[aria-pressed="true"] { background: #ffc300; color: #1a140e; }
+
+.review-stage { flex: 1; min-height: 0; padding: 14px 16px 16px; overflow: auto; }
+.mockup-wrap { height: 100%; min-height: 620px; display: flex; }
+.mockup {
+  position: relative; flex: 1; min-width: 0; height: calc(100vh - 104px); min-height: 620px; max-height: 940px;
+  overflow: hidden; isolation: isolate; border-radius: 12px;
+}
+
+/* ── Wireframes ───────────────────────────────────────────── */
+.wireframes { display: none; color: #eadfce; max-width: 1420px; margin: 0 auto; padding-bottom: 28px; }
+#stage[data-view="wireframes"] .wireframes { display: block; }
+#stage[data-view="wireframes"] .mockup-wrap { display: none; }
+.wf-intro { display: flex; align-items: end; justify-content: space-between; gap: 30px; margin: 6px 2px 20px; flex-wrap: wrap; }
+.wf-intro h2 { margin: 0; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 30px; letter-spacing: -.01em; }
+.wf-intro p { margin: 8px 0 0; max-width: 650px; color: #b9aa98; font-size: 13px; line-height: 1.55; }
+.wf-intro .wf-meta { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #ffc300; font-weight: 800; }
+.wf-flow { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin: 0 2px 20px; }
+.wf-step { flex: 1 1 160px; min-width: 150px; background: #110d0a; border: 1px solid rgba(255, 240, 220, .09); border-radius: 12px; padding: 12px 14px; }
+.wf-step b { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+.wf-step b i { width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 195, 0, .12); color: #ffc300; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; }
+.wf-step span { display: block; margin-top: 5px; color: #978977; font-size: 10.5px; line-height: 1.45; }
+.wf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.wf-card { background: #100c09; border: 1px solid rgba(255, 240, 220, .09); border-radius: 14px; padding: 16px; min-width: 0; }
+.wf-card.wide { grid-column: 1 / -1; }
+.wf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.wf-head h3 { margin: 0; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 18px; }
+.wf-head p { margin: 0; color: #8f8272; font-size: 10px; text-align: right; }
+.wf-notes { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.wf-notes li { display: flex; gap: 6px; align-items: flex-start; font-size: 10.5px; color: #b4a594; line-height: 1.4; }
+.wf-notes li b { flex: none; width: 16px; height: 16px; border-radius: 50%; background: #ffc300; color: #19130d; font-size: 9px; font-weight: 800; display: grid; place-items: center; margin-top: 1px; }
+.wf-screen { border: 1px solid rgba(255, 240, 220, .12); border-radius: 10px; background: #15110d; padding: 10px; min-height: 250px; display: flex; flex-direction: column; gap: 8px; }
+.wf-screen.small { max-width: 390px; margin: 0 auto; min-height: 480px; padding: 0; overflow: hidden; border-radius: 22px; background: #0d0a08; position: relative; }
+.wf-row { display: flex; gap: 8px; align-items: center; }
+.wf-row.spread { justify-content: space-between; }
+.wf-row.grow { flex: 1; min-height: 0; }
+.wf-box { border: 1px dashed rgba(240, 225, 205, .18); border-radius: 6px; background: rgba(255, 245, 230, .025); }
+.wf-line { height: 6px; border-radius: 3px; background: rgba(240, 225, 205, .18); }
+.wf-line.short { width: 32%; } .wf-line.mid { width: 52%; } .wf-line.tiny { width: 20%; }
+.wf-pill { height: 22px; border-radius: 999px; border: 1px dashed rgba(240, 225, 205, .2); display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; font-size: 9px; color: #b9aa98; white-space: nowrap; }
+.wf-pill.on { background: #ffc300; border: 0; color: #1a140e; font-weight: 800; }
+.wf-label { font-size: 8.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #8f8272; }
+.wf-thumb { border: 1px solid rgba(240, 225, 205, .15); border-radius: 7px; background: rgba(255, 245, 230, .04); position: relative; overflow: hidden; }
+.wf-thumb::before { content: ""; position: absolute; inset: 18px; border: 1px dashed rgba(255, 195, 0, .25); }
+.wf-3d { flex: 1; min-height: 130px; position: relative; background: repeating-linear-gradient(45deg, rgba(240, 225, 205, .035) 0 1px, transparent 1px 14px); border: 1px dashed rgba(240, 225, 205, .14); border-radius: 6px; display: grid; place-items: center; }
+.wf-3d span { font-family: ui-monospace, monospace; font-size: 10px; color: #7e7163; letter-spacing: .08em; }
+.wf-steps { display: flex; gap: 4px; }
+.wf-steps span { flex: 1; height: 20px; border-radius: 4px; border: 1px dashed rgba(240, 225, 205, .18); display: grid; place-items: center; font-size: 8px; color: #8f8272; }
+.wf-steps span.on { background: rgba(255, 195, 0, .14); border-color: rgba(255, 195, 0, .4); color: #ffc300; }
+.wf-inspector { width: 34%; flex: none; display: flex; flex-direction: column; gap: 6px; border-left: 1px dashed rgba(240, 225, 205, .16); padding-left: 8px; }
+.wf-field { height: 18px; border: 1px dashed rgba(240, 225, 205, .16); border-radius: 4px; }
+.wf-phone { display: flex; flex-direction: column; height: 100%; min-height: 480px; }
+.wf-phone-top { padding: 12px 12px 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wf-phone-stage { flex: 1; min-height: 250px; background: repeating-linear-gradient(45deg, rgba(240, 225, 205, .04) 0 1px, transparent 1px 16px); display: grid; place-items: center; position: relative; }
+.wf-phone-stage::before { content: ""; width: 72%; height: 54%; border: 1px dashed rgba(255, 195, 0, .32); transform: skewY(-4deg); }
+.wf-phone-cta { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 38px; border-radius: 999px; background: #ffc300; color: #1a140e; display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.wf-phone-bottom { display: flex; gap: 8px; padding: 10px; }
+.wf-phone-bottom span { flex: 1; height: 36px; border: 1px dashed rgba(240, 225, 205, .22); border-radius: 999px; display: grid; place-items: center; font-size: 9px; color: #b9aa98; }
+.wf-phone-bottom span.primary { background: rgba(255, 195, 0, .14); border-color: rgba(255, 195, 0, .4); color: #ffc300; }
+
+/* ═══════════════════════════════════════════════════════════
+   MAQUETTE · contenu partagé, mise en scène par direction
+   ═══════════════════════════════════════════════════════════ */
+.mockup [hidden] { display: none !important; }
+.mockup .top { display: flex; align-items: center; min-width: 0; }
+.mockup .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.mockup .logo { width: 28px; height: 28px; border-radius: 7px; background: #ffc300; color: #1a130d; display: grid; place-items: center; font-weight: 800; font-size: 15px; flex: none; font-family: "Iowan Old Style", Georgia, serif; }
+.mockup .wordmark { font-size: 17px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
+.mockup .product { font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.mockup .proj { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mockup .proj-name { font-weight: 600; white-space: nowrap; }
+.mockup .proj-sep { color: var(--faint); }
+.mockup .proj-meta { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mockup .top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.mockup .hist { display: flex; align-items: center; gap: 1px; }
+.mockup .ghost-btn { width: 32px; height: 32px; border-radius: var(--radius); border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; transition: background .16s ease, color .16s ease; }
+.mockup .ghost-btn:hover { background: var(--hover); color: var(--ink); }
+.mockup .cloud { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.mockup .cloud-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(123, 191, 138, .12); }
+.mockup .primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: var(--gold); color: var(--gold-ink); font-weight: 700; white-space: nowrap; transition: filter .16s ease, transform .12s ease; }
+.mockup .primary:hover { filter: brightness(1.06); }
+.mockup .primary:active { transform: translateY(1px); }
+
+.mockup .steps { display: flex; }
+.mockup .step { border: 0; background: transparent; color: var(--muted); display: flex; align-items: center; transition: color .16s ease, background .16s ease; }
+.mockup .step:hover { color: var(--ink); }
+.mockup .step[aria-pressed="true"] { color: var(--ink); }
+.mockup .step-ico { display: grid; place-items: center; }
+.mockup .step svg { width: 17px; height: 17px; }
+
+.mockup .stage { position: relative; min-width: 0; overflow: hidden; }
+.mockup .views { display: flex; gap: 2px; }
+.mockup .inspector::-webkit-scrollbar { width: 6px; }
+.mockup .inspector::-webkit-scrollbar-thumb { background: rgba(255, 240, 220, .14); border-radius: 999px; }
+.mockup .scene-host { position: absolute; inset: 0; }
+.mockup .scene-host svg { width: 100%; height: 100%; }
+.mockup .selection-tag {
+  position: absolute; left: 53%; top: 18%; transform: translate(-50%, -100%);
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; z-index: 4; pointer-events: none;
+  opacity: 0; visibility: hidden;
+}
+.mockup .selection-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 22px; background: var(--gold); opacity: .55; }
+.mockup[data-step="habiller"] .selection-tag { opacity: 1; visibility: visible; }
+.mockup .selection-tag .tag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+.mockup .stage-caption { position: absolute; left: 24px; bottom: 24px; display: inline-flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--muted); z-index: 3; }
+.mockup .cap-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+.mockup .stage-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); font-size: 10px; color: var(--faint); z-index: 3; white-space: nowrap; }
+.mockup .measure { display: none; }
+
+.mockup .viewbar { display: flex; align-items: center; gap: 4px; z-index: 5; }
+.mockup .view-btn { border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: color .15s ease, background .15s ease; }
+.mockup .view-btn:hover { color: var(--ink); }
+.mockup .view-btn.on { color: var(--gold); }
+.mockup .vb-divider { width: 1px; height: 14px; background: var(--line); }
+.mockup .status-readout { display: none; margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--faint); white-space: nowrap; letter-spacing: .02em; }
+
+.mockup .inspector { position: relative; z-index: 6; overflow-y: auto; overflow-x: hidden; }
+.mockup .insp-head { margin-bottom: 16px; }
+.mockup .eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); margin-bottom: 8px; }
+.mockup .insp-head h2 { margin: 0; font-weight: 600; line-height: 1.08; }
+.mockup .insp-sub { margin-top: 6px; color: var(--muted); font-size: 11px; }
+
+.mockup .block { padding: 14px 0; border-top: 1px solid var(--line); }
+.mockup .block:first-child { border-top: 0; padding-top: 0; }
+.mockup .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.mockup .label { font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; color: var(--muted); }
+.mockup .value { font-size: 10.5px; color: var(--muted); font-family: var(--font-mono); }
+.mockup .micro { margin: 8px 0 0; font-size: 10.5px; line-height: 1.5; color: var(--faint); }
+.mockup .muted { color: var(--muted); }
+
+.mockup .obj-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.mockup .obj-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 600; height: 30px; padding: 0 9px; border-radius: var(--radius); transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.mockup .obj-btn svg { width: 13px; height: 13px; }
+.mockup .obj-btn:hover { color: var(--ink); border-color: var(--line-strong); background: var(--hover); }
+.mockup .obj-btn.danger:hover { color: #ff9b84; border-color: rgba(255, 130, 105, .35); }
+.mockup .obj-btn:focus-visible, .mockup button:focus-visible, .mockup input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.mockup .seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--well); }
+.mockup .seg.full { display: flex; }
+.mockup .seg.full .seg-btn { flex: 1; }
+.mockup .seg-btn { border: 0; background: transparent; color: var(--muted); font-size: 10px; font-weight: 600; padding: 5px 9px; border-radius: calc(var(--radius) - 1px); white-space: nowrap; transition: background .15s ease, color .15s ease; }
+.mockup .seg-btn:hover { color: var(--ink); }
+.mockup .seg-btn.on { background: var(--seg-on); color: var(--seg-on-ink); }
+
+.mockup .visual-block { position: relative; }
+.mockup .visual-row { display: flex; gap: 12px; align-items: center; }
+.mockup .thumb { flex: none; width: 94px; height: 72px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--well); overflow: hidden; }
+.mockup .thumb:hover { border-color: var(--gold); }
+.mockup .thumb svg { width: 100%; height: 100%; }
+.mockup .visual-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mockup .visual-meta strong { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mockup .visual-meta .muted { font-size: 10px; }
+.mockup .row-btns { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.mockup .btn-sm { border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font-size: 10.5px; font-weight: 600; height: 28px; padding: 0 11px; border-radius: var(--radius); transition: border-color .15s ease, background .15s ease; }
+.mockup .btn-sm:hover { border-color: var(--gold); background: var(--hover); }
+.mockup .btn-quiet { border: 0; background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 600; height: 28px; padding: 0 5px; border-radius: var(--radius); }
+.mockup .btn-quiet:hover { color: var(--ink); }
+
+.mockup .asset-pop { position: absolute; left: 0; right: 0; top: calc(100% - 4px); z-index: 12; padding: 8px; background: var(--pop); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--pop-shadow); }
+.mockup .asset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mockup .asset-item { border: 1px solid var(--line); background: transparent; border-radius: var(--radius); padding: 4px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 9.5px; text-align: left; }
+.mockup .asset-item svg { width: 100%; height: 46px; border-radius: calc(var(--radius) - 1px); }
+.mockup .asset-item:hover, .mockup .asset-item.on { border-color: var(--gold); color: var(--ink); }
+.mockup .asset-import { width: 100%; margin-top: 7px; height: 28px; border: 1px dashed var(--line-strong); background: transparent; color: var(--muted); border-radius: var(--radius); font-size: 10px; }
+.mockup .asset-import:hover { color: var(--gold); border-color: var(--gold); }
+
+.mockup .field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 8px; margin-top: 8px; }
+.mockup .field > span { font-size: 10.5px; color: var(--muted); }
+.mockup .field > output { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink); }
+.mockup .field input[type="range"] { grid-column: 1 / -1; width: 100%; height: 20px; margin: 0; accent-color: var(--gold); cursor: pointer; }
+.mockup .field input[type="text"], .mockup .field input[type="number"], .mockup .lib-search input, .mockup .numfield input {
+  width: 100%; background: var(--well); border: 1px solid var(--line); color: var(--ink); border-radius: var(--radius); padding: 7px 9px; font-size: 11px; height: 32px;
+}
+.mockup .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mockup .chip { border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 10px; font-weight: 600; padding: 5px 9px; border-radius: var(--chip-radius); transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.mockup .chip:hover { color: var(--ink); border-color: var(--line-strong); }
+.mockup .chip.on { border-color: var(--chip-on-border); color: var(--chip-on-ink); background: var(--chip-on-bg); }
+
+.mockup .disclosure { width: 100%; display: flex; align-items: center; justify-content: space-between; border: 0; background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 600; padding: 0; }
+.mockup .disclosure:hover { color: var(--ink); }
+.mockup .disclosure svg { width: 14px; height: 14px; transition: transform .2s ease; }
+.mockup .disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mockup .adv { padding-top: 12px; }
+.mockup .adv-row + .adv-row { margin-top: 12px; }
+.mockup .adv-row > .label { display: block; margin-bottom: 7px; }
+
+.mockup .inline-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mockup .numfield { display: flex; flex-direction: column; gap: 4px; }
+.mockup .numfield span { font-size: 9.5px; color: var(--muted); }
+.mockup .numfield input[readonly] { font-family: var(--font-mono); font-size: 10.5px; }
+.mockup .entry-row { display: flex; align-items: center; gap: 10px; }
+.mockup .entry-swatch { width: 30px; height: 30px; border: 1.5px solid var(--gold); border-radius: calc(var(--radius) - 1px); flex: none; }
+.mockup .entry-row strong { display: block; font-size: 11.5px; font-weight: 600; }
+.mockup .entry-row .muted { display: block; font-size: 10px; margin-top: 2px; }
+
+.mockup .lib-search { margin-bottom: 8px; }
+.mockup .lib-search input { background: var(--well); }
+.mockup .lib-search input::placeholder { color: var(--faint); }
+.mockup .cats { margin-bottom: 10px; }
+.mockup .lib-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mockup .lib-tile { border: 1px solid var(--line); background: var(--tile); border-radius: var(--tile-radius); padding: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; color: var(--ink); text-align: left; transition: border-color .15s ease, transform .15s ease; }
+.mockup .lib-tile:hover { border-color: var(--gold); transform: translateY(-1px); }
+.mockup .lib-art { width: 100%; height: 54px; display: grid; place-items: center; background: var(--well); border-radius: calc(var(--tile-radius) - 3px); color: var(--muted); }
+.mockup .lib-art svg { width: 34px; height: 34px; }
+.mockup .lib-name { font-size: 10.5px; font-weight: 600; line-height: 1.25; }
+.mockup .lib-meta { font-size: 9px; color: var(--faint); }
+
+.mockup .outcomes { display: flex; flex-direction: column; gap: 8px; }
+.mockup .outcome { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: var(--radius-lg); transition: border-color .15s ease, background .15s ease, transform .12s ease; }
+.mockup .outcome:hover { border-color: var(--gold); background: var(--hover); }
+.mockup .outcome:active { transform: translateY(1px); }
+.mockup .outcome svg.arr { width: 14px; height: 14px; color: var(--faint); margin-left: auto; flex: none; }
+.mockup .outcome-ico { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--radius); background: var(--well); color: var(--muted); flex: none; }
+.mockup .outcome-ico svg { width: 15px; height: 15px; }
+.mockup .outcome-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mockup .outcome-txt strong { font-size: 11.5px; font-weight: 600; }
+.mockup .outcome-txt span { font-size: 10px; color: var(--muted); }
+.mockup .primary-outcome { border-color: var(--primary-outline); background: var(--primary-outcome-bg); }
+.mockup .primary-outcome .outcome-ico { background: var(--gold); color: var(--gold-ink); }
+
+.mockup .toast { position: absolute; left: 50%; bottom: 58px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; z-index: 30; background: var(--toast-bg); color: var(--toast-ink); font-size: 11px; font-weight: 600; padding: 9px 14px; border-radius: var(--toast-radius); box-shadow: 0 12px 30px rgba(0, 0, 0, .35); transition: opacity .2s ease, transform .2s ease; max-width: 80%; text-align: center; }
+.mockup .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Scène SVG, variables par direction */
+.mockup .scene-host svg { --sc-floor: #2a2018; --sc-floor-edge: #1a130d; --sc-wall: #33261c; --sc-wall-side: #241a13; --sc-line: rgba(255, 240, 220, .10); --sc-shadow: rgba(0, 0, 0, .38); --panel-badge-bg: #14100c; --panel-badge-stroke: rgba(255, 240, 220, .3); --panel-badge-ink: #f6ecdf; --panel-select: #ffc300; }
+.mockup .grid, .mockup .wall, .mockup .wall-top, .mockup .floor, .mockup .floor-edge, .mockup .panel-sheen, .mockup .panel-shadow, .mockup .skirting, .mockup .divider-line { transition: opacity .35s ease, fill .35s ease, stroke .35s ease; }
+.mockup .panel { cursor: pointer; outline: none; }
+.mockup .panel:focus-visible .panel-shape { stroke: var(--gold); stroke-width: 3; }
+.mockup .panel-shape { stroke: rgba(0, 0, 0, .35); stroke-width: 1; transition: stroke .2s ease, stroke-width .2s ease, fill .3s ease, transform .2s ease; }
+.mockup .panel.is-selected .panel-shape { stroke: var(--panel-select); stroke-width: 3.4; filter: drop-shadow(0 0 9px rgba(255, 195, 0, .45)); }
+.mockup .art-1 { fill: url(#g1); } .mockup .art-2 { fill: url(#g2); } .mockup .art-3 { fill: url(#g3); } .mockup .art-4 { fill: url(#g4); } .mockup .art-5 { fill: url(#g5); }
+.mockup[data-visual="atelier"] .panel.is-selected .panel-shape { fill: url(#gAlt2); }
+.mockup[data-visual="soiree"] .panel.is-selected .panel-shape { fill: url(#gAlt3); }
+.mockup .panel-num circle { fill: var(--panel-badge-bg); stroke: var(--panel-badge-stroke); stroke-width: 1; }
+.mockup .panel-num text { fill: var(--panel-badge-ink); font-family: ui-sans-serif, -apple-system, "Segoe UI", sans-serif; font-size: 9.5px; font-weight: 700; }
+.mockup .panel.is-selected .panel-num circle { fill: var(--panel-select); stroke: none; }
+.mockup .panel.is-selected .panel-num text { fill: #1a130d; }
+.mockup[data-walls="off"] .wall, .mockup[data-walls="off"] .wall-top { opacity: .16; }
+
+/* ═══════════════════════════════════════════════════════════
+   DIRECTION A · ATELIER · éditorial, aéré, serif de caractère
+   ═══════════════════════════════════════════════════════════ */
+.mockup[data-dir="atelier"] {
+  --bg: #0f0b09; --panel: #13100d; --well: rgba(244, 234, 218, .035); --hover: rgba(244, 234, 218, .05);
+  --line: rgba(244, 234, 218, .095); --line-strong: rgba(244, 234, 218, .18);
+  --ink: #f3eadc; --muted: #ad9d8a; --faint: #847565;
+  --gold: #ffc300; --gold-ink: #1c150e; --ok: #9bb58f;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --radius: 4px; --radius-lg: 8px; --chip-radius: 3px;
+  --seg-on: rgba(255, 195, 0, .14); --seg-on-ink: #ffd45c;
+  --chip-on-bg: rgba(255, 195, 0, .07); --chip-on-border: rgba(255, 195, 0, .5); --chip-on-ink: #ffd45c;
+  --pop: #18130f; --pop-shadow: 0 18px 44px rgba(0, 0, 0, .5);
+  --tile: transparent; --tile-radius: 4px; --primary-outline: rgba(255, 195, 0, .48); --primary-outcome-bg: rgba(255, 195, 0, .045);
+  --toast-bg: #f3eadc; --toast-ink: #1a140e; --toast-radius: 4px;
+}
+.mockup[data-dir="atelier"] {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 376px;
+  grid-template-rows: 72px minmax(0, 1fr);
+  grid-template-areas: "top top inspector" "steps stage inspector";
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 12px; border: 1px solid rgba(244, 234, 218, .08);
+}
+.mockup[data-dir="atelier"] .top { grid-area: top; padding: 0 24px 0 22px; gap: 22px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.mockup[data-dir="atelier"] .wordmark { font-family: var(--font-display); font-size: 21px; font-weight: 500; letter-spacing: -.01em; }
+.mockup[data-dir="atelier"] .logo { background: transparent; border: 1px solid rgba(255, 195, 0, .55); color: var(--gold); border-radius: 50%; font-size: 14px; }
+.mockup[data-dir="atelier"] .product { font-size: 9px; letter-spacing: .18em; color: var(--muted); }
+.mockup[data-dir="atelier"] .proj { padding-left: 22px; border-left: 1px solid var(--line); }
+.mockup[data-dir="atelier"] .proj-name { font-size: 12px; font-weight: 600; }
+.mockup[data-dir="atelier"] .proj-sep { display: none; }
+.mockup[data-dir="atelier"] .proj-meta { font-size: 11px; margin-left: 8px; }
+.mockup[data-dir="atelier"] .top-actions { gap: 14px; }
+.mockup[data-dir="atelier"] .cloud { font-size: 10px; }
+.mockup[data-dir="atelier"] .primary { height: 36px; padding: 0 16px; border-radius: 4px; font-size: 11.5px; letter-spacing: .01em; }
+.mockup[data-dir="atelier"] .primary svg { width: 13px; height: 13px; }
+.mockup[data-dir="atelier"] .steps { grid-area: steps; flex-direction: column; padding: 26px 0 18px; border-right: 1px solid var(--line); gap: 2px; }
+.mockup[data-dir="atelier"] .step { width: 100%; flex-direction: column; gap: 5px; padding: 13px 6px 12px; border-left: 2px solid transparent; align-items: center; }
+.mockup[data-dir="atelier"] .step-num { font-family: var(--font-display); font-size: 11px; font-style: italic; color: var(--faint); line-height: 1; }
+.mockup[data-dir="atelier"] .step-ico { display: none; }
+.mockup[data-dir="atelier"] .step-label { font-size: 10px; font-weight: 600; letter-spacing: .04em; }
+.mockup[data-dir="atelier"] .step[aria-pressed="true"] { background: rgba(255, 195, 0, .055); border-left-color: var(--gold); color: var(--ink); }
+.mockup[data-dir="atelier"] .step[aria-pressed="true"] .step-num { color: var(--gold); }
+.mockup[data-dir="atelier"] .stage { grid-area: stage; background: radial-gradient(90% 80% at 55% 45%, #1b140f 0%, #110d0a 65%, #0c0907 100%); }
+.mockup[data-dir="atelier"] .viewbar { position: absolute; top: 92px; left: 118px; gap: 20px; }
+.mockup[data-dir="atelier"] .views { gap: 18px; }
+.mockup[data-dir="atelier"] .view-btn { font-family: var(--font-display); font-size: 12px; font-style: italic; padding: 0 0 4px; border-bottom: 1px solid transparent; }
+.mockup[data-dir="atelier"] .view-btn.on { color: var(--ink); border-bottom-color: var(--gold); }
+.mockup[data-dir="atelier"] .view-btn.eye { font-family: var(--font-ui); font-style: normal; font-size: 10px; letter-spacing: .04em; color: var(--muted); gap: 5px; }
+.mockup[data-dir="atelier"] .view-btn.eye svg { width: 13px; height: 13px; }
+.mockup[data-dir="atelier"] .vb-divider { display: none; }
+.mockup[data-dir="atelier"] .stage-caption { left: 28px; bottom: 24px; font-family: var(--font-display); font-size: 12px; font-style: italic; color: var(--muted); }
+.mockup[data-dir="atelier"] .stage-hint { font-size: 9.5px; letter-spacing: .04em; }
+.mockup[data-dir="atelier"] .selection-tag { background: #f3eadc; color: #1a140e; padding: 5px 10px; border-radius: 2px; font-size: 10px; font-weight: 600; letter-spacing: .01em; box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+.mockup[data-dir="atelier"] .selection-tag .tag-dot { background: #b77a00; }
+.mockup[data-dir="atelier"] .inspector { grid-area: inspector; background: var(--panel); border-left: 1px solid var(--line); padding: 30px 28px 34px; }
+.mockup[data-dir="atelier"] .eyebrow { font-family: var(--font-ui); font-size: 9px; letter-spacing: .18em; color: #c8a96e; }
+.mockup[data-dir="atelier"] .insp-head h2 { font-family: var(--font-display); font-size: 30px; font-weight: 500; letter-spacing: -.015em; }
+.mockup[data-dir="atelier"] .insp-sub { font-size: 11.5px; margin-top: 7px; }
+.mockup[data-dir="atelier"] .block { padding: 16px 0; }
+.mockup[data-dir="atelier"] .label { font-size: 9px; letter-spacing: .16em; color: var(--muted); }
+.mockup[data-dir="atelier"] .obj-actions { gap: 2px 14px; padding-bottom: 12px; margin-bottom: 12px; }
+.mockup[data-dir="atelier"] .obj-btn { border: 0; padding: 0 3px; height: 26px; font-size: 10.5px; font-weight: 500; color: var(--muted); gap: 5px; border-radius: 2px; }
+.mockup[data-dir="atelier"] .obj-btn:hover { background: transparent; color: var(--ink); }
+.mockup[data-dir="atelier"] .obj-btn.danger { margin-left: auto; }
+.mockup[data-dir="atelier"] .thumb { border-radius: 2px; width: 104px; height: 80px; }
+.mockup[data-dir="atelier"] .thumb:hover { border-color: rgba(255, 195, 0, .65); }
+.mockup[data-dir="atelier"] .visual-meta strong { font-family: var(--font-display); font-size: 15px; font-weight: 500; }
+.mockup[data-dir="atelier"] .btn-sm { border-radius: 3px; height: 30px; background: transparent; }
+.mockup[data-dir="atelier"] .btn-sm:hover { border-color: rgba(255, 195, 0, .55); background: rgba(255, 195, 0, .05); }
+.mockup[data-dir="atelier"] .btn-quiet { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 240, 220, .22); }
+.mockup[data-dir="atelier"] .seg { border-radius: 3px; }
+.mockup[data-dir="atelier"] .seg-btn { font-size: 9.5px; letter-spacing: .03em; padding: 5px 9px; }
+.mockup[data-dir="atelier"] .field input[type="range"] { accent-color: #ffc300; height: 18px; }
+.mockup[data-dir="atelier"] .field > output { font-family: var(--font-display); font-size: 12px; }
+.mockup[data-dir="atelier"] .chip { border-radius: 2px; padding: 5px 9px; font-weight: 500; }
+.mockup[data-dir="atelier"] .chip.on { background: transparent; border-color: rgba(255, 195, 0, .65); color: #ffd45c; }
+.mockup[data-dir="atelier"] .disclosure { font-family: var(--font-display); font-size: 13px; font-style: italic; font-weight: 500; color: var(--muted); padding-top: 2px; }
+.mockup[data-dir="atelier"] .lib-grid { gap: 0; border-top: 1px solid var(--line); margin-top: 2px; grid-template-columns: 1fr; }
+.mockup[data-dir="atelier"] .lib-tile { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 2px; flex-direction: row; align-items: center; gap: 10px; width: 100%; }
+.mockup[data-dir="atelier"] .lib-tile:hover { transform: none; background: rgba(255, 195, 0, .04); }
+.mockup[data-dir="atelier"] .lib-art { width: 28px; height: 28px; flex: none; background: transparent; color: #c8a96e; }
+.mockup[data-dir="atelier"] .lib-art svg { width: 21px; height: 21px; }
+.mockup[data-dir="atelier"] .lib-tile { position: relative; }
+.mockup[data-dir="atelier"] .lib-name { white-space: nowrap; font-size: 11px; font-weight: 500; }
+.mockup[data-dir="atelier"] .lib-meta { margin-left: auto; text-align: right; white-space: nowrap; font-size: 9.5px; }
+.mockup[data-dir="atelier"] .outcome { padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.mockup[data-dir="atelier"] .outcome:hover { background: rgba(255, 195, 0, .035); }
+.mockup[data-dir="atelier"] .outcome-ico { background: transparent; border: 1px solid var(--line); border-radius: 50%; width: 28px; height: 28px; }
+.mockup[data-dir="atelier"] .primary-outcome { border-bottom-color: rgba(255, 195, 0, .45); background: transparent; }
+.mockup[data-dir="atelier"] .primary-outcome .outcome-ico { background: rgba(255, 195, 0, .12); border-color: rgba(255, 195, 0, .45); color: var(--gold); }
+.mockup[data-dir="atelier"] .outcome-txt strong { font-family: var(--font-display); font-size: 15px; font-weight: 500; }
+.mockup[data-dir="atelier"] .micro { font-family: var(--font-display); font-size: 12px; font-style: italic; line-height: 1.5; color: var(--muted); }
+.mockup[data-dir="atelier"] .toast { bottom: 56px; }
+.mockup[data-dir="atelier"] .asset-pop { border-radius: 3px; background: #19140f; }
+.mockup[data-dir="atelier"] .asset-item { border-radius: 2px; }
+.mockup[data-dir="atelier"] .asset-item svg { border-radius: 1px; }
+
+/* ═══════════════════════════════════════════════════════════
+   DIRECTION B · SIGNAL · précis, dense, lecture d'ingénieur
+   ═══════════════════════════════════════════════════════════ */
+.mockup[data-dir="signal"] {
+  --bg: #0c0c0b; --panel: #11110f; --well: #0a0a09; --hover: rgba(255, 244, 225, .045);
+  --line: rgba(255, 244, 225, .10); --line-strong: rgba(255, 244, 225, .22);
+  --ink: #efe9de; --muted: #959086; --faint: #6d685f;
+  --gold: #ffc300; --gold-ink: #13110c; --ok: #8fae7f;
+  --font-display: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "IBM Plex Mono", Menlo, monospace;
+  --radius: 2px; --radius-lg: 3px; --chip-radius: 2px;
+  --seg-on: #ffc300; --seg-on-ink: #13110c;
+  --chip-on-bg: rgba(255, 195, 0, .09); --chip-on-border: #ffc300; --chip-on-ink: #ffd34d;
+  --pop: #11110f; --pop-shadow: 0 16px 34px rgba(0, 0, 0, .55);
+  --tile: #0e0e0c; --tile-radius: 2px; --primary-outline: rgba(255, 195, 0, .55); --primary-outcome-bg: rgba(255, 195, 0, .055);
+  --toast-bg: #ffc300; --toast-ink: #13110c; --toast-radius: 2px;
+}
+.mockup[data-dir="signal"] {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 360px;
+  grid-template-rows: 54px minmax(0, 1fr) 42px;
+  grid-template-areas: "top top top" "steps stage inspector" "viewbar viewbar inspector";
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 12px; border: 1px solid rgba(255, 244, 225, .12); border-radius: 4px;
+}
+.mockup[data-dir="signal"] .top { grid-area: top; padding: 0 16px 0 14px; gap: 16px; border-bottom: 1px solid var(--line-strong); background: #0e0e0c; }
+.mockup[data-dir="signal"] .logo { width: 24px; height: 24px; border-radius: 2px; font-size: 13px; font-family: var(--font-mono); }
+.mockup[data-dir="signal"] .wordmark { font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+.mockup[data-dir="signal"] .product { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .14em; color: #b9b1a4; border-left: 1px solid var(--line-strong); padding-left: 9px; }
+.mockup[data-dir="signal"] .proj { margin-left: 4px; font-family: var(--font-mono); font-size: 10px; }
+.mockup[data-dir="signal"] .proj-name { font-weight: 500; color: var(--ink); }
+.mockup[data-dir="signal"] .proj-meta { color: var(--faint); }
+.mockup[data-dir="signal"] .ghost-btn { width: 26px; height: 26px; border: 1px solid transparent; }
+.mockup[data-dir="signal"] .ghost-btn:hover { border-color: var(--line); }
+.mockup[data-dir="signal"] .cloud { font-family: var(--font-mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+.mockup[data-dir="signal"] .primary { height: 30px; padding: 0 12px; border-radius: 2px; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; font-family: var(--font-mono); }
+.mockup[data-dir="signal"] .primary svg { width: 12px; height: 12px; }
+.mockup[data-dir="signal"] .steps { grid-area: steps; flex-direction: column; border-right: 1px solid var(--line-strong); background: #0e0e0c; padding-top: 8px; }
+.mockup[data-dir="signal"] .step { position: relative; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 10px; border-left: 2px solid transparent; }
+.mockup[data-dir="signal"] .step-num { font-family: var(--font-mono); font-size: 8px; color: var(--faint); letter-spacing: .04em; }
+.mockup[data-dir="signal"] .step-ico { color: var(--muted); }
+.mockup[data-dir="signal"] .step svg { width: 16px; height: 16px; }
+.mockup[data-dir="signal"] .step-label { font-size: 8.5px; letter-spacing: .02em; font-weight: 500; }
+.mockup[data-dir="signal"] .step[aria-pressed="true"] { background: rgba(255, 195, 0, .075); border-left-color: var(--gold); color: #fff; }
+.mockup[data-dir="signal"] .step[aria-pressed="true"] .step-ico { color: var(--gold); }
+.mockup[data-dir="signal"] .step[aria-pressed="true"] .step-num { color: var(--gold); }
+.mockup[data-dir="signal"] .stage { grid-area: stage; background-color: #0d0d0c; background-image: linear-gradient(rgba(255, 240, 220, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 240, 220, .045) 1px, transparent 1px), radial-gradient(85% 70% at 55% 50%, rgba(255, 195, 0, .06), transparent 70%); background-size: 26px 26px, 26px 26px, 100% 100%; }
+.mockup[data-dir="signal"] .stage::before, .mockup[data-dir="signal"] .stage::after { content: ""; position: absolute; background: rgba(255, 240, 220, .16); z-index: 2; pointer-events: none; }
+.mockup[data-dir="signal"] .stage::before { left: 30px; right: 30px; top: 40px; height: 1px; }
+.mockup[data-dir="signal"] .stage::after { top: 40px; bottom: 34px; left: 30px; width: 1px; }
+.mockup[data-dir="signal"] .selection-tag { left: 54%; top: 19%; background: #0b0b0a; border: 1px solid var(--gold); color: var(--gold); font-family: var(--font-mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; padding: 4px 7px; border-radius: 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.mockup[data-dir="signal"] .selection-tag::after { height: 18px; background: var(--gold); }
+.mockup[data-dir="signal"] .selection-tag .tag-dot { display: none; }
+.mockup[data-dir="signal"] .measure { display: flex; position: absolute; z-index: 3; font-family: var(--font-mono); font-size: 8.5px; color: #b8a572; letter-spacing: .05em; align-items: center; gap: 6px; pointer-events: none; }
+.mockup[data-dir="signal"] .measure-x { left: 52%; bottom: 11%; }
+.mockup[data-dir="signal"] .measure-x::before, .mockup[data-dir="signal"] .measure-y::before { content: ""; display: block; height: 1px; width: 46px; background: rgba(255, 195, 0, .55); }
+.mockup[data-dir="signal"] .measure-y { left: 12%; top: 39%; }
+.mockup[data-dir="signal"] .measure-y::before { width: 1px; height: 38px; }
+.mockup[data-dir="signal"] .stage-caption { left: 42px; bottom: 14px; font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .06em; color: var(--faint); text-transform: uppercase; }
+.mockup[data-dir="signal"] .stage-hint { display: none; }
+.mockup[data-dir="signal"] .viewbar { grid-area: viewbar; border-top: 1px solid var(--line-strong); background: #0e0e0c; padding: 0 14px 0 16px; gap: 2px; }
+.mockup[data-dir="signal"] .view-btn { height: 28px; padding: 0 9px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; border-radius: 2px; }
+.mockup[data-dir="signal"] .view-btn.on { background: rgba(255, 195, 0, .12); }
+.mockup[data-dir="signal"] .view-btn.eye svg { width: 12px; height: 12px; }
+.mockup[data-dir="signal"] .vb-divider { height: 16px; }
+.mockup[data-dir="signal"] .status-readout { display: block; margin-left: auto; font-size: 9px; color: #b5ad9f; }
+.mockup[data-dir="signal"] .inspector { grid-area: inspector; background: var(--panel); border-left: 1px solid var(--line-strong); padding: 18px 18px 24px; }
+.mockup[data-dir="signal"] .eyebrow { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .13em; color: #c9a53f; margin-bottom: 7px; }
+.mockup[data-dir="signal"] .insp-head h2 { font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+.mockup[data-dir="signal"] .insp-sub { font-family: var(--font-mono); font-size: 9.5px; margin-top: 5px; color: #a9a194; }
+.mockup[data-dir="signal"] .block { padding: 12px 0; }
+.mockup[data-dir="signal"] .label { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .12em; }
+.mockup[data-dir="signal"] .value { font-size: 9px; color: #c6bfb2; }
+.mockup[data-dir="signal"] .obj-actions { gap: 4px; padding-bottom: 11px; margin-bottom: 11px; }
+.mockup[data-dir="signal"] .obj-btn { height: 26px; padding: 0 7px; font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .02em; gap: 4px; }
+.mockup[data-dir="signal"] .obj-btn svg { width: 11px; height: 11px; }
+.mockup[data-dir="signal"] .visual-row { gap: 10px; }
+.mockup[data-dir="signal"] .thumb { width: 86px; height: 64px; border-radius: 1px; }
+.mockup[data-dir="signal"] .visual-meta strong { font-family: var(--font-mono); font-size: 10px; font-weight: 500; }
+.mockup[data-dir="signal"] .visual-meta .muted { font-family: var(--font-mono); font-size: 8.5px; }
+.mockup[data-dir="signal"] .btn-sm { height: 26px; font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .03em; }
+.mockup[data-dir="signal"] .btn-quiet { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .03em; }
+.mockup[data-dir="signal"] .seg-btn { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .03em; padding: 5px 7px; }
+.mockup[data-dir="signal"] .field { margin-top: 5px; }
+.mockup[data-dir="signal"] .field > span { font-size: 9.5px; }
+.mockup[data-dir="signal"] .field > output { font-size: 9px; }
+.mockup[data-dir="signal"] .field input[type="range"] { height: 16px; accent-color: #ffc300; }
+.mockup[data-dir="signal"] .chip { font-family: var(--font-mono); font-size: 8.5px; padding: 5px 7px; font-weight: 400; }
+.mockup[data-dir="signal"] .disclosure { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .05em; text-transform: uppercase; }
+.mockup[data-dir="signal"] .micro { font-size: 9.5px; line-height: 1.45; color: #8e877c; }
+.mockup[data-dir="signal"] .lib-grid { gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.mockup[data-dir="signal"] .lib-tile { border: 0; border-radius: 0; background: #0e0e0c; padding: 7px; }
+.mockup[data-dir="signal"] .lib-tile:hover { transform: none; background: #15140f; }
+.mockup[data-dir="signal"] .lib-art { height: 42px; background: #090908; border-radius: 0; }
+.mockup[data-dir="signal"] .lib-art svg { width: 26px; height: 26px; }
+.mockup[data-dir="signal"] .lib-name { font-size: 9px; font-family: var(--font-mono); font-weight: 400; }
+.mockup[data-dir="signal"] .lib-meta { font-family: var(--font-mono); font-size: 8px; }
+.mockup[data-dir="signal"] .outcomes { gap: 4px; }
+.mockup[data-dir="signal"] .outcome { padding: 8px 9px; border-radius: 2px; gap: 9px; }
+.mockup[data-dir="signal"] .outcome-ico { width: 26px; height: 26px; border-radius: 2px; }
+.mockup[data-dir="signal"] .outcome-txt strong { font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; }
+.mockup[data-dir="signal"] .outcome-txt span { font-size: 9px; }
+.mockup[data-dir="signal"] .toast { bottom: 54px; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .02em; }
+
+.mockup[data-dir="signal"] .asset-item { border-radius: 1px; }
+.mockup[data-dir="signal"] .numfield span { font-family: var(--font-mono); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+.mockup[data-dir="signal"] .entry-swatch { border-radius: 0; }
+
+/* ═══════════════════════════════════════════════════════════
+   DIRECTION C · TERRAIN · chaleureux, ample, gestes arrondis
+   ═══════════════════════════════════════════════════════════ */
+.mockup[data-dir="terrain"] {
+  --bg: #1a100a; --panel: #24170f; --well: rgba(255, 232, 200, .06); --hover: rgba(255, 232, 200, .08);
+  --line: rgba(255, 232, 200, .12); --line-strong: rgba(255, 232, 200, .22);
+  --ink: #fff3e1; --muted: #c6ad92; --faint: #9d8670;
+  --gold: #ffc300; --gold-ink: #23160a; --ok: #a6c08e;
+  --font-display: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-ui: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --radius: 14px; --radius-lg: 20px; --chip-radius: 999px;
+  --seg-on: #ffc300; --seg-on-ink: #23160a;
+  --chip-on-bg: #ffc300; --chip-on-border: #ffc300; --chip-on-ink: #23160a;
+  --pop: #2a1b11; --pop-shadow: 0 26px 60px rgba(0, 0, 0, .5);
+  --tile: #24170f; --tile-radius: 16px; --primary-outline: transparent; --primary-outcome-bg: #ffc300;
+  --toast-bg: #fff3e1; --toast-ink: #23160a; --toast-radius: 999px;
+}
+.mockup[data-dir="terrain"] {
+  background: radial-gradient(120% 120% at 12% 8%, #3b2414 0%, #24150c 42%, #140d08 100%);
+  color: var(--ink); font-family: var(--font-ui); font-size: 12px; border-radius: 22px; border: 1px solid rgba(255, 232, 200, .1);
+}
+.mockup[data-dir="terrain"] .top { position: absolute; top: 16px; left: 16px; right: 16px; z-index: 10; gap: 8px; align-items: flex-start; pointer-events: none; }
+.mockup[data-dir="terrain"] .top > * { pointer-events: auto; }
+.mockup[data-dir="terrain"] .brand { background: #24170f; border: 1px solid rgba(255, 232, 200, .08); border-radius: 999px; padding: 7px 14px 7px 7px; box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
+.mockup[data-dir="terrain"] .logo { width: 30px; height: 30px; border-radius: 50%; font-size: 15px; }
+.mockup[data-dir="terrain"] .wordmark { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.mockup[data-dir="terrain"] .product { font-size: 8.5px; letter-spacing: .12em; color: var(--muted); }
+.mockup[data-dir="terrain"] .proj { background: #24170f; border: 1px solid rgba(255, 232, 200, .08); border-radius: 999px; padding: 8px 15px; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.15; }
+.mockup[data-dir="terrain"] .proj-name { font-size: 12px; font-weight: 700; }
+.mockup[data-dir="terrain"] .proj-sep { display: none; }
+.mockup[data-dir="terrain"] .proj-meta { font-size: 9.5px; color: var(--muted); }
+.mockup[data-dir="terrain"] .top-actions { gap: 8px; align-items: center; }
+.mockup[data-dir="terrain"] .hist { background: #24170f; border: 1px solid rgba(255, 232, 200, .08); border-radius: 999px; padding: 3px; }
+.mockup[data-dir="terrain"] .ghost-btn { width: 30px; height: 30px; border-radius: 50%; }
+.mockup[data-dir="terrain"] .cloud { background: #24170f; border: 1px solid rgba(255, 232, 200, .08); border-radius: 999px; padding: 8px 12px; height: 37px; font-size: 10px; }
+.mockup[data-dir="terrain"] .primary { height: 37px; border-radius: 999px; padding: 0 17px; font-size: 12px; font-weight: 800; box-shadow: 0 8px 24px rgba(255, 195, 0, .22); }
+.mockup[data-dir="terrain"] .primary svg { width: 14px; height: 14px; }
+.mockup[data-dir="terrain"] .stage { position: absolute; inset: 0; }
+.mockup[data-dir="terrain"] .steps { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10; background: #24170f; border: 1px solid rgba(255, 232, 200, .08); border-radius: 999px; padding: 5px; gap: 2px; box-shadow: 0 16px 36px rgba(0, 0, 0, .3); }
+.mockup[data-dir="terrain"] .step { flex-direction: row; gap: 6px; padding: 10px 15px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.mockup[data-dir="terrain"] .step-num { display: none; }
+.mockup[data-dir="terrain"] .step-ico { display: none; }
+.mockup[data-dir="terrain"] .step[aria-pressed="true"] { background: #ffc300; color: #23160a; }
+.mockup[data-dir="terrain"] .inspector { position: absolute; right: 16px; top: 88px; bottom: 96px; width: 366px; background: #24170f; border: 1px solid rgba(255, 232, 200, .07); border-radius: 24px; padding: 24px 22px 26px; box-shadow: 0 26px 70px rgba(0, 0, 0, .4); }
+.mockup[data-dir="terrain"] .eyebrow { font-size: 9px; letter-spacing: .13em; color: #e9c16c; margin-bottom: 7px; }
+.mockup[data-dir="terrain"] .insp-head h2 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; }
+.mockup[data-dir="terrain"] .insp-sub { font-size: 11px; margin-top: 5px; }
+.mockup[data-dir="terrain"] .block { padding: 13px 0; }
+.mockup[data-dir="terrain"] .label { font-size: 9.5px; letter-spacing: .1em; color: var(--muted); }
+.mockup[data-dir="terrain"] .value { font-size: 10px; color: var(--muted); }
+.mockup[data-dir="terrain"] .obj-actions { gap: 4px; padding-bottom: 13px; margin-bottom: 2px; border-bottom: 0; flex-wrap: nowrap; }
+.mockup[data-dir="terrain"] .obj-btn { height: 32px; padding: 0 8px; border-radius: 999px; background: rgba(255, 232, 200, .05); border-color: transparent; color: var(--ink); font-size: 10px; font-weight: 700; gap: 4px; white-space: nowrap; }
+.mockup[data-dir="terrain"] .obj-btn:hover { background: rgba(255, 232, 200, .1); border-color: transparent; }
+.mockup[data-dir="terrain"] .obj-btn.danger:hover { color: #ffb39e; }
+.mockup[data-dir="terrain"] .visual-block { background: #1c120b; border-radius: 18px; padding: 11px 12px; margin: 2px -2px 0; }
+.mockup[data-dir="terrain"] .visual-block .block-head { margin-bottom: 10px; }
+.mockup[data-dir="terrain"] .visual-block .seg { background: #2a1b11; border-color: transparent; border-radius: 999px; padding: 3px; }
+.mockup[data-dir="terrain"] .visual-block .seg-btn { border-radius: 999px; padding: 5px 10px; font-size: 9.5px; }
+.mockup[data-dir="terrain"] .thumb { width: 92px; height: 74px; border-radius: 14px; border-color: transparent; }
+.mockup[data-dir="terrain"] .visual-meta strong { font-size: 12px; font-weight: 700; }
+.mockup[data-dir="terrain"] .btn-sm { height: 30px; border-radius: 999px; border-color: transparent; background: rgba(255, 232, 200, .08); font-weight: 700; }
+.mockup[data-dir="terrain"] .btn-sm:hover { border-color: transparent; background: rgba(255, 232, 200, .14); }
+.mockup[data-dir="terrain"] .btn-quiet { font-weight: 700; }
+.mockup[data-dir="terrain"] .field input[type="range"] { accent-color: #ffc300; height: 20px; }
+.mockup[data-dir="terrain"] .chip { border-color: transparent; background: rgba(255, 232, 200, .06); padding: 6px 11px; font-weight: 700; color: var(--muted); }
+.mockup[data-dir="terrain"] .chip:hover { border-color: transparent; background: rgba(255, 232, 200, .1); color: var(--ink); }
+.mockup[data-dir="terrain"] .chip.on { background: #ffc300; color: #23160a; }
+.mockup[data-dir="terrain"] .disclosure { font-size: 11px; font-weight: 700; color: var(--muted); }
+.mockup[data-dir="terrain"] .adv { background: #1c120b; border-radius: 16px; padding: 12px; margin-top: 10px; }
+.mockup[data-dir="terrain"] .seg { border-color: transparent; background: rgba(255, 232, 200, .06); border-radius: 999px; padding: 3px; }
+.mockup[data-dir="terrain"] .seg-btn { border-radius: 999px; padding: 5px 10px; }
+.mockup[data-dir="terrain"] .micro { font-size: 10px; color: var(--faint); }
+.mockup[data-dir="terrain"] .viewbar { position: absolute; left: 18px; bottom: 20px; z-index: 10; background: #24170f; border: 1px solid rgba(255, 232, 200, .08); border-radius: 999px; padding: 5px; gap: 2px; box-shadow: 0 10px 26px rgba(0, 0, 0, .25); }
+.mockup[data-dir="terrain"] .views { gap: 2px; }
+.mockup[data-dir="terrain"] .view-btn { padding: 9px 12px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+.mockup[data-dir="terrain"] .view-btn.on { background: rgba(255, 195, 0, .16); color: #ffd34d; }
+.mockup[data-dir="terrain"] .view-btn.eye { font-size: 10px; }
+.mockup[data-dir="terrain"] .view-btn.eye svg { width: 13px; height: 13px; }
+.mockup[data-dir="terrain"] .vb-divider { display: none; }
+.mockup[data-dir="terrain"] .stage-caption, .mockup[data-dir="terrain"] .stage-hint { display: none; }
+.mockup[data-dir="terrain"] .selection-tag { left: 48%; top: 19%; background: #ffc300; color: #23160a; padding: 6px 12px; border-radius: 999px; font-size: 10px; font-weight: 800; box-shadow: 0 10px 24px rgba(0, 0, 0, .25); }
+.mockup[data-dir="terrain"] .selection-tag .tag-dot { background: #23160a; }
+.mockup[data-dir="terrain"] .lib-grid { gap: 8px; }
+.mockup[data-dir="terrain"] .lib-tile { background: #1c120b; border-color: transparent; border-radius: 16px; padding: 10px; }
+.mockup[data-dir="terrain"] .lib-tile:hover { border-color: rgba(255, 195, 0, .45); transform: translateY(-2px); }
+.mockup[data-dir="terrain"] .lib-art { background: rgba(255, 232, 200, .055); border-radius: 11px; height: 52px; color: #e2bf8e; }
+.mockup[data-dir="terrain"] .lib-name { font-size: 11px; font-weight: 700; }
+.mockup[data-dir="terrain"] .lib-search input { border-radius: 999px; border-color: transparent; background: rgba(255, 232, 200, .06); padding: 0 14px; height: 36px; }
+.mockup[data-dir="terrain"] .cats { margin-bottom: 10px; }
+.mockup[data-dir="terrain"] .outcomes { gap: 9px; }
+.mockup[data-dir="terrain"] .outcome { border-radius: 18px; padding: 12px 13px; border-color: transparent; background: rgba(255, 232, 200, .055); }
+.mockup[data-dir="terrain"] .outcome:hover { border-color: transparent; background: rgba(255, 232, 200, .09); }
+.mockup[data-dir="terrain"] .outcome-ico { border-radius: 50%; background: rgba(255, 232, 200, .08); }
+.mockup[data-dir="terrain"] .primary-outcome { background: #ffc300; color: #23160a; }
+.mockup[data-dir="terrain"] .primary-outcome:hover { background: #ffce2b; }
+.mockup[data-dir="terrain"] .primary-outcome .outcome-ico { background: rgba(0, 0, 0, .12); color: #23160a; }
+.mockup[data-dir="terrain"] .primary-outcome .outcome-txt span { color: rgba(35, 22, 10, .72); }
+.mockup[data-dir="terrain"] .primary-outcome svg.arr { color: #23160a; }
+.mockup[data-dir="terrain"] .outcome-txt strong { font-size: 12px; font-weight: 800; }
+.mockup[data-dir="terrain"] .toast { bottom: 86px; }
+.mockup[data-dir="terrain"] .asset-pop { border-radius: 18px; }
+.mockup[data-dir="terrain"] .asset-item { border-radius: 12px; border-color: transparent; padding: 5px; }
+.mockup[data-dir="terrain"] .asset-item svg { border-radius: 9px; }
+.mockup[data-dir="terrain"] .asset-import { border-radius: 999px; }
+.mockup[data-dir="terrain"] .numfield span { font-size: 9px; }
+.mockup[data-dir="terrain"] .numfield input[readonly] { border-radius: 999px; border-color: transparent; background: rgba(255, 232, 200, .06); padding: 0 12px; }
+
+/* Mouvement utile, sans entrée qui masque le contenu */
+@keyframes panelSettle { 0% { transform: scale(.985); } 60% { transform: scale(1.012); } 100% { transform: scale(1); } }
+.mockup .panel.is-selected .panel-shape { transform-origin: center; animation: panelSettle .32s ease-out; }
+.mockup .step, .mockup .view-btn, .mockup .chip, .mockup .obj-btn, .mockup .outcome { -webkit-tap-highlight-color: transparent; }
+.mockup[data-dir="terrain"] .inspector { scrollbar-width: thin; }
+
+/* Compact : le prototype reste lisible dans un panneau étroit */
+@media (max-width: 1080px) {
+  .review-sub { display: none; }
+  .review-title strong { font-size: 15px; }
+  .mockup[data-dir="atelier"] { grid-template-columns: 78px minmax(0, 1fr) 334px; }
+  .mockup[data-dir="atelier"] .inspector { padding: 24px 20px 26px; }
+  .mockup[data-dir="atelier"] .insp-head h2 { font-size: 26px; }
+  .mockup[data-dir="signal"] { grid-template-columns: 58px minmax(0, 1fr) 318px; }
+  .mockup[data-dir="signal"] .inspector { padding: 16px 14px 22px; }
+  .mockup[data-dir="signal"] .status-readout { display: none; }
+  .mockup[data-dir="terrain"] .inspector { width: 326px; padding: 20px 18px 22px; }
+  .mockup[data-dir="terrain"] .top { flex-wrap: wrap; }
+  .mockup[data-dir="terrain"] .top-actions { margin-left: auto; }
+  .mockup[data-dir="terrain"] .cloud { display: none; }
+}
+@media (max-width: 900px) {
+  .review-bar { padding: 9px 12px; gap: 8px 12px; }
+  .switcher { margin-left: 0; width: 100%; overflow-x: auto; }
+  .review-stage { padding: 8px 8px 10px; }
+  .mockup { min-height: 660px; height: auto; }
+  .mockup[data-dir="atelier"], .mockup[data-dir="signal"] {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-rows: 60px 320px auto 40px;
+    grid-template-areas: "top top" "steps stage" "inspector inspector" "viewbar viewbar";
+    height: 100%; min-height: 0;
+  }
+  .mockup[data-dir="atelier"] .steps, .mockup[data-dir="signal"] .steps { padding-top: 12px; }
+  .mockup[data-dir="atelier"] .step, .mockup[data-dir="signal"] .step { padding: 10px 2px; gap: 3px; }
+  .mockup[data-dir="atelier"] .step-label, .mockup[data-dir="signal"] .step-label { font-size: 8.5px; }
+  .mockup[data-dir="atelier"] .inspector, .mockup[data-dir="signal"] .inspector { border-left: 0; border-top: 1px solid var(--line); padding: 20px 18px 26px; max-height: 430px; }
+  .mockup[data-dir="atelier"] .insp-head h2 { font-size: 24px; }
+  .mockup[data-dir="atelier"] .top, .mockup[data-dir="signal"] .top { padding: 0 12px; gap: 10px; }
+  .mockup[data-dir="atelier"] .product, .mockup[data-dir="signal"] .product { display: none; }
+  .mockup[data-dir="atelier"] .proj { padding-left: 10px; }
+  .mockup[data-dir="atelier"] .cloud, .mockup[data-dir="signal"] .cloud { display: none; }
+  .mockup[data-dir="atelier"] .primary, .mockup[data-dir="signal"] .primary { height: 32px; padding: 0 11px; font-size: 10px; }
+  .mockup[data-dir="atelier"] .viewbar { position: static; padding: 0 14px; gap: 16px; }
+  .mockup[data-dir="signal"] .viewbar { padding: 0 12px; }
+  .mockup[data-dir="atelier"] .stage-hint, .mockup[data-dir="signal"] .measure { display: none; }
+  .mockup[data-dir="atelier"] .stage-caption { bottom: 10px; left: 14px; font-size: 10px; }
+  .mockup[data-dir="signal"] .stage-caption { left: 16px; bottom: 10px; }
+  .mockup[data-dir="signal"] .selection-tag { left: 54%; top: 17%; }
+  .mockup[data-dir="atelier"] .selection-tag { left: 54%; top: 17%; }
+  .mockup[data-dir="terrain"] { height: auto; min-height: 0; display: flex; flex-direction: column; }
+  .mockup[data-dir="terrain"] .top { position: absolute; left: 10px; right: 10px; top: 10px; flex-wrap: wrap; gap: 6px; }
+  .mockup[data-dir="terrain"] .brand { padding: 5px 11px 5px 5px; }
+  .mockup[data-dir="terrain"] .logo { width: 24px; height: 24px; font-size: 12px; }
+  .mockup[data-dir="terrain"] .wordmark { font-size: 14px; }
+  .mockup[data-dir="terrain"] .proj { display: none; }
+  .mockup[data-dir="terrain"] .primary { height: 33px; padding: 0 12px; font-size: 11px; }
+  .mockup[data-dir="terrain"] .top-actions { gap: 5px; }
+  .mockup[data-dir="terrain"] .hist { display: none; }
+  .mockup[data-dir="terrain"] .stage { position: relative; height: 340px; margin: 62px 8px 0; border-radius: 24px; overflow: hidden; }
+  .mockup[data-dir="terrain"] .inspector { position: relative; right: auto; top: auto; bottom: auto; width: auto; margin: 12px 8px 88px; max-height: none; }
+  .mockup[data-dir="terrain"] .steps { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); }
+  .mockup[data-dir="terrain"] .viewbar { position: absolute; top: 76px; left: 16px; bottom: auto; background: #24170f; }
+  .mockup[data-dir="terrain"] .stage-hint { display: none; }
+  .mockup[data-dir="terrain"] .toast { position: fixed; bottom: 76px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<header class="review-bar">
+  <div class="review-title">
+    <span class="kicker">ÉTAPE 2</span>
+    <strong>Même écran, trois directions</strong>
+    <span class="review-sub" id="dirNote">A · Atelier : éditorial, aéré, serif de caractère</span>
+  </div>
+  <nav class="switcher" aria-label="Écrans du prototype">
+    <button type="button" data-view-btn="wireframes" aria-pressed="false">Wireframes</button>
+    <button type="button" data-view-btn="atelier" aria-pressed="true">A · Atelier</button>
+    <button type="button" data-view-btn="signal" aria-pressed="false">B · Signal</button>
+    <button type="button" data-view-btn="terrain" aria-pressed="false">C · Terrain</button>
+  </nav>
+</header>
+
+<main class="review-stage" id="stage" data-view="atelier">
+  <!-- ── Wireframes ─────────────────────────────────────────── -->
+  <section class="wireframes" aria-label="Wireframes de la nouvelle architecture">
+    <div class="wf-intro">
+      <div>
+        <div class="wf-meta">Structure avant style</div>
+        <h2>Quatre temps, un inspecteur, un seul bouton principal</h2>
+        <p>Le studio suit la sélection. Les réglages avancés se replient, la bibliothèque s'ouvre au moment où l'on en a besoin. Le tableau de bord réunit Espace et Print. Côté client, trois actions nommées suffisent.</p>
+      </div>
+    </div>
+    <div class="wf-flow" aria-label="Parcours cible">
+      <div class="wf-step"><b><i>1</i>Nouveau projet</b><span>Un seul bouton. On choisit Espace ou Print dans la foulée.</span></div>
+      <div class="wf-step"><b><i>2</i>Espace</b><span>Forme, surface, entrée. Un rectangle par défaut, modifiable à tout moment.</span></div>
+      <div class="wf-step"><b><i>3</i>Habiller</b><span>« Habiller les murs » en un clic. On touche un panneau, la bibliothèque s'ouvre dans son inspecteur.</span></div>
+      <div class="wf-step"><b><i>4</i>Aménager</b><span>Bibliothèque visuelle, recherche, six familles. L'objet se pose à une place libre.</span></div>
+      <div class="wf-step"><b><i>5</i>Présenter</b><span>Envoyer un lien, exporter une image, exporter une vidéo. On choisit un résultat.</span></div>
+    </div>
+    <div class="wf-grid">
+      <article class="wf-card wide">
+        <div class="wf-head"><h3>01 · Mes projets, un seul écran</h3><p>Desktop 1440 · filtre Tous / Espace / Print</p></div>
+        <div class="wf-screen" style="min-height: 230px;">
+          <div class="wf-row spread">
+            <div class="wf-row"><div class="wf-box" style="width: 90px; height: 20px;"></div><div class="wf-line short"></div></div>
+            <div class="wf-row"><span class="wf-pill">Tous</span><span class="wf-pill">Espace</span><span class="wf-pill">Print</span><span class="wf-pill on">Nouveau projet</span></div>
+          </div>
+          <div class="wf-row grow" style="align-items: stretch; gap: 10px;">
+            <div class="wf-box" style="flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 8px;"><div class="wf-thumb" style="flex: 1;"></div><div class="wf-row spread"><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div><span class="wf-pill" style="border-color: rgba(255,195,0,.4); color: #ffc300;">Partagé</span></div></div>
+            <div class="wf-box" style="flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 8px;"><div class="wf-thumb" style="flex: 1;"></div><div class="wf-row spread"><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div><span class="wf-pill">BAT validé</span></div></div>
+            <div class="wf-box" style="flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 8px;"><div class="wf-thumb" style="flex: 1;"></div><div class="wf-row spread"><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div><span class="wf-pill">Brouillon</span></div></div>
+          </div>
+        </div>
+        <ul class="wf-notes">
+          <li><b>1</b>Un seul bouton principal, Nouveau projet, qui demande le type.</li>
+          <li><b>2</b>Filtre Tous, Espace, Print et recherche immédiate.</li>
+          <li><b>3</b>Statut réel : brouillon, partagé, commenté, BAT validé. Les données existent dans le document de partage, en lecture seule.</li>
+          <li><b>4</b>Aperçu réel du projet, client et dernière modification.</li>
+        </ul>
+      </article>
+
+      <article class="wf-card wide">
+        <div class="wf-head"><h3>02 · Studio desktop, l'interface suit la sélection</h3><p>Desktop 1440 · 4 temps visibles · inspecteur à droite</p></div>
+        <div class="wf-screen" style="min-height: 270px;">
+          <div class="wf-row spread"><div class="wf-row"><div class="wf-box" style="width: 80px; height: 18px;"></div><div class="wf-line short"></div></div><div class="wf-row"><div class="wf-line tiny"></div><div class="wf-pill on">Partager</div></div></div>
+          <div class="wf-steps"><span class="on">Espace</span><span class="on">Habiller</span><span>Aménager</span><span>Présenter</span></div>
+          <div class="wf-row grow" style="align-items: stretch;">
+            <div class="wf-3d" style="flex: 1;"><span>3D · 65 à 70 % de l'écran · vue, sélection, gestes directs</span></div>
+            <div class="wf-inspector">
+              <div class="wf-label">Sélection · Panneau 3</div>
+              <div class="wf-line short"></div>
+              <div class="wf-row"><div class="wf-thumb" style="width: 44px; height: 34px;"></div><div style="flex: 1;"><div class="wf-line mid"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div></div>
+              <div class="wf-pill on" style="align-self: flex-start;">Changer le visuel</div>
+              <div class="wf-field"></div><div class="wf-field"></div>
+              <div class="wf-row"><span class="wf-pill on" style="height: 16px; font-size: 8px;">PVC</span><span class="wf-pill" style="height: 16px; font-size: 8px;">Forex</span><span class="wf-pill" style="height: 16px; font-size: 8px;">Bois</span></div>
+              <div class="wf-label" style="margin-top: 4px;">Options avancées repliées</div>
+            </div>
+          </div>
+        </div>
+        <ul class="wf-notes">
+          <li><b>1</b>Les quatre temps restent visibles et libres. Aucun tunnel bloquant, mais une action recommandée dans la scène quand l'espace est vide.</li>
+          <li><b>2</b>Cliquer un panneau, un mur ou un objet ouvre uniquement ses réglages. Les actions dupliquer, déplacer, supprimer et changer le visuel sont sur l'objet.</li>
+          <li><b>3</b>L'essentiel est visible, l'avancé est replié. Plus de pile d'accordéons.</li>
+          <li><b>4</b>Annuler et Rétablir restent visibles en haut, avec les raccourcis.</li>
+        </ul>
+      </article>
+
+      <article class="wf-card">
+        <div class="wf-head"><h3>03 · Présenter, orienté résultat</h3><p>Un seul endroit pour vues, parcours, exports, lien, retours</p></div>
+        <div class="wf-screen">
+          <div class="wf-label">Que voulez-vous obtenir ?</div>
+          <div class="wf-box" style="padding: 9px; display: flex; align-items: center; gap: 9px; border-color: rgba(255,195,0,.4);"><div class="wf-pill on" style="width: 26px; height: 26px; padding: 0;"></div><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px; width: 55%;"></div></div></div>
+          <div class="wf-box" style="padding: 9px; display: flex; align-items: center; gap: 9px;"><div class="wf-pill" style="width: 26px; height: 26px; padding: 0;"></div><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px; width: 42%;"></div></div></div>
+          <div class="wf-box" style="padding: 9px; display: flex; align-items: center; gap: 9px;"><div class="wf-pill" style="width: 26px; height: 26px; padding: 0;"></div><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px; width: 48%;"></div></div></div>
+          <div class="wf-row spread" style="margin-top: 2px;"><span class="wf-label">Vues & parcours</span><div class="wf-line tiny"></div></div>
+          <div class="wf-row spread"><span class="wf-label">Retours client</span><span class="wf-pill" style="height: 16px; font-size: 8px;">0 commentaire</span></div>
+        </div>
+        <ul class="wf-notes">
+          <li><b>1</b>Trois issues nommées : envoyer un lien, exporter une image, exporter une vidéo.</li>
+          <li><b>2</b>Vues et parcours deviennent des réglages de présentation, plus une destination séparée.</li>
+          <li><b>3</b>Commentaires et BAT restent accessibles, au même endroit que le lien.</li>
+        </ul>
+      </article>
+
+      <article class="wf-card">
+        <div class="wf-head"><h3>04 · Client mobile, trois actions nommées</h3><p>Mobile 390 · pensé pour le pouce</p></div>
+        <div class="wf-screen small">
+          <div class="wf-phone">
+            <div class="wf-phone-top"><div><div class="wf-line short"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div><div class="wf-pill" style="height: 18px; font-size: 8px;">Vues</div></div>
+            <div class="wf-phone-stage"><span class="wf-phone-cta">Lancer la visite</span></div>
+            <div class="wf-phone-bottom"><span>Commenter</span><span class="primary">Valider le BAT</span></div>
+          </div>
+        </div>
+        <ul class="wf-notes">
+          <li><b>1</b>La maquette occupe presque tout l'écran. Aucun réglage de studio.</li>
+          <li><b>2</b>« Lancer la visite » seulement si un parcours existe, sinon les vues nommées suffisent.</li>
+          <li><b>3</b>Commenter et Valider le BAT sont des libellés visibles, pas des icônes seules.</li>
+        </ul>
+      </article>
+
+      <article class="wf-card">
+        <div class="wf-head"><h3>05 · Print, même coque produit</h3><p>Mêmes composants, mêmes états, même hub Présenter</p></div>
+        <div class="wf-screen">
+          <div class="wf-steps"><span class="on">Pages</span><span>Finitions</span><span>Présenter</span></div>
+          <div class="wf-row grow" style="align-items: stretch;">
+            <div class="wf-box" style="width: 38%; padding: 8px; display: flex; flex-direction: column; gap: 6px;"><div class="wf-label">Pages</div><div class="wf-row"><div class="wf-thumb" style="width: 34px; height: 44px;"></div><div style="flex: 1;"><div class="wf-line mid"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div></div><div class="wf-row"><div class="wf-thumb" style="width: 34px; height: 44px;"></div><div style="flex: 1;"><div class="wf-line mid"></div><div class="wf-line tiny" style="margin-top: 5px;"></div></div></div></div>
+            <div class="wf-3d" style="flex: 1;"><span>Papier, finitions, aperçu 3D</span></div>
+          </div>
+          <div class="wf-row spread"><span class="wf-label">Même barre, mêmes boutons, mêmes modales</span><span class="wf-pill on" style="height: 18px; font-size: 8px;">Partager</span></div>
+        </div>
+        <ul class="wf-notes">
+          <li><b>1</b>Un projet vierge commence vide, avec un choix clair : importer un PDF ou charger un exemple.</li>
+          <li><b>2</b>Les finitions se règlent dans un volet contextuel, pas dans une modale sans rôle de dialogue.</li>
+          <li><b>3</b>Le même hub Présenter sert pour le lien, les retours et le BAT, sur ordinateur comme sur téléphone.</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ── Maquette interactive ───────────────────────────────── -->
+  <section class="mockup-wrap" aria-label="Prototype du studio Mockz Espace">
+    <div class="mockup scene-in" id="mockup" data-dir="atelier" data-step="habiller" data-visual="village">
+      <header class="top">
+        <div class="brand">
+          <span class="logo" aria-hidden="true">M</span>
+          <span class="wordmark">Mockz</span>
+          <span class="product">Espace</span>
+        </div>
+        <div class="proj">
+          <span class="proj-name">Stand Orange</span>
+          <span class="proj-sep" aria-hidden="true">·</span>
+          <span class="proj-meta">Orange Togo · 24 m²</span>
+        </div>
+        <div class="top-actions">
+          <div class="hist">
+            <button type="button" class="ghost-btn" data-act="undo" aria-label="Annuler" title="Annuler (⌘Z)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+            <button type="button" class="ghost-btn" data-act="redo" aria-label="Rétablir" title="Rétablir (⇧⌘Z)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+          </div>
+          <span class="cloud" title="Sauvegarde locale et cloud à jour"><span class="cloud-dot"></span>Enregistré</span>
+          <button type="button" class="primary" data-act="share">Partager<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></button>
+        </div>
+      </header>
+
+      <nav class="steps" aria-label="Étapes du studio">
+        <button type="button" class="step" data-step-btn="espace" aria-pressed="false">
+          <span class="step-num">01</span>
+          <span class="step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 4l9 5.5v9L12 20l-9-5.5z"/><path d="M3 9.5 12 15l9-5.5"/><path d="M12 15v5"/></svg></span>
+          <span class="step-label">Espace</span>
+        </button>
+        <button type="button" class="step" data-step-btn="habiller" aria-pressed="true">
+          <span class="step-num">02</span>
+          <span class="step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg></span>
+          <span class="step-label">Habiller</span>
+        </button>
+        <button type="button" class="step" data-step-btn="amenager" aria-pressed="false">
+          <span class="step-num">03</span>
+          <span class="step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5"/><path d="M12 12v9"/></svg></span>
+          <span class="step-label">Aménager</span>
+        </button>
+        <button type="button" class="step" data-step-btn="presenter" aria-pressed="false">
+          <span class="step-num">04</span>
+          <span class="step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="m8 8 4-4 4 4"/><path d="M12 4v12"/></svg></span>
+          <span class="step-label">Présenter</span>
+        </button>
+      </nav>
+
+      <main class="stage">
+        <div class="scene-host" id="sceneHost" aria-label="Scène 3D : stand 6 par 4 mètres, cinq panneaux sur le mur Fond"></div>
+        <div class="measure measure-x" aria-hidden="true"><span>6,00 m</span></div>
+        <div class="measure measure-y" aria-hidden="true"><span>4,00 m</span></div>
+        <div class="selection-tag" id="selectionTag"><span class="tag-dot"></span><span id="selectionTagText">Panneau 3 · 158 × 105</span></div>
+        <div class="stage-caption"><span class="cap-dot"></span><span id="captionText">6 × 4 m · 24 m²</span></div>
+        <div class="stage-hint">Glissez pour tourner · molette pour zoomer</div>
+      </main>
+
+      <aside class="inspector" aria-label="Réglages de la sélection">
+        <div class="insp-head">
+          <div class="eyebrow" id="inspEyebrow">Habiller · Panneau 3</div>
+          <h2 id="inspTitle">Panneau 3</h2>
+          <div class="insp-sub" id="inspSub">Fond · 158 × 105 cm</div>
+        </div>
+        <div id="inspBody"></div>
+      </aside>
+
+      <div class="viewbar" role="group" aria-label="Vues et affichage">
+        <div class="views">
+          <button type="button" class="view-btn on" data-view-btn2="perspective">Perspective</button>
+          <button type="button" class="view-btn" data-view-btn2="face">Face</button>
+          <button type="button" class="view-btn" data-view-btn2="plan">Plan</button>
+        </div>
+        <span class="vb-divider" aria-hidden="true"></span>
+        <button type="button" class="view-btn eye" data-act="walls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>Murs visibles</button>
+        <span class="status-readout">X 3,20 · Z 1,80 · 24 m² · 5 panneaux</span>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+
+/* ── Icônes des gabarits ─────────────────────────────────── */
+const I = {
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m14 7-5 5 5 5"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m10 7 5 5-5 5"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 1 0 7.07 7.07L13 19.07"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
+  film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>',
+  arrow: '<svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>',
+  paillote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12 12 4l9 8"/><path d="m5 12-1 8M19 12l1 8M8 12v8M16 12v8M12 12v8"/></svg>',
+  table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18"/><path d="M5 10v8M19 10v8M8 14h8"/><path d="M6 10V7h12v3"/></svg>',
+  cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/><path d="M9 9.5 12 11l3-1.5"/></svg>',
+  kakemono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12"/><path d="M7 4v14h10V4"/><path d="M12 18v3M9 21h6"/><path d="M10 8h4M10 11h4"/></svg>',
+  flowerpot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13h8l-1 7H9z"/><path d="M12 13V8"/><path d="M12 9c-2.5 0-4-1.3-4-3.5C10.5 5.5 12 7 12 9zM12 8c0-2.2 1.5-3.8 4-4 0 2.3-1.5 4-4 4z"/></svg>',
+  stanchion: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><path d="M6 8v11M18 8v11M4 19h4M16 19h4"/><path d="M8 9c3 1.6 5 1.6 8 0"/></svg>',
+  search: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
+};
+const ART = {
+  village: '<svg viewBox="0 0 94 72" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="94" height="72" fill="#e8a23e"/><circle cx="69" cy="18" r="12" fill="#7a3219"/><path d="M0 58 22 33 42 58Z" fill="#2b3a27"/><path d="M26 60 48 40 68 60Z" fill="#4b2a17"/><path d="M0 66h94v6H0z" fill="#24160e" opacity=".28"/><circle cx="19" cy="19" r="7" fill="#f6dfb0" opacity=".85"/></svg>',
+  atelier: '<svg viewBox="0 0 94 72" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="94" height="72" fill="#1f3a2d"/><rect x="9" y="11" width="34" height="50" fill="#f0e2c8" opacity=".92"/><rect x="50" y="20" width="34" height="41" fill="#c98a42"/><path d="M9 46h34M26 11v50M50 40h34M67 20v41" stroke="#1f3a2d" stroke-width="2" opacity=".35"/><circle cx="67" cy="29" r="7" fill="#1f3a2d" opacity=".75"/></svg>',
+  soiree: '<svg viewBox="0 0 94 72" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="94" height="72" fill="#9e3e22"/><circle cx="47" cy="30" r="19" fill="#f3c66b"/><path d="M0 52h94v20H0z" fill="#3a1a10" opacity=".72"/><path d="M17 54h60M25 60h44" stroke="#f3c66b" stroke-width="2" opacity=".6"/></svg>'
+};
+
+/* ── Scène 3D isométrique (générée, sans dépendance) ──────── */
+const SCALE = 78, COS = Math.cos(Math.PI / 6), SIN = 0.5, OX = 392, OY = 238;
+const P = (x, y, z) => [OX + (x - z) * COS * SCALE, OY + (x + z) * SIN * SCALE - y * SCALE];
+const pts = (arr) => arr.map(([x, y, z]) => P(x, y, z).map(v => v.toFixed(1)).join(',')).join(' ');
+
+function buildScene() {
+  const wallTop = 2.6;
+  let s = '';
+  s += `<defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d98c4f"/><stop offset="1" stop-color="#8d3e24"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1e4d0"/><stop offset="1" stop-color="#c9b08a"/></linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5c56b"/><stop offset=".6" stop-color="#dd8a47"/><stop offset="1" stop-color="#b7522f"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b9a6c"/><stop offset="1" stop-color="#3d4a33"/></linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8b34b"/><stop offset="1" stop-color="#a66322"/></linearGradient>
+    <linearGradient id="gAlt2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8d9b0"/><stop offset="1" stop-color="#57705a"/></linearGradient>
+    <linearGradient id="gAlt3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e7a04a"/><stop offset="1" stop-color="#8e3521"/></linearGradient>
+    <linearGradient id="panelShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".14"/></linearGradient>
+    <radialGradient id="floorGlow" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#ffcf78" stop-opacity=".20"/><stop offset="1" stop-color="#ffcf78" stop-opacity="0"/></radialGradient>
+    <filter id="blurShadow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>`;
+
+  // Ombre et dalle
+  s += `<ellipse cx="455" cy="558" rx="310" ry="56" fill="#000" opacity=".34" filter="url(#blurShadow)"/>`;
+  s += `<polygon points="${pts([[0,0,0],[6,0,0],[6,0,4],[0,0,4]])}" class="floor" fill="var(--sc-floor)"/>`;
+  s += `<polygon points="${pts([[6,0,0],[6,0,4],[6,-0.12,4],[6,-0.12,0]])}" fill="var(--sc-floor-edge)"/>`;
+  s += `<polygon points="${pts([[0,0,4],[6,0,4],[6,-0.12,4],[0,-0.12,4]])}" fill="var(--sc-floor-edge)"/>`;
+  s += `<polygon points="${pts([[0,0,0],[6,0,0],[6,0,4],[0,0,4]])}" fill="url(#floorGlow)"/>`;
+
+  // Murs
+  s += `<polygon class="wall" points="${pts([[0,wallTop,0],[6,wallTop,0],[6,0,0],[0,0,0]])}" fill="var(--sc-wall)"/>`;
+  s += `<polygon class="wall-top" points="${pts([[0,wallTop,0],[6,wallTop,0],[6,wallTop,-0.05],[0,wallTop,-0.05]])}" fill="var(--sc-wall-side)" opacity=".9"/>`;
+  s += `<polygon class="wall" points="${pts([[0,wallTop,0],[0,0,0],[0,0,4],[0,wallTop,4]])}" fill="var(--sc-wall-side)"/>`;
+  s += `<polygon class="wall-top" points="${pts([[0,wallTop,0],[0,wallTop,4],[0,wallTop,4.05],[0,wallTop,-0.05]])}" fill="var(--sc-wall)" opacity=".7"/>`;
+  // Plinthes discrètes le long des deux murs
+  s += `<g class="skirting" stroke="var(--sc-line)" stroke-width="1.2" fill="none">
+    <path d="M${P(0,0.06,0)[0].toFixed(1)} ${P(0,0.06,0)[1].toFixed(1)} L${P(6,0.06,0)[0].toFixed(1)} ${P(6,0.06,0)[1].toFixed(1)}"/>
+    <path d="M${P(0,0.06,0)[0].toFixed(1)} ${P(0,0.06,0)[1].toFixed(1)} L${P(0,0.06,4)[0].toFixed(1)} ${P(0,0.06,4)[1].toFixed(1)}"/>
+  </g>`;
+
+  // Tapis d'entrée
+  s += `<polygon points="${pts([[0.35,0.015,2.95],[1.55,0.015,2.95],[1.55,0.015,3.75],[0.35,0.015,3.75]])}" fill="#7d3d27" opacity=".88" stroke="#d9a35b" stroke-width="1.2" stroke-opacity=".55"/>`;
+
+  // Panneaux du mur Fond (z = 0)
+  const widths = [0.98, 0.98, 1.56, 0.98, 0.98];
+  const gap = 0.035, margin = 0.19, bottom = 0.62, top = 1.67;
+  let cx = margin, panelMarkup = '';
+  for (let i = 0; i < widths.length; i++) {
+    const x0 = cx, x1 = cx + widths[i]; cx = x1 + gap;
+    const n = i + 1;
+    const poly = pts([[x0,bottom,0.02],[x1,bottom,0.02],[x1,top,0.02],[x0,top,0.02]]);
+    const numPoint = P(x0 + 0.075, top - 0.085, 0.035);
+    panelMarkup += `<g class="panel${n === 3 ? ' is-selected' : ''}" data-panel="${n}" data-w="${Math.round(widths[i] * 100)}" data-h="${Math.round((top - bottom) * 100)}" tabindex="0" role="button" aria-label="Panneau ${n}, ${Math.round(widths[i] * 100)} centimètres sur ${Math.round((top - bottom) * 100)}">
+      <polygon class="panel-shadow" points="${poly}" fill="#000" opacity=".2" transform="translate(3 5)"/>
+      <polygon class="panel-shape art-${n}" points="${poly}"/>
+      <polygon points="${poly}" fill="url(#panelShade)" pointer-events="none"/>
+      ${n === 3 ? `<g pointer-events="none"><circle cx="${P(x0 + widths[i] * 0.5, bottom + 0.68, 0.03)[0].toFixed(1)}" cy="${P(x0 + widths[i] * 0.5, bottom + 0.68, 0.03)[1].toFixed(1)}" r="20" fill="#2d3a25" opacity=".68"/><path d="M${P(x0 + 0.24, bottom + 0.22, 0.03)[0].toFixed(1)} ${P(x0 + 0.24, bottom + 0.22, 0.03)[1].toFixed(1)} L${P(x1 - 0.22, bottom + 0.22, 0.03)[0].toFixed(1)} ${P(x1 - 0.22, bottom + 0.22, 0.03)[1].toFixed(1)}" stroke="#fff1d6" stroke-width="2" opacity=".75"/></g>` : ''}
+      <g class="panel-num" transform="translate(${numPoint[0].toFixed(1)} ${numPoint[1].toFixed(1)})" pointer-events="none"><circle r="8.5"/><text text-anchor="middle" y="3.4">${n}</text></g>
+    </g>`;
+  }
+  s += panelMarkup;
+
+  // Panneaux du mur Gauche (x = 0), plus discrets
+  const leftPanels = [[0.55, 1.75, 'art-4'], [1.9, 3.0, 'art-1']];
+  for (const [z0, z1, cls] of leftPanels) {
+    const poly = pts([[0.02,bottom,z0],[0.02,bottom,z1],[0.02,top,z1],[0.02,top,z0]]);
+    s += `<polygon class="panel-shape ${cls}" points="${poly}" opacity=".82" pointer-events="none"/>`;
+    s += `<polygon points="${poly}" fill="url(#panelShade)" pointer-events="none"/>`;
+  }
+
+  // Porte designer sur le mur Gauche (z = 3.15 à 3.93)
+  const dz0 = 3.15, dz1 = 3.93, dh = 2.06;
+  s += `<g>
+    <polygon points="${pts([[0.025,0,dz0],[0.025,0,dz1],[0.025,dh,dz1],[0.025,dh,dz0]])}" fill="#0d0907"/>
+    <polygon points="${pts([[0.035,0,dz0 - 0.07],[0.035,0,dz0],[0.035,dh + 0.10,dz0],[0.035,dh + 0.10,dz0 - 0.07]])}" fill="#e2aa3d" opacity=".92"/>
+    <polygon points="${pts([[0.035,0,dz1],[0.035,0,dz1 + 0.07],[0.035,dh + 0.10,dz1 + 0.07],[0.035,dh + 0.10,dz1]])}" fill="#e2aa3d" opacity=".92"/>
+    <polygon points="${pts([[0.035,dh,dz0 - 0.07],[0.035,dh,dz1 + 0.07],[0.035,dh + 0.10,dz1 + 0.07],[0.035,dh + 0.10,dz0 - 0.07]])}" fill="#f2c25a" opacity=".95"/>
+    <polygon points="${pts([[0.04,0,dz0 + 0.18],[0.04,0,dz1 - 0.18],[0.04,dh - 0.12,dz1 - 0.18],[0.04,dh - 0.12,dz0 + 0.18]])}" fill="#1c140e" opacity=".55"/>
+  </g>`;
+
+  // Plante près du coin
+  const plantBase = P(1.12, 0, 0.72), plantTop = P(1.12, 0.62, 0.72);
+  s += `<g>
+    <polygon points="${pts([[0.98,0,0.58],[1.26,0,0.58],[1.22,0.32,0.58],[1.02,0.32,0.58]])}" fill="#9a5a36"/>
+    <path d="M${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)} C${(plantTop[0]-26).toFixed(1)} ${(plantTop[1]-16).toFixed(1)}, ${(plantTop[0]-18).toFixed(1)} ${(plantTop[1]-46).toFixed(1)}, ${(plantTop[0]-4).toFixed(1)} ${(plantTop[1]-52).toFixed(1)} C${(plantTop[0]-2).toFixed(1)} ${(plantTop[1]-22).toFixed(1)}, ${(plantTop[0]+2).toFixed(1)} ${plantTop[1].toFixed(1)}, ${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)}Z" fill="#4b5b3a"/>
+    <path d="M${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)} C${(plantTop[0]+24).toFixed(1)} ${(plantTop[1]-12).toFixed(1)}, ${(plantTop[0]+26).toFixed(1)} ${(plantTop[1]-50).toFixed(1)}, ${(plantTop[0]+8).toFixed(1)} ${(plantTop[1]-58).toFixed(1)} C${(plantTop[0]+4).toFixed(1)} ${(plantTop[1]-24).toFixed(1)}, ${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)}, ${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)}Z" fill="#5f7046"/>
+    <path d="M${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)} C${(plantTop[0]+4).toFixed(1)} ${(plantTop[1]-28).toFixed(1)}, ${(plantTop[0]-2).toFixed(1)} ${(plantTop[1]-62).toFixed(1)}, ${(plantTop[0]+1).toFixed(1)} ${(plantTop[1]-76).toFixed(1)} C${(plantTop[0]+12).toFixed(1)} ${(plantTop[1]-48).toFixed(1)}, ${(plantTop[0]+10).toFixed(1)} ${(plantTop[1]-16).toFixed(1)}, ${plantTop[0].toFixed(1)} ${plantTop[1].toFixed(1)}Z" fill="#6e8051"/>
+  </g>`;
+
+  // Comptoir central + tabourets
+  function box(x0, x1, z0, z1, h, topFill, frontFill, sideFill, extra = '') {
+    const t = pts([[x0,h,z0],[x1,h,z0],[x1,h,z1],[x0,h,z1]]);
+    const f = pts([[x0,h,z1],[x1,h,z1],[x1,0,z1],[x0,0,z1]]);
+    const sd = pts([[x1,h,z0],[x1,h,z1],[x1,0,z1],[x1,0,z0]]);
+    return `<polygon points="${sd}" fill="${sideFill}"/><polygon points="${f}" fill="${frontFill}"/><polygon points="${t}" fill="${topFill}"/>${extra}`;
+  }
+  s += box(3.02, 4.56, 2.18, 2.78, 0.92, '#d7b17a', '#5a3c25', '#3c2819');
+  // tabourets
+  s += box(3.22, 3.52, 3.14, 3.44, 0.46, '#7c664d', '#3d3025', '#2a2119');
+  s += box(3.95, 4.25, 3.14, 3.44, 0.46, '#7c664d', '#3d3025', '#2a2119');
+  // présentoir cube + lettre
+  s += box(4.92, 5.44, 1.02, 1.54, 0.92, '#efe1cb', '#cbb797', '#9e8b6f');
+  const letterP = P(5.44, 0.46, 1.28);
+  s += `<text x="${letterP[0].toFixed(1)}" y="${(letterP[1] + 5).toFixed(1)}" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="700" fill="#c78b2e" pointer-events="none">O</text>`;
+  // petit présentoir bas à gauche
+  s += box(0.95, 1.38, 1.55, 1.98, 0.55, '#d7b17a', '#5a3c25', '#3c2819');
+
+  return `<svg viewBox="0 0 900 650" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Stand Orange en 3D isométrique">${s}</svg>`;
+}
+$('#sceneHost').innerHTML = buildScene();
+
+/* ── Données des étapes et de l'inspecteur ────────────────── */
+const state = { step: 'habiller', panel: 3, visual: 'village', face: 'inner' };
+const PANEL_W = { 1: 98, 2: 98, 3: 156, 4: 98, 5: 98 };
+const PANEL_H = 105;
+const VISUAL_NAME = { village: 'affiche-village.svg', atelier: 'plan-atelier.svg', soiree: 'soiree-orange.svg' };
+
+const STEP_META = {
+  espace: { eyebrow: 'Espace · configuration', title: 'Espace & entrées', sub: 'Rectangle · 24 m² · 6 × 4 m', tag: '' },
+  habiller: { eyebrow: 'Habiller · Panneau 3', title: 'Panneau 3', sub: 'Fond · 158 × 105 cm', tag: 'Panneau 3 · 158 × 105' },
+  amenager: { eyebrow: 'Aménager · Bibliothèque', title: 'Ajouter un élément', sub: '19 éléments · mobilier, stand, déco', tag: '' },
+  presenter: { eyebrow: 'Présenter · Version 1', title: 'Partager et exporter', sub: 'Stand Orange · Orange Togo', tag: '' }
+};
+
+function panelMeta(n) {
+  return { w: PANEL_W[n] || 98, h: PANEL_H };
+}
+function actionRow() {
+  return `<div class="obj-actions" role="toolbar" aria-label="Actions du panneau">
+    <button type="button" class="obj-btn" data-act="duplicate">${I.copy}<span>Dupliquer</span></button>
+    <button type="button" class="obj-btn" data-act="move-before" aria-label="Déplacer le panneau avant">${I.left}<span>Avant</span></button>
+    <button type="button" class="obj-btn" data-act="move-after" aria-label="Déplacer le panneau après">${I.right}<span>Après</span></button>
+    <button type="button" class="obj-btn danger" data-act="delete">${I.trash}<span>Supprimer</span></button>
+  </div>`;
+}
+
+function templateHabiller(n = state.panel) {
+  const { w, h } = panelMeta(n);
+  const visual = state.visual;
+  return `${actionRow()}
+  <section class="block visual-block">
+    <div class="block-head">
+      <span class="label">Visuel</span>
+      <div class="seg" role="group" aria-label="Face du panneau">
+        <button type="button" class="seg-btn${state.face === 'inner' ? ' on' : ''}" data-face="inner" aria-pressed="${state.face === 'inner'}">Intérieure</button>
+        <button type="button" class="seg-btn${state.face === 'outer' ? ' on' : ''}" data-face="outer" aria-pressed="${state.face === 'outer'}">Extérieure</button>
+      </div>
+    </div>
+    <div class="visual-row">
+      <button type="button" class="thumb" data-asset-open aria-label="Changer le visuel du panneau ${n}"><span aria-hidden="true">${ART[visual]}</span></button>
+      <div class="visual-meta">
+        <strong id="visualName">${VISUAL_NAME[visual]}</strong>
+        <span class="muted">SVG · fond transparent</span>
+        <div class="row-btns">
+          <button type="button" class="btn-sm" data-asset-open>Changer</button>
+          <button type="button" class="btn-quiet" data-act="remove-visual">Retirer</button>
+        </div>
+      </div>
+    </div>
+    <div class="asset-pop" id="assetPop" hidden>
+      <div class="asset-grid" role="group" aria-label="Visuels de la bibliothèque">
+        <button type="button" class="asset-item${visual === 'village' ? ' on' : ''}" data-asset-pick="village" aria-pressed="${visual === 'village'}">${ART.village}<span>Village</span></button>
+        <button type="button" class="asset-item${visual === 'atelier' ? ' on' : ''}" data-asset-pick="atelier" aria-pressed="${visual === 'atelier'}">${ART.atelier}<span>Atelier</span></button>
+        <button type="button" class="asset-item${visual === 'soiree' ? ' on' : ''}" data-asset-pick="soiree" aria-pressed="${visual === 'soiree'}">${ART.soiree}<span>Soirée</span></button>
+      </div>
+      <button type="button" class="asset-import" data-asset-open>Importer un visuel</button>
+    </div>
+    <p class="micro" id="faceNote">${state.face === 'inner' ? 'Fond transparent : la couleur du panneau reste visible derrière l’affiche.' : 'Face extérieure : le visuel peut être différent de la face intérieure.'}</p>
+  </section>
+  <section class="block">
+    <div class="block-head"><span class="label">Dimensions</span><span class="value" id="dimSummary">${w} × ${h} cm</span></div>
+    <label class="field">
+      <span>Largeur</span><output id="wOut">${w} cm</output>
+      <input type="range" min="60" max="220" value="${w}" data-size="width" aria-label="Largeur du panneau">
+    </label>
+    <label class="field">
+      <span>Hauteur</span><output id="hOut">${h} cm</output>
+      <input type="range" min="60" max="200" value="${h}" data-size="height" aria-label="Hauteur du panneau">
+    </label>
+  </section>
+  <section class="block">
+    <div class="block-head"><span class="label">Matière</span><span class="value" id="matValue">PVC</span></div>
+    <div class="chips" role="group" aria-label="Matière">
+      <button type="button" class="chip on" data-mat>PVC</button>
+      <button type="button" class="chip" data-mat>Forex</button>
+      <button type="button" class="chip" data-mat>Bois</button>
+      <button type="button" class="chip" data-mat>Acrylique</button>
+      <button type="button" class="chip" data-mat>Rétroéclairé</button>
+    </div>
+  </section>
+  <section class="block">
+    <button type="button" class="disclosure" data-adv aria-expanded="false"><span>Options avancées</span>${I.chevron}</button>
+    <div class="adv" id="advBody" hidden>
+      <div class="adv-row">
+        <span class="label">Ajustement</span>
+        <div class="chips" role="group" aria-label="Ajustement du visuel">
+          <button type="button" class="chip on" data-adv-chip>Contenir</button>
+          <button type="button" class="chip" data-adv-chip>Couvrir</button>
+          <button type="button" class="chip" data-adv-chip>Remplir</button>
+        </div>
+      </div>
+      <div class="adv-row">
+        <span class="label">Bordure</span>
+        <div class="chips" role="group" aria-label="Bordure">
+          <button type="button" class="chip on" data-adv-chip>Aucune</button>
+          <button type="button" class="chip" data-adv-chip>Alu</button>
+          <button type="button" class="chip" data-adv-chip>Bois</button>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function templateEspace() {
+  return `<section class="block">
+    <span class="label">Forme de l’espace</span>
+    <div class="seg full" role="group" aria-label="Forme de l’espace" style="margin-top:8px;">
+      <button type="button" class="seg-btn on" data-shape>Rectangle</button>
+      <button type="button" class="seg-btn" data-shape>Carré</button>
+      <button type="button" class="seg-btn" data-shape>Cercle</button>
+      <button type="button" class="seg-btn" data-shape>Polygone</button>
+    </div>
+  </section>
+  <section class="block">
+    <div class="block-head"><span class="label">Surface</span><span class="value">24 m²</span></div>
+    <div class="inline-fields">
+      <label class="numfield"><span>Largeur</span><input type="text" value="6,00 m" readonly aria-label="Largeur de l’espace"></label>
+      <label class="numfield"><span>Profondeur</span><input type="text" value="4,00 m" readonly aria-label="Profondeur de l’espace"></label>
+    </div>
+  </section>
+  <section class="block">
+    <div class="block-head"><span class="label">Entrée</span><button type="button" class="btn-quiet" data-act="edit-entry">Modifier</button></div>
+    <div class="entry-row">
+      <span class="entry-swatch" aria-hidden="true"></span>
+      <div><strong>Portique doré</strong><span class="muted">Mur Gauche · 2,10 m de large</span></div>
+    </div>
+  </section>
+  <section class="block">
+    <span class="label">Finitions</span>
+    <div class="chips" role="group" aria-label="Finition du sol" style="margin-top:8px;">
+      <button type="button" class="chip on" data-finish>Béton ciré</button>
+      <button type="button" class="chip" data-finish>Parquet</button>
+      <button type="button" class="chip" data-finish>Terrazzo</button>
+      <button type="button" class="chip" data-finish>Terre cuite</button>
+    </div>
+  </section>
+  <section class="block">
+    <button type="button" class="disclosure" data-adv aria-expanded="false"><span>Options avancées</span>${I.chevron}</button>
+    <div class="adv" id="advBody" hidden>
+      <div class="adv-row"><span class="label">Hauteur des murs</span><div class="chips"><button type="button" class="chip on">2,60 m</button><button type="button" class="chip">3,00 m</button><button type="button" class="chip">3,50 m</button></div></div>
+      <div class="adv-row"><span class="label">Murs</span><div class="chips"><button type="button" class="chip on">Visibles</button><button type="button" class="chip">Masqués</button></div></div>
+    </div>
+  </section>`;
+}
+
+function templateAmenager() {
+  const tiles = [
+    ['Paillote', '3 formes', I.paillote],
+    ['Table & chaises', '0 à 12 chaises', I.table],
+    ['Cube marqué', '6 faces', I.cube],
+    ['Kakémono', 'visuel recto verso', I.kakemono],
+    ['Pot de fleurs', 'rond, carré, long', I.flowerpot],
+    ['Barrière à cordes', '0,3 à 1,4 m', I.stanchion]
+  ];
+  return `<div class="lib-search"><input type="search" placeholder="Rechercher un élément" aria-label="Rechercher un élément"></div>
+  <div class="chips cats" role="group" aria-label="Catégories">
+    <button type="button" class="chip on">Tout</button><button type="button" class="chip">Mobilier</button><button type="button" class="chip">Stand</button><button type="button" class="chip">Déco</button><button type="button" class="chip">Circulation</button>
+  </div>
+  <div class="lib-grid">
+    ${tiles.map(([name, meta, icon]) => `<button type="button" class="lib-tile" data-act="add-item" data-name="${name}"><span class="lib-art" aria-hidden="true">${icon}</span><span class="lib-name">${name}</span><span class="lib-meta">${meta}</span></button>`).join('')}
+  </div>
+  <p class="micro">Un clic pose l’élément à une place libre proche de l’entrée. Tout reste déplaçable en 3D.</p>
+  <section class="block" style="margin-top:4px;">
+    <button type="button" class="disclosure" data-adv aria-expanded="false"><span>Voir aussi : panneau libre</span>${I.chevron}</button>
+    <div class="adv" id="advBody" hidden><p class="micro" style="margin-top:0;">Le panneau libre se pose comme un meuble et reçoit un visuel sur ses deux faces. Formes : Droit, Zigzag, Courbe, Vague, Plié.</p></div>
+  </section>`;
+}
+
+function templatePresenter() {
+  return `<p class="micro" style="margin-top:0;margin-bottom:12px;">Choisissez ce que vous voulez obtenir. Publier une version fige le brouillon ; les retours et le BAT du client restent attachés au lien.</p>
+  <div class="outcomes">
+    <button type="button" class="outcome primary-outcome" data-act="publish">
+      <span class="outcome-ico" aria-hidden="true">${I.link}</span>
+      <span class="outcome-txt"><strong>Envoyer un lien</strong><span>Publier la version 1 pour Orange Togo</span></span>
+      ${I.arrow}
+    </button>
+    <button type="button" class="outcome" data-act="export-png">
+      <span class="outcome-ico" aria-hidden="true">${I.image}</span>
+      <span class="outcome-txt"><strong>Exporter une image</strong><span>PNG de la vue Perspective</span></span>
+      ${I.arrow}
+    </button>
+    <button type="button" class="outcome" data-act="export-video">
+      <span class="outcome-ico" aria-hidden="true">${I.film}</span>
+      <span class="outcome-txt"><strong>Exporter une vidéo</strong><span>4 vues · environ 18 s</span></span>
+      ${I.arrow}
+    </button>
+  </div>
+  <section class="block" style="margin-top:6px;">
+    <div class="block-head"><span class="label">Vues & parcours</span><span class="value">1 parcours · 3 vues</span></div>
+    <div class="row-btns"><button type="button" class="btn-sm" data-act="views">Gérer les vues</button><button type="button" class="btn-quiet" data-act="tour">Modifier le parcours</button></div>
+  </section>
+  <section class="block">
+    <div class="block-head"><span class="label">Retours client</span><span class="value">0 commentaire</span></div>
+    <p class="micro">Aucun retour pour l’instant. Le client peut commenter et valider son BAT depuis son lien.</p>
+  </section>
+  <section class="block">
+    <button type="button" class="disclosure" data-adv aria-expanded="false"><span>Options de publication</span>${I.chevron}</button>
+    <div class="adv" id="advBody" hidden><p class="micro" style="margin-top:0;">Le lien reste le même à chaque mise à jour. Les commentaires et le BAT ne sont jamais effacés.</p></div>
+  </section>`;
+}
+
+/* ── Rendu et interactions ───────────────────────────────── */
+const mockup = $('#mockup');
+const toastEl = $('#toast');
+let toastTimer = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+}
+
+function renderInspector() {
+  const meta = STEP_META[state.step];
+  $('#inspEyebrow').textContent = meta.eyebrow;
+  $('#inspTitle').textContent = meta.title;
+  $('#inspSub').textContent = meta.sub;
+  const body = $('#inspBody');
+  if (state.step === 'habiller') body.innerHTML = templateHabiller();
+  else if (state.step === 'espace') body.innerHTML = templateEspace();
+  else if (state.step === 'amenager') body.innerHTML = templateAmenager();
+  else body.innerHTML = templatePresenter();
+  syncChrome();
+}
+
+function syncChrome() {
+  const n = state.panel;
+  const { w, h } = panelMeta(n);
+  $('#selectionTagText').textContent = `Panneau ${n} · ${w} × ${h}`;
+  if (state.step === 'habiller') {
+    $('#inspEyebrow').textContent = `Habiller · Panneau ${n}`;
+    $('#inspTitle').textContent = `Panneau ${n}`;
+    $('#inspSub').textContent = `Fond · ${w} × ${h} cm`;
+  }
+  $('#captionText').textContent = '6 × 4 m · 24 m²';
+  $$('.panel').forEach(p => p.classList.toggle('is-selected', Number(p.dataset.panel) === n));
+}
+
+function setStep(step) {
+  state.step = step;
+  mockup.dataset.step = step;
+  $$('.step').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.stepBtn === step)));
+  renderInspector();
+}
+function setPanel(n) {
+  state.panel = n;
+  if (state.step !== 'habiller') { setStep('habiller'); return; }
+  renderInspector();
+}
+
+/* Sélection des panneaux dans la scène */
+$('#sceneHost').addEventListener('click', (e) => {
+  const g = e.target.closest('.panel');
+  if (g) setPanel(Number(g.dataset.panel));
+});
+$('#sceneHost').addEventListener('keydown', (e) => {
+  const g = e.target.closest('.panel');
+  if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPanel(Number(g.dataset.panel)); }
+});
+
+/* Navigation entre les temps */
+$$('.step').forEach(btn => btn.addEventListener('click', () => setStep(btn.dataset.stepBtn)));
+
+/* Actions et composants de l'inspecteur (délégation) */
+$('#inspBody').addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+
+  if (t.dataset.face) {
+    state.face = t.dataset.face;
+    $$('[data-face]', $('#inspBody')).forEach(b => {
+      const on = b.dataset.face === state.face;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    const note = $('#faceNote');
+    if (note) note.textContent = state.face === 'inner' ? 'Fond transparent : la couleur du panneau reste visible derrière l’affiche.' : 'Face extérieure : le visuel peut être différent de la face intérieure.';
+    toast(state.face === 'inner' ? 'Face intérieure affichée' : 'Face extérieure affichée');
+    return;
+  }
+
+  if (t.hasAttribute('data-asset-open')) {
+    const pop = $('#assetPop');
+    if (pop) pop.hidden = !pop.hidden;
+    return;
+  }
+
+  if (t.dataset.assetPick) {
+    const v = t.dataset.assetPick;
+    state.visual = v;
+    mockup.dataset.visual = v;
+    const nameEl = $('#visualName');
+    if (nameEl) nameEl.textContent = VISUAL_NAME[v];
+    const thumb = $('.thumb', $('#inspBody'));
+    if (thumb) thumb.innerHTML = `<span aria-hidden="true">${ART[v]}</span>`;
+    $$('[data-asset-pick]', $('#inspBody')).forEach(b => {
+      const on = b.dataset.assetPick === v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    const pop = $('#assetPop');
+    if (pop) pop.hidden = true;
+    const shape = $(`.panel[data-panel="${state.panel}"] .panel-shape`);
+    if (shape) { shape.style.animation = 'none'; void shape.getBoundingClientRect(); shape.style.animation = ''; }
+    toast(`Visuel appliqué au panneau ${state.panel}`);
+    return;
+  }
+
+  if (t.hasAttribute('data-mat')) {
+    const chips = $$('[data-mat]', $('#inspBody'));
+    chips.forEach(c => c.classList.toggle('on', c === t));
+    const val = $('#matValue');
+    if (val) val.textContent = t.textContent;
+    toast(`Matière : ${t.textContent}`);
+    return;
+  }
+
+  if (t.hasAttribute('data-adv')) {
+    const body = $('#advBody');
+    if (!body) return;
+    const open = t.getAttribute('aria-expanded') === 'true';
+    t.setAttribute('aria-expanded', String(!open));
+    body.hidden = open;
+    return;
+  }
+
+  if (t.hasAttribute('data-adv-chip') || t.hasAttribute('data-shape') || t.hasAttribute('data-finish')) {
+    const group = t.parentElement;
+    if (group) $$('button', group).forEach(b => b.classList.toggle('on', b === t));
+    if (t.hasAttribute('data-shape')) toast(`Forme : ${t.textContent}`);
+    return;
+  }
+
+  if (t.hasAttribute('data-shape') || t.hasAttribute('data-finish')) return;
+
+  if (t.dataset.act) {
+    const act = t.dataset.act;
+    if (act === 'duplicate') toast('Panneau dupliqué');
+    else if (act === 'move-before') toast('Panneau déplacé avant');
+    else if (act === 'move-after') toast('Panneau déplacé après');
+    else if (act === 'delete') toast('Panneau supprimé');
+    else if (act === 'remove-visual') toast('Visuel retiré');
+    else if (act === 'publish') toast('Version 1 publiée · lien prêt à copier');
+    else if (act === 'export-png') toast('Image PNG exportée');
+    else if (act === 'export-video') toast('Vidéo en préparation');
+    else if (act === 'views') toast('Vues enregistrées');
+    else if (act === 'tour') toast('Parcours POV');
+    else if (act === 'edit-entry') toast('Entrée : Portique doré');
+    else if (act === 'add-item') toast(`Élément ajouté : ${t.dataset.name || 'nouvel élément'}`);
+  }
+});
+
+/* Curseurs de dimensions */
+$('#inspBody').addEventListener('input', (e) => {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement) || !input.dataset.size) return;
+  const wEl = $('[data-size="width"]', $('#inspBody'));
+  const hEl = $('[data-size="height"]', $('#inspBody'));
+  const w = wEl ? Number(wEl.value) : PANEL_W[state.panel];
+  const h = hEl ? Number(hEl.value) : PANEL_H;
+  const out = $('#wOut'); if (out) out.textContent = `${w} cm`;
+  const outH = $('#hOut'); if (outH) outH.textContent = `${h} cm`;
+  const sum = $('#dimSummary'); if (sum) sum.textContent = `${w} × ${h} cm`;
+  $('#inspSub').textContent = `Fond · ${w} × ${h} cm`;
+  $('#selectionTagText').textContent = `Panneau ${state.panel} · ${w} × ${h}`;
+  const panel = $(`.panel[data-panel="${state.panel}"]`);
+  if (panel) { panel.dataset.w = String(w); panel.dataset.h = String(h); }
+});
+
+/* Actions de la barre supérieure */
+$('.top').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  if (t.dataset.act === 'undo') toast('Annulé : dernière action');
+  else if (t.dataset.act === 'redo') toast('Rétabli : dernière action');
+  else if (t.dataset.act === 'share') { setStep('presenter'); toast('Choisissez ce que vous voulez envoyer'); }
+});
+
+/* Vues et murs */
+$$('[data-view-btn2]').forEach(btn => btn.addEventListener('click', () => {
+  $$('[data-view-btn2]').forEach(b => b.classList.toggle('on', b === btn));
+  const map = { perspective: 'Vue Perspective', face: 'Vue Face', plan: 'Vue Plan' };
+  toast(map[btn.dataset.viewBtn2] || 'Vue changée');
+}));
+$('[data-act="walls"]').addEventListener('click', () => {
+  const off = mockup.dataset.walls === 'off';
+  mockup.dataset.walls = off ? 'on' : 'off';
+  toast(off ? 'Murs visibles' : 'Murs masqués, panneaux conservés');
+});
+
+/* ── Navigation entre wireframes et directions ───────────── */
+const stageEl = $('#stage');
+const dirNotes = {
+  atelier: 'A · Atelier : éditorial, aéré, serif de caractère',
+  signal: 'B · Signal : précis, dense, lecture d’ingénieur',
+  terrain: 'C · Terrain : chaleureux, ample, gestes arrondis'
+};
+$$('[data-view-btn]').forEach(btn => btn.addEventListener('click', () => {
+  const view = btn.dataset.viewBtn;
+  $$('[data-view-btn]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+  if (view === 'wireframes') {
+    stageEl.dataset.view = 'wireframes';
+    $('#dirNote').textContent = 'Structure, parcours et états avant le style';
+    return;
+  }
+  stageEl.dataset.view = view;
+  mockup.dataset.dir = view;
+  $('#dirNote').textContent = dirNotes[view];
+}));
+
+/* État initial */
+renderInspector();
+})();
+</script>
+</body>
+</html>
