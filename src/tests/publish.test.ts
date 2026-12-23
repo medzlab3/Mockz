@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createDefaultSpaceProject,
+  SpaceProject
+} from '../space/types';
+import {
+  buildClientShareUrl,
+  buildLocalPreviewUrl,
+  buildShareDoc,
+  buildSnapshot,
+  findPanelLocation,
+  makeShareId,
+  referencedAssetIds,
+  totalSnapshotPanels
+} from '../space/cloud/snapshot';
+import { autoFillRun } from '../space/geometry/panels';
+import { resolveVenue } from '../space/geometry/room';
+
+function fixtureProject(): SpaceProject {
+  const base = createDefaultSpaceProject('spc-test01');
+  const rv = resolveVenue(base.venue);
+  const run = autoFillRun(rv, 's', { count: 3, margin: 0.1 });
+  run.panels[0].visual = {
+    assetId: 'asset-a',
+    fit: 'contain',
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1,
+    rotation: 0,
+    alphaMode: 'substrate'
+  };
+  run.panels[1].outerVisual = {
+    assetId: 'asset-b',
+    fit: 'cover',
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1,
+    rotation: 0,
+    alphaMode: 'cutout'
+  };
+  return {
+    ...base,
+    name: 'Stand Salon',
+    clientName: 'ACME',
+    runs: [run],
+    assets: [
+      { id: 'asset-a', name: 'a.png', mime: 'image/png', width: 100, height: 100, hasAlpha: true },
+      { id: 'asset-b', name: 'b.png', mime: 'image/png', width: 100, height: 100, hasAlpha: true },
+      { id: 'asset-c', name: 'logo.png', mime: 'image/png', width: 100, height: 100, hasAlpha: true },
+      { id: 'asset-d', name: 'svg.svg', mime: 'image/svg+xml', width: 100, height: 100, hasAlpha: true },
+      { id: 'asset-unused', name: 'u.png', mime: 'image/png', width: 100, height: 100, hasAlpha: true }
+    ],
+    venue: {
+      ...base.venue,
+      doors: [
+        { ...base.venue.doors[0], signAssetId: 'asset-c', svgAssetId: 'asset-d' }
+      ]
+    },
+    tour: {
+      ...base.tour,
+      waypoints: [
+        { id: 'w1', x: 0, z: 0, pauseMs: 1000, label: 'Accueil', target: { kind: 'auto' } }
+      ]
+    },
+    views: [
+      { id: 'v1', name: 'Vue 1', position: [1, 2, 3], target: [0, 1, 0] }
+    ],
+    share: { shareId: 'OLD', publishedAt: '2026-01-01T00:00:00.000Z', version: 2 }
+  };
+}
+
+describe('snapshot de publication', () => {
+  it('makeShareId : 16 caractères base62, non déterministe', () => {
+    const a = makeShareId();
+    const b = makeShareId();
+    expect(a).toMatch(/^[0-9A-Za-z]{16}$/);
+    expect(b).toMatch(/^[0-9A-Za-z]{16}$/);
+    expect(a).not.toBe(b);
+  });
+
+  it('buildSnapshot : copie immuable, sans champs locaux (updatedAt, share)', () => {
+    const project = fixtureProject();
+    const snap = buildSnapshot(project);
+    expect(snap.name).toBe('Stand Salon');
+    expect(snap.clientName).toBe('ACME');
+    expect(snap.runs).toHaveLength(1);
+    expect(snap.assets).toHaveLength(5);
+    expect((snap as unknown as Record<string, unknown>).updatedAt).toBeUndefined();
+    expect((snap as unknown as Record<string, unknown>).share).toBeUndefined();
+    // Toute mutation ultérieure du brouillon ne touche pas le snapshot
+    project.runs[0].panels[0].width = 99;
+    expect(snap.runs[0].panels[0].width).not.toBe(99);
+    expect(snap.schemaVersion).toBe(1);
+  });
+
+  it('referencedAssetIds : visuels intérieurs/extérieurs, enseigne, portail SVG', () => {
+    const project = fixtureProject();
+    const ids = referencedAssetIds(project);
+    expect(ids).toEqual(['asset-a', 'asset-b', 'asset-c', 'asset-d']);
+    expect(ids).not.toContain('asset-unused');
+  });
+
+  it('buildShareDoc : document Firestore < 1 MiB avec 20 panneaux', () => {
+    const project = fixtureProject();
+    const rv = resolveVenue(project.venue);
+    const run = autoFillRun(rv, 's', { count: 20, margin: 0.1 });
+    project.runs = [run];
+    const doc = buildShareDoc(project, '2026-12-23T10:00:00.000Z', 3);
+    expect(doc.projectId).toBe('spc-test01');
+    expect(doc.version).toBe(3);
+    expect(doc.publishedAt).toBe('2026-12-23T10:00:00.000Z');
+    const snapshot = doc.snapshot as ReturnType<typeof buildSnapshot>;
+    expect(totalSnapshotPanels(snapshot)).toBe(20);
+    // Aucune dataURL d'image dans le document partagé
+    const serialized = JSON.stringify(doc);
+    expect(serialized).not.toContain('data:image');
+    expect(serialized.length).toBeLessThan(200_000);
+    // Le lien de partage reste un chemin propre
+    expect(buildClientShareUrl('https://mockz.fr', '/', 'AbCdEfGhIjKlMnOp')).toBe(
+      'https://mockz.fr/?app=space&view=client&s=AbCdEfGhIjKlMnOp'
+    );
+    expect(buildLocalPreviewUrl('https://mockz.fr', '/', 'spc test/01')).toBe(
+      'https://mockz.fr/?app=space&view=client&preview=spc%20test%2F01'
+    );
+  });
+
+  it('findPanelLocation : retrouve le mur et l’index 1-based du panneau', () => {
+    const project = fixtureProject();
+    const panelId = project.runs[0].panels[2].id;
+    const loc = findPanelLocation(project.runs, panelId);
+    expect(loc).not.toBeNull();
+    expect(loc?.wall).toBe('s');
+    expect(loc?.index).toBe(3);
+    expect(findPanelLocation(project.runs, 'inconnu')).toBeNull();
+  });
+});

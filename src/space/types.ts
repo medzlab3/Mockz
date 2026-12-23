@@ -146,6 +146,87 @@ export interface AssetMeta {
   hasAlpha: boolean;
 }
 
+// ── Partage client, commentaires & BAT (Phase 5) ────────────
+
+export interface SpaceShareRef {
+  shareId: string;
+  publishedAt: string;
+  version: number;
+}
+
+/** Position d'un commentaire épinglée sur une face de panneau (u,v ∈ 0..1). */
+export interface CommentAnchor {
+  panelId: string;
+  /** Numéro du panneau (1-based) dans son mur au moment de la publication. */
+  panelIndex: number;
+  wall: WallId;
+  face: 'inner' | 'outer';
+  u: number;
+  v: number;
+  /** Position monde de secours si le panneau n'existe plus dans le brouillon studio. */
+  fallback?: [number, number, number];
+}
+
+export type SpaceCommentTarget = { kind: 'general' } | { kind: 'panel'; anchor: CommentAnchor };
+
+export interface SpaceCommentReply {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface SpaceComment {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+  target: SpaceCommentTarget;
+  resolved?: boolean;
+  replies?: SpaceCommentReply[];
+}
+
+export interface SpaceBatApproval {
+  approved: true;
+  name: string;
+  notes?: string;
+  approvedAt: string;
+  version: number;
+}
+
+export interface SpaceSnapshot {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  clientName?: string;
+  venue: VenueSpec;
+  runs: PanelRun[];
+  stands: Stand[];
+  tour: Tour;
+  views: SavedView[];
+  ambience: Ambience;
+  assets: AssetMeta[];
+}
+
+export interface SpaceShare {
+  shareId: string;
+  projectId: string;
+  publishedAt: string;
+  version: number;
+  snapshot: SpaceSnapshot;
+  comments: SpaceComment[];
+  batApproval: SpaceBatApproval | null;
+}
+
+/** Épingle de commentaire à afficher dans la scène 3D. */
+export interface SpaceCommentPin {
+  id: string;
+  number: number;
+  anchor: CommentAnchor;
+  resolved?: boolean;
+  active?: boolean;
+}
+
 export interface SpaceProject {
   schemaVersion: 1;
   id: string;
@@ -159,6 +240,8 @@ export interface SpaceProject {
   ambience: Ambience;
   assets: AssetMeta[];
   updatedAt: string;
+  /** Dernière publication client (lien + version). */
+  share?: SpaceShareRef;
 }
 
 // ── Valeurs par défaut ──────────────────────────────────────

@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
-import { DoorSpec, FloorMaterialId, PanelRun, PanelVisual, VenueSpec } from '../types';
+import {
+  DoorSpec,
+  FloorMaterialId,
+  Panel,
+  PanelRun,
+  PanelVisual,
+  SpaceCommentPin,
+  VenueSpec
+} from '../types';
 import {
   DoorPlacement,
   getCirclePoint,
@@ -14,8 +22,10 @@ import { PANEL_MATERIALS, PANEL_TRIMS } from '../panelMaterials';
 import { createCarpetTexture, createConcreteTexture, createOakTexture } from './materials';
 import {
   getCachedImage,
+  getCommentPinTexture,
   getLogoSignTexture,
   getPanelFrontTexture,
+  getPanelNumberTexture,
   getSignTexture
 } from './textures';
 import { decodeSvgDataUrl } from '../utils/svg';
@@ -33,6 +43,8 @@ export interface BuildOptions {
   runs?: PanelRun[];
   selectedPanelId?: string | null;
   assetData?: Record<string, string>;
+  /** Affiche les numéros 1, 2, 3… sur les panneaux (éditeur ; masqué côté client/export). */
+  showPanelNumbers?: boolean;
 }
 
 const FLOOR_STYLE: Record<FloorMaterialId, { color: number; roughness: number; metalness: number }> = {
@@ -52,11 +64,20 @@ export class RoomModel {
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
   private floorTexCache: Partial<Record<FloorMaterialId, THREE.CanvasTexture>> = {};
+  private showPanelNumbers = true;
+  private panelBadgeNodes: THREE.Object3D[] = [];
+  private panelGroups = new Map<
+    string,
+    { group: THREE.Group; width: number; height: number; depth: number }
+  >();
+  private commentPinsGroup: THREE.Group | null = null;
+  private pinMaterials: THREE.Material[] = [];
 
   build(venue: VenueSpec, options: BuildOptions = {}): void {
     this.clear();
     const rv = resolveVenue(venue);
     this.assetData = options.assetData ?? {};
+    this.showPanelNumbers = options.showPanelNumbers ?? true;
     this.maxDim = Math.max(rv.width, rv.depth, rv.wallHeight);
     const hidden = new Set(rv.hiddenWalls);
 
@@ -140,6 +161,93 @@ export class RoomModel {
 
     if (options.runs && options.runs.length > 0) {
       this.buildPanelRuns(rv, options.runs, options.selectedPanelId ?? null);
+    }
+  }
+
+  /** Masque/affiche les numéros de panneaux (ex. export PNG sans badges). */
+  setPanelNumbersVisible(visible: boolean): void {
+    this.showPanelNumbers = visible;
+    for (const node of this.panelBadgeNodes) node.visible = visible;
+  }
+
+  // ── Ancres & épingles de commentaires ─────────────────────
+
+  /** Convertit un point monde touchant un panneau en coordonnées locales (u,v ∈ 0..1). */
+  computePanelAnchor(
+    panelId: string,
+    worldPoint: THREE.Vector3,
+    faceHint?: 'inner' | 'outer'
+  ): { face: 'inner' | 'outer'; u: number; v: number; world: THREE.Vector3 } | null {
+    const rec = this.panelGroups.get(panelId);
+    if (!rec) return null;
+    rec.group.updateWorldMatrix(true, false);
+    const local = rec.group.worldToLocal(worldPoint.clone());
+    const face: 'inner' | 'outer' = faceHint ?? (local.z >= 0 ? 'inner' : 'outer');
+    const u = Math.max(0, Math.min(1, local.x / Math.max(0.001, rec.width) + 0.5));
+    const v = Math.max(0, Math.min(1, local.y / Math.max(0.001, rec.height) + 0.5));
+    const anchorWorld = this.getPanelAnchorWorld(panelId, face, u, v) ?? worldPoint.clone();
+    return { face, u, v, world: anchorWorld };
+  }
+
+  /** Position monde d'une ancre (u,v) sur la face d'un panneau. */
+  getPanelAnchorWorld(
+    panelId: string,
+    face: 'inner' | 'outer',
+    u: number,
+    v: number
+  ): THREE.Vector3 | null {
+    const rec = this.panelGroups.get(panelId);
+    if (!rec) return null;
+    const z = (face === 'inner' ? 1 : -1) * (rec.depth / 2 + 0.008);
+    const local = new THREE.Vector3(
+      (u - 0.5) * rec.width,
+      (v - 0.5) * rec.height,
+      z
+    );
+    rec.group.updateWorldMatrix(true, false);
+    return rec.group.localToWorld(local);
+  }
+
+  /** Affiche/masque les épingles de commentaires (numérotées) dans la scène. */
+  setCommentPins(pins: SpaceCommentPin[]): void {
+    if (this.commentPinsGroup) {
+      this.root.remove(this.commentPinsGroup);
+      this.commentPinsGroup = null;
+    }
+    for (const mat of this.pinMaterials) mat.dispose();
+    this.pinMaterials = [];
+    if (!pins || pins.length === 0) return;
+
+    const group = new THREE.Group();
+    group.name = 'comment-pins';
+    this.root.add(group);
+    this.commentPinsGroup = group;
+    const size = Math.max(0.22, Math.min(0.6, this.maxDim * 0.03));
+
+    for (const pin of pins) {
+      let pos = this.getPanelAnchorWorld(
+        pin.anchor.panelId,
+        pin.anchor.face,
+        pin.anchor.u,
+        pin.anchor.v
+      );
+      if (!pos && pin.anchor.fallback) pos = new THREE.Vector3(...pin.anchor.fallback);
+      if (!pos) continue;
+      const tex = getCommentPinTexture(pin.number, !!pin.resolved, !!pin.active);
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false
+      });
+      this.pinMaterials.push(mat);
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.copy(pos);
+      sprite.scale.set(size, size, 1);
+      sprite.renderOrder = 30;
+      sprite.raycast = () => {};
+      group.add(sprite);
     }
   }
 
@@ -633,11 +741,15 @@ export class RoomModel {
           const prev = placed[i - 1];
           const cur = placed[i];
           if (prev.spanIndex !== cur.spanIndex) continue;
-          const h = Math.max(prev.height, cur.height);
+          // Le pilier reste STRICTEMENT dans les deux panneaux adjacents :
+          // hauteur = plus petite des deux, profondeur = celle des panneaux,
+          // centré sur la jointure (le gap de layout vaut exactement pillarWidth).
+          const h = Math.min(prev.height, cur.height);
           const boundary = (prev.sEnd + cur.sStart) / 2;
-          const pose = this.wallPose(rv, run.wall, boundary, run.depth / 2 + 0.008);
+          const inside = run.depth / 2 + 0.004;
+          const pose = this.wallPose(rv, run.wall, boundary, inside);
           const pillar = new THREE.Mesh(
-            this.geo(new THREE.BoxGeometry(run.pillarWidth, h, run.depth + 0.05)),
+            this.geo(new THREE.BoxGeometry(run.pillarWidth, h, run.depth)),
             pillarMat
           );
           pillar.position.set(pose.x, h / 2, pose.z);
@@ -649,7 +761,13 @@ export class RoomModel {
       }
 
       for (const placedPanel of placed) {
-        this.buildPanel(run, placedPanel, placedPanel.panel.id === selectedPanelId, runsGroup);
+        this.buildPanel(
+          run,
+          placedPanel,
+          placedPanel.index + 1,
+          placedPanel.panel.id === selectedPanelId,
+          runsGroup
+        );
       }
     }
   }
@@ -657,6 +775,7 @@ export class RoomModel {
   private buildPanel(
     run: PanelRun,
     placed: PlacedPanel,
+    number: number,
     selected: boolean,
     parent: THREE.Group
   ): THREE.Group {
@@ -669,6 +788,12 @@ export class RoomModel {
     group.position.set(placed.x, placed.y, placed.z);
     group.rotation.y = placed.rotationY;
     group.userData.entity = entity;
+    this.panelGroups.set(panel.id, {
+      group,
+      width: panel.width,
+      height: panel.height,
+      depth
+    });
 
     const innerVisual = panel.visual && panel.visual.assetId ? panel.visual : null;
     const outerVisual = panel.outerVisual && panel.outerVisual.assetId ? panel.outerVisual : null;
@@ -741,6 +866,11 @@ export class RoomModel {
     addFace(innerVisual, 'inner');
     addFace(outerVisual, 'outer');
 
+    // Numéro du panneau (1, 2, 3…) sur les deux faces — repère visuel de l'éditeur
+    if (this.showPanelNumbers) {
+      this.addPanelNumberBadge(group, panel, number, depth);
+    }
+
     // Bords (alu / bois) : cadre périphérique visible des deux faces
     if (panel.trim !== 'none') {
       const trimSpec = PANEL_TRIMS[panel.trim];
@@ -791,6 +921,54 @@ export class RoomModel {
     return group;
   }
 
+  /** Petit badge numéroté (or sur fond sombre) posé sur les faces du panneau. */
+  private addPanelNumberBadge(
+    group: THREE.Group,
+    panel: Panel,
+    number: number,
+    depth: number
+  ): void {
+    const tex = getPanelNumberTexture(number);
+    const size = Math.max(0.11, Math.min(0.24, Math.min(panel.width, panel.height) * 0.18));
+    const margin = Math.max(0.03, size * 0.26);
+    const mat = this.mat(
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false
+      })
+    );
+    const geo = this.geo(new THREE.PlaneGeometry(size, size));
+    const entity = { type: 'panel' as const, id: panel.id };
+    const place = (face: 'inner' | 'outer') => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 5;
+      if (face === 'inner') {
+        mesh.position.set(
+          -panel.width / 2 + margin + size / 2,
+          panel.height / 2 - margin - size / 2,
+          depth / 2 + 0.014
+        );
+      } else {
+        mesh.position.set(
+          panel.width / 2 - margin - size / 2,
+          panel.height / 2 - margin - size / 2,
+          -depth / 2 - 0.014
+        );
+        mesh.rotation.y = Math.PI;
+      }
+      mesh.userData.entity = entity;
+      mesh.userData.face = face;
+      // Le badge est purement décoratif : il ne doit pas intercepter les clics
+      mesh.raycast = () => {};
+      group.add(mesh);
+      this.panelBadgeNodes.push(mesh);
+    };
+    place('inner');
+    place('outer');
+  }
+
   // ── Gestion mémoire ───────────────────────────────────────
 
   private geo<T extends THREE.BufferGeometry>(g: T): T {
@@ -812,5 +990,10 @@ export class RoomModel {
     this.geometries = [];
     this.materials = [];
     this.assetData = {};
+    this.panelBadgeNodes = [];
+    this.panelGroups.clear();
+    this.commentPinsGroup = null;
+    for (const mat of this.pinMaterials) mat.dispose();
+    this.pinMaterials = [];
   }
 }

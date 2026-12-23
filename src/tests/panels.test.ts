@@ -6,9 +6,11 @@ import {
   autoFillRun,
   createPanel,
   fitRunsToVenue,
+  getRunStep,
   layoutRun,
   normalizeRunsForVenue,
   redistributeRun,
+  rescaleRunForSpans,
   resizePanelWidthWithPush,
   setAllPanelsHeight,
   setAllPanelsWidth,
@@ -35,10 +37,10 @@ describe('autoFillRun', () => {
     expect(run.panels[0].height).toBe(1);
   });
 
-  it('par nombre imposé : 4 panneaux de 0,94 m tiennent sans débordement', () => {
+  it('par nombre imposé : 4 panneaux de 0,95 m jointifs tiennent sans débordement', () => {
     const run = autoFillRun(rvFreeS, 's', { count: 4, gap: 0.01, margin: 0.1 });
     expect(run.panels).toHaveLength(4);
-    expect(run.panels[0].width).toBeCloseTo(0.94, 2);
+    expect(run.panels[0].width).toBeCloseTo(0.95, 2);
     const layout = layoutRun(rvFreeS, run);
     expect(layout.overflow).toBeCloseTo(0, 6);
     expect(layout.used).toBeLessThanOrEqual(layout.usable + 1e-6);
@@ -82,21 +84,22 @@ describe('autoFillRun', () => {
       expect(Number.isFinite(p.z)).toBe(true);
       expect(Number.isFinite(p.rotationY)).toBe(true);
     }
-    // Écart régulier entre panneaux voisins
+    // Panneaux strictement jointifs (aucun espace vide sans pilier)
     const gap = layout.placed[1].sStart - layout.placed[0].sEnd;
-    expect(gap).toBeCloseTo(0.01, 6);
+    expect(gap).toBeCloseTo(0, 6);
   });
 });
 
 describe('layoutRun', () => {
-  it('dispose les panneaux bout à bout avec le bon écart', () => {
+  it('dispose les panneaux jointifs, sans espace vide', () => {
     const run = autoFillRun(rvFreeS, 's', { targetWidth: 1, gap: 0.01, margin: 0.1 });
     const layout = layoutRun(rvFreeS, run);
+    expect(layout.gapStep).toBe(0);
     expect(layout.placed).toHaveLength(3);
     expect(layout.placed[0].sStart).toBeCloseTo(0.1, 6);
     expect(layout.placed[0].sEnd).toBeCloseTo(1.36, 6);
-    expect(layout.placed[1].sStart).toBeCloseTo(1.37, 6);
-    expect(layout.placed[2].sEnd).toBeCloseTo(3.9, 6);
+    expect(layout.placed[1].sStart).toBeCloseTo(1.36, 6);
+    expect(layout.placed[2].sEnd).toBeCloseTo(3.88, 6);
     expect(layout.placed[0].y).toBeCloseTo(0.5, 6);
     expect(Math.cos(layout.placed[0].rotationY)).toBeCloseTo(-1, 4);
     expect(Math.sin(layout.placed[0].rotationY)).toBeCloseTo(0, 4);
@@ -147,7 +150,7 @@ describe('redistributeRun', () => {
       panels: base.panels.map((p, i) => ({ ...p, width: [0.5, 1.5, 0.7][i] }))
     };
     const fixed = redistributeRun(rvFreeS, uneven);
-    for (const p of fixed.panels) expect(p.width).toBeCloseTo(1.26, 2);
+    for (const p of fixed.panels) expect(p.width).toBeCloseTo(1.266, 2);
     expect(layoutRun(rvFreeS, fixed).overflow).toBeCloseTo(0, 6);
   });
 });
@@ -165,7 +168,7 @@ describe('redimensionnement avec poussée', () => {
   it('borne la largeur demandée pour laisser la place minimale aux autres', () => {
     const base = autoFillRun(rvFreeS, 's', { count: 3, gap: 0.01, margin: 0.1 });
     const next = resizePanelWidthWithPush(rvFreeS, base, base.panels[0].id, 10);
-    expect(next.panels[0].width).toBeLessThanOrEqual(3.68);
+    expect(next.panels[0].width).toBeLessThanOrEqual(3.7);
     expect(next.panels[1].width).toBeGreaterThanOrEqual(0.05);
     expect(next.panels[2].width).toBeGreaterThanOrEqual(0.05);
     expect(layoutRun(rvFreeS, next).overflow).toBeCloseTo(0, 6);
@@ -292,12 +295,12 @@ describe('taille générale & multi-portes', () => {
 });
 
 describe('largeur imposée & nombre de panneaux', () => {
-  it('largeur 2 m sur 3,8 m utiles : 2 m + dernier ajusté à 1,79 m', () => {
+  it('largeur 2 m sur 3,8 m utiles : 2 m + dernier ajusté à 1,8 m', () => {
     const base = autoFillRun(rvFreeS, 's', { count: 4, gap: 0.01, margin: 0.1 });
     const tiled = tileRunByWidth(rvFreeS, base, 2);
     expect(tiled.panels).toHaveLength(2);
     expect(tiled.panels[0].width).toBeCloseTo(2, 3);
-    expect(tiled.panels[1].width).toBeCloseTo(1.79, 3);
+    expect(tiled.panels[1].width).toBeCloseTo(1.8, 3);
     const layout = layoutRun(rvFreeS, tiled);
     expect(layout.overflow).toBeCloseTo(0, 6);
     expect(layout.used).toBeCloseTo(3.8, 1);
@@ -306,21 +309,21 @@ describe('largeur imposée & nombre de panneaux', () => {
     expect(tiled.panels[1].id).toBe(base.panels[1].id);
   });
 
-  it('largeur 3 m : 3 m + complément de 0,79 m', () => {
+  it('largeur 3 m : 3 m + complément de 0,8 m', () => {
     const base = autoFillRun(rvFreeS, 's', { count: 2, gap: 0.01, margin: 0.1 });
     const tiled = tileRunByWidth(rvFreeS, base, 3);
     expect(tiled.panels).toHaveLength(2);
     expect(tiled.panels[0].width).toBeCloseTo(3, 3);
-    expect(tiled.panels[1].width).toBeCloseTo(0.79, 3);
+    expect(tiled.panels[1].width).toBeCloseTo(0.8, 3);
     expect(layoutRun(rvFreeS, tiled).overflow).toBeCloseTo(0, 6);
   });
 
-  it('largeur 1 m : 3 panneaux de 1 m + dernier ajusté à 0,77 m', () => {
+  it('largeur 1 m : 3 panneaux de 1 m + dernier ajusté à 0,8 m', () => {
     const base = autoFillRun(rvFreeS, 's', { count: 1, gap: 0.01, margin: 0.1 });
     const tiled = tileRunByWidth(rvFreeS, base, 1);
     expect(tiled.panels).toHaveLength(4);
     expect(tiled.panels.slice(0, 3).every((p) => Math.abs(p.width - 1) < 1e-3)).toBe(true);
-    expect(tiled.panels[3].width).toBeCloseTo(0.77, 3);
+    expect(tiled.panels[3].width).toBeCloseTo(0.8, 3);
     expect(layoutRun(rvFreeS, tiled).overflow).toBeCloseTo(0, 6);
   });
 
@@ -334,13 +337,71 @@ describe('largeur imposée & nombre de panneaux', () => {
 
     const two = setRunPanelCount(rvFreeS, base, 2);
     expect(two.panels).toHaveLength(2);
-    expect(two.panels[0].width).toBeCloseTo(1.895, 3);
+    expect(two.panels[0].width).toBeCloseTo(1.9, 3);
     expect(layoutRun(rvFreeS, two).overflow).toBeCloseTo(0, 6);
 
     expect(setRunPanelCount(rvFreeS, base, 0).panels).toHaveLength(1);
     const maxed = setRunPanelCount(rvFreeS, base, 999);
-    expect(maxed.panels.length).toBeLessThanOrEqual(63);
+    expect(maxed.panels.length).toBeLessThanOrEqual(76);
     expect(layoutRun(rvFreeS, maxed).overflow).toBeCloseTo(0, 6);
+  });
+});
+
+describe('piliers & panneaux jointifs', () => {
+  it('sans pilier : pas d’espace vide, le mur est entièrement couvert', () => {
+    const run = autoFillRun(rvFreeS, 's', { count: 4, margin: 0.1, pillar: false });
+    expect(getRunStep(run)).toBe(0);
+    const layout = layoutRun(rvFreeS, run);
+    for (let i = 1; i < layout.placed.length; i++) {
+      expect(layout.placed[i].sStart - layout.placed[i - 1].sEnd).toBeCloseTo(0, 6);
+    }
+    expect(layout.placed[layout.placed.length - 1].sEnd).toBeCloseTo(3.9, 3);
+    expect(layout.overflow).toBeCloseTo(0, 6);
+  });
+
+  it('avec piliers : écart = largeur du pilier, pilier centré sur la jointure', () => {
+    const run = autoFillRun(rvFreeS, 's', {
+      count: 4,
+      margin: 0.1,
+      pillar: true,
+      pillarWidth: 0.08
+    });
+    const layout = layoutRun(rvFreeS, run);
+    expect(layout.gapStep).toBe(0.08);
+    for (let i = 1; i < layout.placed.length; i++) {
+      const gap = layout.placed[i].sStart - layout.placed[i - 1].sEnd;
+      expect(gap).toBeCloseTo(0.08, 6);
+      const boundary = (layout.placed[i - 1].sEnd + layout.placed[i].sStart) / 2;
+      expect(boundary - layout.placed[i - 1].sEnd).toBeCloseTo(0.04, 6);
+    }
+    expect(layout.overflow).toBeCloseTo(0, 6);
+  });
+
+  it('rescaleRunForSpans : activer/désactiver les piliers garde tous les panneaux et remplit le mur', () => {
+    const off = autoFillRun(rvFreeS, 's', { count: 4, margin: 0.1, pillar: false });
+    const custom: PanelRun = {
+      ...off,
+      panels: off.panels.map((p, i) => ({ ...p, width: [1.2, 0.9, 1.0, 0.7][i] }))
+    };
+    const on = rescaleRunForSpans(rvFreeS, { ...custom, pillar: true, pillarWidth: 0.08 });
+    expect(on.panels).toHaveLength(4);
+    expect(on.panels.every((p) => p.width >= 0.05)).toBe(true);
+    expect(layoutRun(rvFreeS, on).overflow).toBeCloseTo(0, 6);
+    const onSum = on.panels.reduce((a, p) => a + p.width, 0);
+    expect(onSum).toBeCloseTo(3.8 - 3 * 0.08, 2);
+    expect(on.panels[0].width).toBeGreaterThan(on.panels[2].width);
+    expect(on.panels[2].width).toBeGreaterThan(on.panels[1].width);
+    expect(on.panels[1].width).toBeGreaterThan(on.panels[3].width);
+
+    const back = rescaleRunForSpans(rvFreeS, { ...on, pillar: false });
+    expect(back.panels).toHaveLength(4);
+    expect(layoutRun(rvFreeS, back).overflow).toBeCloseTo(0, 6);
+    expect(layoutRun(rvFreeS, back).gapStep).toBe(0);
+    expect(back.panels.reduce((a, p) => a + p.width, 0)).toBeCloseTo(3.8, 2);
+    const layoutBack = layoutRun(rvFreeS, back);
+    for (let i = 1; i < layoutBack.placed.length; i++) {
+      expect(layoutBack.placed[i].sStart - layoutBack.placed[i - 1].sEnd).toBeCloseTo(0, 6);
+    }
   });
 });
 

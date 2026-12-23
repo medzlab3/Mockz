@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, Check, Download, Redo2, Undo2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Check, Download, Eye, Redo2, Share2, Undo2 } from 'lucide-react';
 import { useSpaceProject } from './state/projectStore';
 import { useSpaceAssets } from './state/assetsStore';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
@@ -7,9 +7,16 @@ import { SpaceSidebar, SidebarTab } from './components/SpaceSidebar';
 import { ViewsBar } from './components/ViewsBar';
 import { TourHud } from './components/TourHud';
 import { TourLiveState } from './scene/TourController';
-import { SavedView } from './types';
 import { getViewLabel, StudioView, ViewKind } from './geometry/views';
 import { resolveVenue } from './geometry/room';
+import {
+  SpaceComment,
+  SpaceCommentPin,
+  SpaceShareRef,
+  SavedView
+} from './types';
+import { SpaceShareModal } from './components/SpaceShareModal';
+import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
   assignAssetsFromPanel,
   findPanelInRuns,
@@ -34,6 +41,7 @@ export const SpaceStudio: React.FC = () => {
     updateVenue,
     replaceVenue,
     mutateProject,
+    setShareInfo,
     undo,
     redo,
     canUndo,
@@ -52,10 +60,28 @@ export const SpaceStudio: React.FC = () => {
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [feedbackComments, setFeedbackComments] = useState<SpaceComment[]>([]);
 
   const venue = project.venue;
   const rv = resolveVenue(venue);
   const panelCount = totalPanelCount(project.runs);
+
+  // Épingles des retours client chargés depuis le partage (numérotation = ordre des commentaires)
+  const feedbackPins = useMemo<SpaceCommentPin[]>(() => {
+    const list: SpaceCommentPin[] = [];
+    feedbackComments.forEach((c, index) => {
+      if (c.target.kind === 'panel') {
+        list.push({
+          id: c.id,
+          number: index + 1,
+          anchor: c.target.anchor,
+          resolved: c.resolved
+        });
+      }
+    });
+    return list;
+  }, [feedbackComments]);
 
   const homeHref = typeof window !== 'undefined' ? window.location.pathname : '/';
 
@@ -142,6 +168,20 @@ export const SpaceStudio: React.FC = () => {
     },
     [project.views, updateProject]
   );
+
+  const handlePublished = useCallback(
+    (ref: SpaceShareRef) => {
+      setShareInfo(ref);
+      showToast(`Espace publié · v${ref.version}`);
+    },
+    [setShareInfo, showToast]
+  );
+
+  const handlePreviewClient = useCallback(() => {
+    const url = buildLocalPreviewUrl(window.location.origin, window.location.pathname, project.id);
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!win) window.location.href = url;
+  }, [project.id]);
 
   // ── Parcours POV ──────────────────────────────────────────
   const handleStartTour = useCallback(() => {
@@ -320,12 +360,31 @@ export const SpaceStudio: React.FC = () => {
           </span>
           <button
             type="button"
+            onClick={handlePreviewClient}
+            title="Aperçu client (brouillon local, sans publier)"
+            aria-label="Aperçu client du brouillon"
+            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-dark-800 bg-dark-900/60 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:flex"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={handleExport}
-            className="ml-1 flex h-9 items-center gap-1.5 rounded-xl bg-gold-400 px-3 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 sm:px-4"
+            title="Exporter la vue en PNG"
+            aria-label="Exporter PNG"
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-dark-800 bg-dark-900/60 px-2.5 text-xs font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 md:px-3"
           >
             <Download className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Exporter PNG</span>
-            <span className="sm:hidden">PNG</span>
+            <span className="hidden md:inline">Exporter PNG</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            title="Publier & partager le lien client"
+            className="flex h-9 items-center gap-1.5 rounded-xl bg-gold-400 px-2.5 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 sm:px-4"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Partager</span>
           </button>
         </div>
       </header>
@@ -364,6 +423,7 @@ export const SpaceStudio: React.FC = () => {
             tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
+            commentsPins={feedbackPins}
             selectedPanelId={selectedPanelId}
             onSelectPanel={handleSelectPanel}
             onDropFilesOnPanel={handleDropFilesOnPanel}
@@ -432,6 +492,16 @@ export const SpaceStudio: React.FC = () => {
           )}
         </main>
       </div>
+
+      <SpaceShareModal
+        open={shareOpen}
+        project={project}
+        assetData={assetData}
+        onClose={() => setShareOpen(false)}
+        onPublished={handlePublished}
+        onFeedback={setFeedbackComments}
+        onPreview={handlePreviewClient}
+      />
     </div>
   );
 };

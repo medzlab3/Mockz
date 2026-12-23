@@ -99,6 +99,8 @@ export interface SpaceProjectStore {
   updateVenue: (patch: Partial<VenueSpec>) => void;
   replaceVenue: (venue: VenueSpec) => void;
   mutateProject: (updater: (project: SpaceProject) => SpaceProject) => void;
+  /** Met à jour le lien de publication sans créer d'entrée d'historique (undo). */
+  setShareInfo: (share: SpaceProject['share']) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -157,8 +159,13 @@ export function useSpaceProject(): SpaceProjectStore {
     const prev = pastRef.current.pop();
     if (!prev) return;
     futureRef.current.push(projectRef.current);
-    projectRef.current = prev;
-    setProject(prev);
+    // Les infos de publication ne sont pas des éditions : on les conserve
+    const restored: SpaceProject =
+      prev.share || !projectRef.current.share
+        ? prev
+        : { ...prev, share: projectRef.current.share };
+    projectRef.current = restored;
+    setProject(restored);
     setHistoryTick((t) => t + 1);
   }, []);
 
@@ -166,9 +173,19 @@ export function useSpaceProject(): SpaceProjectStore {
     const next = futureRef.current.pop();
     if (!next) return;
     pastRef.current.push(projectRef.current);
+    const restored: SpaceProject =
+      next.share || !projectRef.current.share
+        ? next
+        : { ...next, share: projectRef.current.share };
+    projectRef.current = restored;
+    setProject(restored);
+    setHistoryTick((t) => t + 1);
+  }, []);
+
+  const setShareInfo = useCallback((share: SpaceProject['share']) => {
+    const next: SpaceProject = { ...projectRef.current, share };
     projectRef.current = next;
     setProject(next);
-    setHistoryTick((t) => t + 1);
   }, []);
 
   const updateProject = useCallback(
@@ -215,6 +232,7 @@ export function useSpaceProject(): SpaceProjectStore {
     updateVenue,
     replaceVenue,
     mutateProject,
+    setShareInfo,
     undo,
     redo,
     canUndo: pastRef.current.length > 0,

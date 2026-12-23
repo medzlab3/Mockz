@@ -18,6 +18,35 @@ service cloud.firestore {
       // No deletion allowed from client side
       allow delete: if false;
     }
+
+    // ── Mockz Espace : publications client ────────────────────
+    match /spaceShares/{shareId} {
+      // Un lien partagé (identifiant imprévisible) est lisible sans énumération
+      allow get: if true;
+      allow list: if false;
+
+      // Publication initiale ou mise à jour (commentaires / BAT inclus)
+      allow create, update: if request.resource.data.projectId is string
+        && request.resource.data.projectId.size() > 0
+        && request.resource.data.snapshot is map
+        && request.resource.data.publishedAt is string
+        && request.resource.data.version is int
+        && request.resource.data.version >= 1;
+
+      allow delete: if false;
+    }
+
+    // ── Mockz Espace : visuels publiés (immuables, adressés par hash) ──
+    match /spaceAssets/{assetId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if request.resource.data.dataUrl is string
+        && request.resource.data.dataUrl.size() > 0
+        && request.resource.data.dataUrl.size() < 900000;
+
+      allow update, delete: if false;
+    }
   }
 }
 

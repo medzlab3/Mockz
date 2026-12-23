@@ -26,6 +26,7 @@ import {
   movePanelInRuns,
   redistributeRun,
   removePanelFromRuns,
+  rescaleRunForSpans,
   resizePanelWidthWithPush,
   setAllPanelsHeight,
   setRunPanelCount,
@@ -185,10 +186,22 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   };
 
   const patchRun = (patch: Partial<PanelRun>) => {
-    mutateProject((prev) => ({
-      ...prev,
-      runs: prev.runs.map((r) => (r.wall === wall ? { ...r, ...patch } : r))
-    }));
+    mutateProject((prev) => {
+      const rv2 = resolveVenue(prev.venue);
+      return {
+        ...prev,
+        runs: prev.runs.map((r) => {
+          if (r.wall !== wall) return r;
+          const next = { ...r, ...patch };
+          // Piliers activés/désactivés ou largeur modifiée : on re-scale les largeurs
+          // pour que les panneaux restent jointifs (sans pilier) ou épousent les piliers.
+          if (patch.pillar !== undefined || patch.pillarWidth !== undefined) {
+            return rescaleRunForSpans(rv2, next);
+          }
+          return next;
+        })
+      };
+    });
   };
 
   /** Murs de la pièce masqués / affichés en un seul clic — quelle que soit la forme. */

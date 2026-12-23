@@ -253,3 +253,6 @@ export async function loadProjectFromCloud(
     return null;
   }
 }
+
+// Helpers réutilisés par Mockz Espace (publication, commentaires, BAT)
+export { FIREBASE_API_KEY, FIREBASE_PROJECT_ID, toFirestore, fromFirestore };

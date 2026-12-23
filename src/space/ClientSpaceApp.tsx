@@ -1,0 +1,889 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  MapPin,
+  Maximize2,
+  MessageCircle,
+  Minimize2,
+  Play,
+  RefreshCw,
+  Send,
+  ShieldAlert
+} from 'lucide-react';
+import {
+  CommentAnchor,
+  SpaceBatApproval,
+  SpaceComment,
+  SpaceCommentPin,
+  SpaceShare,
+  SpaceSnapshot
+} from './types';
+import { StudioView, ViewKind } from './geometry/views';
+import {
+  loadShare,
+  loadClientAssets,
+  shareAssetIds,
+  updateShareBAT,
+  updateShareComments
+} from './cloud/share';
+import { referencedAssetIds } from './cloud/snapshot';
+import { buildSnapshot } from './cloud/snapshot';
+import { loadDraft } from './state/projectStore';
+import { getStoredAsset } from './state/assetsStore';
+import { findPanelLocation } from './cloud/snapshot';
+import { SpaceCanvas, SpaceCanvasHandle, PanelAnchorHit } from './components/SpaceCanvas';
+import { ViewsBar } from './components/ViewsBar';
+import { TourHud } from './components/TourHud';
+import { TourLiveState } from './scene/TourController';
+import { SpaceCommentsDrawer } from './components/SpaceCommentsDrawer';
+import { SpaceBatModal } from './components/SpaceBatModal';
+import { formatDateTime, makeId } from './utils/format';
+
+const WALL_LABEL: Record<string, string> = {
+  n: 'Fond',
+  s: 'Façade',
+  w: 'Gauche',
+  e: 'Droite',
+  circle: 'Mur circulaire'
+};
+
+const CLIENT_NAME_KEY = 'mockz_space_client_name';
+
+function readableError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : '';
+  if (!raw) return fallback;
+  if (/failed to fetch|networkerror|load failed/i.test(raw)) {
+    return 'Connexion impossible. Vérifiez votre réseau puis réessayez.';
+  }
+  return raw;
+}
+
+export function ClientSpaceApp() {
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const shareId = params.get('s') || '';
+  const previewId = params.get('preview') || '';
+  const isPreview = !shareId && !!previewId;
+
+  const canvasRef = useRef<SpaceCanvasHandle>(null);
+  const loadTokenRef = useRef(0);
+  const assetDataRef = useRef<Record<string, string>>({});
+  const readyRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState('');
+  const [progress, setProgress] = useState({ percent: 4, label: 'Préparation de votre espace…' });
+
+  const [snapshot, setSnapshot] = useState<SpaceSnapshot | null>(null);
+  const [, setShare] = useState<SpaceShare | null>(null);
+  const [version, setVersion] = useState(1);
+  const [publishedAt, setPublishedAt] = useState('');
+  const [comments, setComments] = useState<SpaceComment[]>([]);
+  const [bat, setBat] = useState<SpaceBatApproval | null>(null);
+  const [assetData, setAssetData] = useState<Record<string, string>>({});
+  assetDataRef.current = assetData;
+
+  const [viewKind, setViewKind] = useState<StudioView>('perspective');
+  const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
+  const [tourState, setTourState] = useState<TourLiveState | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [refreshBusy, setRefreshBusy] = useState(false);
+  const [hintVisible, setHintVisible] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commentMode, setCommentMode] = useState(false);
+  const [pickMiss, setPickMiss] = useState(false);
+  const [draftComment, setDraftComment] = useState<{
+    anchor: CommentAnchor;
+    label: string;
+  } | null>(null);
+  const [commentAuthor, setCommentAuthor] = useState<string>(() => {
+    try {
+      return localStorage.getItem(CLIENT_NAME_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [commentText, setCommentText] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [batOpen, setBatOpen] = useState(false);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // ── Chargement initial / actualisation ─────────────────────
+  const load = useCallback(
+    async (force = false) => {
+      const token = (loadTokenRef.current += 1);
+      if (!force) {
+        setLoadState('loading');
+        setLoadError('');
+        setProgress({ percent: 6, label: 'Connexion au partage…' });
+      }
+      try {
+        if (isPreview) {
+          const draft = loadDraft(previewId);
+          if (!draft) throw new Error('Aucun brouillon local pour cet aperçu.');
+          const snap = buildSnapshot(draft);
+          const ids = referencedAssetIds({
+            venue: snap.venue,
+            runs: snap.runs,
+            stands: snap.stands,
+            assets: snap.assets
+          });
+          setProgress({ percent: 35, label: 'Chargement des visuels…' });
+          const loaded: Record<string, string> = {};
+          let done = 0;
+          for (const id of ids) {
+            const stored = await getStoredAsset(id).catch(() => null);
+            if (stored?.dataUrl) loaded[id] = stored.dataUrl;
+            done += 1;
+            if (token === loadTokenRef.current) {
+              setProgress({
+                percent: 35 + Math.round((done / Math.max(1, ids.length)) * 60),
+                label: `Chargement des visuels ${done}/${ids.length}`
+              });
+            }
+          }
+          if (token !== loadTokenRef.current) return;
+          setAssetData((prev) => ({ ...prev, ...loaded }));
+          setSnapshot(snap);
+          setShare(null);
+          setVersion(1);
+          setPublishedAt('');
+          setComments([]);
+          setBat(null);
+          setLoadState('ready');
+          readyRef.current = true;
+          setProgress({ percent: 100, label: 'Prêt' });
+          return;
+        }
+
+        if (!shareId) throw new Error('Lien incomplet : identifiant de partage manquant.');
+        setProgress({ percent: 10, label: 'Ouverture du lien…' });
+        const sh = await loadShare(shareId);
+        if (!sh) {
+          throw new Error('Ce lien n’existe pas ou la publication n’est plus disponible.');
+        }
+        if (token !== loadTokenRef.current) return;
+        setShare(sh);
+        setSnapshot(sh.snapshot);
+        setVersion(sh.version);
+        setPublishedAt(sh.publishedAt);
+        setComments(sh.comments);
+        setBat(sh.batApproval);
+        setProgress({ percent: 32, label: 'Préparation de votre espace…' });
+
+        const ids = shareAssetIds(sh.snapshot);
+        const { assetData: loaded } = await loadClientAssets(
+          ids,
+          assetDataRef.current,
+          (done, total) => {
+            if (token !== loadTokenRef.current) return;
+            setProgress({
+              percent: 32 + Math.round((done / Math.max(1, total)) * 63),
+              label:
+                total > 0
+                  ? `Chargement des visuels ${done}/${total}`
+                  : 'Préparation de votre espace…'
+            });
+          }
+        );
+        if (token !== loadTokenRef.current) return;
+        setAssetData((prev) => ({ ...prev, ...loaded }));
+        setLoadState('ready');
+        readyRef.current = true;
+        setProgress({ percent: 100, label: 'Prêt' });
+      } catch (err) {
+        if (token !== loadTokenRef.current) return;
+        const message = readableError(err, 'Impossible de charger l’espace pour le moment.');
+        if (force && readyRef.current) {
+          showToast(message);
+        } else {
+          setLoadError(message);
+          setLoadState('error');
+        }
+      }
+    },
+    [isPreview, previewId, shareId, showToast]
+  );
+
+  useEffect(() => {
+    load(false);
+  }, [load]);
+
+  // Astuce première visite (disparaît après 6 s)
+  useEffect(() => {
+    if (loadState !== 'ready') return;
+    setHintVisible(true);
+    const timer = window.setTimeout(() => setHintVisible(false), 6500);
+    return () => window.clearTimeout(timer);
+  }, [loadState]);
+
+  // Plein écran
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      } else {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } catch {
+      /* non supporté */
+    }
+  }, []);
+
+  // ── Vues ───────────────────────────────────────────────────
+  const handleSetView = useCallback((kind: ViewKind) => {
+    setActiveSavedId(null);
+    setViewKind(kind);
+    canvasRef.current?.setView(kind, true);
+  }, []);
+
+  const handleApplySaved = useCallback((view: { id: string; position: [number, number, number]; target: [number, number, number] }) => {
+    canvasRef.current?.applyCameraPose(view.position, view.target, true);
+    setViewKind('free');
+    setActiveSavedId(view.id);
+  }, []);
+
+  const handleUserOrbit = useCallback(() => {
+    setViewKind('free');
+    setActiveSavedId(null);
+    setHintVisible(false);
+  }, []);
+
+  // ── Parcours POV ───────────────────────────────────────────
+  const hasTour = (snapshot?.tour.waypoints.length ?? 0) > 0;
+
+  const startTour = useCallback(() => {
+    if (!hasTour) return;
+    setDrawerOpen(false);
+    setCommentMode(false);
+    setBatOpen(false);
+    setHintVisible(false);
+    const ok = canvasRef.current?.startTour();
+    if (ok) setActiveSavedId(null);
+  }, [hasTour]);
+
+  const stopTour = useCallback(() => {
+    canvasRef.current?.stopTour();
+    setTourState(null);
+  }, []);
+
+  useEffect(() => {
+    if (!tourState) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        canvasRef.current?.tourControl('toggle');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        canvasRef.current?.tourControl('next');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        canvasRef.current?.tourControl('prev');
+      } else if (e.key === 'Escape') {
+        stopTour();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tourState, stopTour]);
+
+  // ── Actualiser ─────────────────────────────────────────────
+  const handleRefresh = useCallback(async () => {
+    if (refreshBusy) return;
+    setRefreshBusy(true);
+    await load(true);
+    setRefreshBusy(false);
+    if (readyRef.current) showToast('Espace actualisé');
+  }, [refreshBusy, load, showToast]);
+
+  // ── Commentaires ───────────────────────────────────────────
+  const pins: SpaceCommentPin[] = useMemo(() => {
+    const list: SpaceCommentPin[] = [];
+    comments.forEach((c, index) => {
+      if (c.target.kind === 'panel') {
+        list.push({
+          id: c.id,
+          number: index + 1,
+          anchor: c.target.anchor,
+          resolved: c.resolved
+        });
+      }
+    });
+    return list;
+  }, [comments]);
+
+  const startPinnedComment = useCallback(() => {
+    if (isPreview) return;
+    setDrawerOpen(false);
+    setDraftComment(null);
+    setPickMiss(false);
+    setCommentMode(true);
+    setHintVisible(false);
+  }, [isPreview]);
+
+  const handlePickAnchor = useCallback(
+    (hit: PanelAnchorHit | null) => {
+      if (!snapshot || !hit) {
+        setPickMiss(true);
+        window.setTimeout(() => setPickMiss(false), 1800);
+        return;
+      }
+      const loc = findPanelLocation(snapshot.runs, hit.panelId);
+      const index = loc?.index ?? 1;
+      const wall = loc?.wall ?? 's';
+      const anchor: CommentAnchor = {
+        panelId: hit.panelId,
+        panelIndex: index,
+        wall,
+        face: hit.face,
+        u: hit.u,
+        v: hit.v,
+        fallback: hit.world
+      };
+      setCommentMode(false);
+      setPickMiss(false);
+      setCommentError(null);
+      setCommentText('');
+      setDraftComment({
+        anchor,
+        label: `Panneau ${index} · ${WALL_LABEL[wall] ?? wall} · ${
+          hit.face === 'inner' ? 'intérieur' : 'extérieur'
+        }`
+      });
+    },
+    [snapshot]
+  );
+
+  const persistComment = useCallback(
+    async (newComment: SpaceComment) => {
+      if (!shareId || isPreview) throw new Error('Les commentaires nécessitent un espace publié.');
+      const next = [...comments, newComment];
+      await updateShareComments(shareId, next);
+      setComments(next);
+    },
+    [comments, isPreview, shareId]
+  );
+
+  const submitPinnedComment = async () => {
+    if (!draftComment) return;
+    const text = commentText.trim();
+    if (!text) {
+      setCommentError('Écrivez votre commentaire avant de l’envoyer.');
+      return;
+    }
+    const author = commentAuthor.trim() || 'Client';
+    setCommentBusy(true);
+    setCommentError(null);
+    try {
+      const created: SpaceComment = {
+        id: makeId('cmt'),
+        author,
+        text,
+        createdAt: new Date().toISOString(),
+        target: { kind: 'panel', anchor: draftComment.anchor },
+        resolved: false,
+        replies: []
+      };
+      await persistComment(created);
+      try {
+        localStorage.setItem(CLIENT_NAME_KEY, author);
+      } catch {
+        /* ignore */
+      }
+      setDraftComment(null);
+      setCommentText('');
+      showToast('Commentaire ajouté');
+    } catch (err) {
+      setCommentError(readableError(err, 'Envoi impossible. Réessayez.'));
+    } finally {
+      setCommentBusy(false);
+    }
+  };
+
+  const addGeneralComment = useCallback(
+    async (author: string, text: string) => {
+      const cleanAuthor = author.trim() || 'Client';
+      const created: SpaceComment = {
+        id: makeId('cmt'),
+        author: cleanAuthor,
+        text,
+        createdAt: new Date().toISOString(),
+        target: { kind: 'general' },
+        resolved: false,
+        replies: []
+      };
+      await persistComment(created);
+      try {
+        localStorage.setItem(CLIENT_NAME_KEY, cleanAuthor);
+      } catch {
+        /* ignore */
+      }
+      showToast('Commentaire ajouté');
+    },
+    [persistComment, showToast]
+  );
+
+  // ── BAT ────────────────────────────────────────────────────
+  const submitBat = useCallback(
+    async (name: string, notes: string) => {
+      if (!shareId || isPreview) throw new Error('Validation indisponible en aperçu.');
+      const approval: SpaceBatApproval = {
+        approved: true,
+        name,
+        ...(notes ? { notes } : {}),
+        approvedAt: new Date().toISOString(),
+        version
+      };
+      await updateShareBAT(shareId, approval);
+      setBat(approval);
+      try {
+        localStorage.setItem(CLIENT_NAME_KEY, name);
+      } catch {
+        /* ignore */
+      }
+    },
+    [shareId, isPreview, version]
+  );
+
+  const hasCurrentBat = !!bat && bat.version === version;
+
+  // ── Rendu ──────────────────────────────────────────────────
+  if (loadState === 'loading') {
+    return (
+      <div className="relative flex h-full min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-dark-950 px-6 text-dark-50">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(60% 50% at 50% 42%, rgba(255,195,0,0.09), transparent 70%)'
+          }}
+        />
+        <div className="relative flex w-full max-w-sm flex-col items-center text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-gold-500 to-gold-400 text-dark-950 shadow-2xl shadow-gold-500/20">
+            <span className="text-lg font-black">M</span>
+          </div>
+          <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-gold-400">
+            Mockz Espace
+          </p>
+          <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">
+            Préparation de votre espace…
+          </h1>
+          <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-dark-800">
+            <div
+              className="h-full rounded-full bg-gold-400 transition-[width] duration-300"
+              style={{ width: `${Math.max(4, Math.min(100, progress.percent))}%` }}
+            />
+          </div>
+          <p className="mt-2.5 text-[11px] text-dark-400">
+            {progress.label} · {Math.round(progress.percent)} %
+          </p>
+          <p className="mt-8 text-[10px] text-dark-500">par medz.design</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadState === 'error' || !snapshot) {
+    const studioHref = `${window.location.pathname}?app=space${
+      previewId ? `&p=${encodeURIComponent(previewId)}` : ''
+    }`;
+    return (
+      <div className="flex h-full min-h-[100dvh] w-full flex-col items-center justify-center bg-dark-950 px-6 text-center text-dark-50">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-red-500/30 bg-red-500/10 text-red-300">
+          <ShieldAlert className="h-6 w-6" />
+        </div>
+        <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-gold-400">
+          Mockz Espace
+        </p>
+        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">Lien indisponible</h1>
+        <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-dark-400">{loadError}</p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => load(false)}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gold-400 px-4 text-xs font-bold text-dark-950 transition-colors hover:bg-gold-300"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Réessayer
+          </button>
+          <a
+            href={studioHref}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-dark-700 px-4 text-xs font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {isPreview ? 'Retour à l’éditeur' : 'Ouvrir Mockz'}
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const studioHref = `${window.location.pathname}?app=space${
+    previewId ? `&p=${encodeURIComponent(previewId)}` : ''
+  }`;
+  const displayName = snapshot.name || 'Mon espace';
+
+  return (
+    <div className="relative h-full min-h-[100dvh] w-full overflow-hidden bg-dark-950 font-sans text-dark-50">
+      {/* Scène 3D plein écran */}
+      <div className="absolute inset-0">
+        <SpaceCanvas
+          ref={canvasRef}
+          venue={snapshot.venue}
+          runs={snapshot.runs}
+          stands={snapshot.stands ?? []}
+          tour={snapshot.tour}
+          ambience={snapshot.ambience}
+          assetData={assetData}
+          showPanelNumbers={false}
+          commentMode={commentMode && !isPreview}
+          onPickPanelAnchor={handlePickAnchor}
+          commentsPins={pins}
+          onUserOrbit={handleUserOrbit}
+          onTourState={setTourState}
+        />
+      </div>
+
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed left-1/2 top-[72px] z-[70] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gold-400/25 bg-dark-850/95 px-3.5 py-2 text-[11px] font-semibold text-dark-100 shadow-2xl shadow-black/50 backdrop-blur-xl"
+        >
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-gold-400 text-dark-950">
+            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+          </span>
+          {toast}
+        </div>
+      )}
+
+      {/* Header minimal */}
+      {!tourState && (
+        <header className="absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 border-b border-dark-800/60 bg-dark-950/80 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-gold-500 to-gold-400 text-[13px] font-black text-dark-950 shadow-lg shadow-gold-500/20">
+              M
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-[15px] font-black leading-tight tracking-tight text-dark-50">
+                  {displayName}
+                </h1>
+                {isPreview && (
+                  <span className="hidden flex-shrink-0 rounded-full border border-gold-400/30 bg-gold-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-gold-400 sm:inline">
+                    Aperçu
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[10px] leading-tight text-dark-400">
+                Mockz Espace
+                {isPreview ? ' · brouillon local' : ` · v${version}`}
+                {!isPreview && publishedAt ? ` · ${formatDateTime(publishedAt)}` : ''}
+                {hasCurrentBat ? ' · BAT validé' : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-shrink-0 items-center gap-1.5">
+            {isPreview ? (
+              <a
+                href={studioHref}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900/70 px-2.5 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Retour à l’éditeur</span>
+                <span className="sm:hidden">Éditeur</span>
+              </a>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCommentMode(false);
+                    setDrawerOpen((v) => !v);
+                  }}
+                  title="Commentaires"
+                  aria-label={`Commentaires (${comments.length})`}
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-colors sm:h-9 sm:w-auto sm:gap-1.5 sm:px-2.5 ${
+                    drawerOpen
+                      ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                      : 'border-dark-700/70 bg-dark-900/70 text-dark-200 hover:border-gold-400/40 hover:text-gold-400'
+                  }`}
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  <span className="hidden text-[11px] font-semibold sm:inline">Commenter</span>
+                  {comments.length > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold-400 px-1 text-[9px] font-black text-dark-950">
+                      {comments.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBatOpen(true)}
+                  title="Bon à tirer"
+                  aria-label={hasCurrentBat ? 'BAT validé — voir le reçu' : 'Valider le bon à tirer'}
+                  className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
+                    hasCurrentBat
+                      ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                      : 'border-dark-700/70 bg-dark-900/70 text-dark-200 hover:border-gold-400/40 hover:text-gold-400'
+                  }`}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span className="hidden md:inline">{hasCurrentBat ? 'BAT validé' : 'Valider'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  disabled={refreshBusy}
+                  title="Actualiser l’espace"
+                  aria-label="Actualiser l’espace"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-700/70 bg-dark-900/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-4 w-4 ${refreshBusy ? 'animate-spin' : ''}`} />
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-700/70 bg-dark-900/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={startTour}
+              disabled={!hasTour}
+              title={hasTour ? 'Lancer le parcours POV' : 'Aucun parcours publié'}
+              className="ml-0.5 hidden h-9 items-center gap-1.5 rounded-xl bg-gold-400 px-4 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 disabled:cursor-default disabled:bg-dark-800 disabled:text-dark-400 disabled:shadow-none sm:inline-flex"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Parcours
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Barre de vues */}
+      {!tourState && (
+        <div className="absolute right-3 top-[62px] z-20 sm:right-5 sm:top-[70px]">
+          <ViewsBar
+            active={viewKind}
+            activeSavedId={activeSavedId}
+            onChange={handleSetView}
+            savedViews={snapshot.views}
+            onApplySaved={handleApplySaved}
+          />
+        </div>
+      )}
+
+      {/* Bandeau mode commentaire (épinglage) */}
+      {commentMode && !isPreview && !tourState && (
+        <div className="pointer-events-auto absolute left-1/2 top-[66px] z-30 flex w-[min(430px,calc(100%-24px))] -translate-x-1/2 items-center gap-2 rounded-2xl border border-gold-400/40 bg-dark-900/95 px-3 py-2.5 shadow-2xl shadow-black/50 backdrop-blur-xl">
+          <MapPin className="h-4 w-4 flex-shrink-0 text-gold-400" />
+          <p className="min-w-0 flex-1 text-[11px] font-semibold leading-snug text-dark-100">
+            {pickMiss ? (
+              <span className="text-red-300">Touchez un panneau (pas un mur).</span>
+            ) : (
+              'Touchez un panneau pour y accrocher votre commentaire.'
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setCommentMode(false);
+              setDrawerOpen(true);
+            }}
+            className="h-7 flex-shrink-0 rounded-lg border border-dark-700 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+          >
+            Général
+          </button>
+          <button
+            type="button"
+            onClick={() => setCommentMode(false)}
+            className="h-7 flex-shrink-0 rounded-lg px-2 text-[10px] font-semibold text-dark-400 transition-colors hover:text-dark-100"
+          >
+            Annuler
+          </button>
+        </div>
+      )}
+
+      {/* Astuce */}
+      {!tourState && hintVisible && !drawerOpen && (
+        <div className="pointer-events-none absolute bottom-24 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-dark-800/70 bg-dark-900/80 px-3.5 py-2 text-[10px] text-dark-300 shadow-lg backdrop-blur-md sm:bottom-4 sm:left-4 sm:translate-x-0">
+          Glissez pour explorer · Pincez pour zoomer
+        </div>
+      )}
+
+      {/* CTA Parcours mobile (toujours visible au pouce) */}
+      {!tourState && !drawerOpen && !commentMode && !draftComment && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:hidden">
+          <button
+            type="button"
+            onClick={startTour}
+            disabled={!hasTour}
+            className="pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-gold-400 px-6 text-sm font-black text-dark-950 shadow-2xl shadow-gold-500/30 transition-transform active:scale-95 disabled:bg-dark-800 disabled:text-dark-400 disabled:shadow-none"
+          >
+            <Play className="h-4 w-4" />
+            {hasTour ? 'Lancer le parcours' : 'Aucun parcours'}
+          </button>
+        </div>
+      )}
+
+      {/* HUD de parcours */}
+      {tourState && (
+        <TourHud
+          state={tourState}
+          onToggle={() => canvasRef.current?.tourControl('toggle')}
+          onPrev={() => canvasRef.current?.tourControl('prev')}
+          onNext={() => canvasRef.current?.tourControl('next')}
+          onReplay={() => canvasRef.current?.tourControl('replay')}
+          onExit={stopTour}
+        />
+      )}
+
+      {/* Drawer commentaires */}
+      {!isPreview && !tourState && (
+        <SpaceCommentsDrawer
+          open={drawerOpen && !draftComment}
+          onClose={() => setDrawerOpen(false)}
+          comments={comments}
+          runs={snapshot.runs}
+          canComment={!isPreview}
+          picking={commentMode}
+          busy={commentBusy}
+          defaultAuthor={commentAuthor}
+          onStartPinned={startPinnedComment}
+          onAddGeneral={addGeneralComment}
+        />
+      )}
+
+      {/* Compositeur de commentaire épinglé */}
+      {draftComment && (
+        <div
+          className="fixed inset-0 z-[55] flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nouveau commentaire"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !commentBusy) setDraftComment(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-3xl border border-dark-700/70 bg-dark-900 p-5 shadow-2xl shadow-black/60">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
+                  Nouveau commentaire
+                </p>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] font-bold text-dark-50">
+                  <MapPin className="h-3.5 w-3.5 text-gold-400" />
+                  {draftComment.label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDraftComment(null)}
+                disabled={commentBusy}
+                className="h-8 rounded-lg border border-dark-800 px-2.5 text-[10px] font-semibold text-dark-400 transition-colors hover:border-dark-600 hover:text-dark-100 disabled:opacity-40"
+              >
+                Annuler
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-dark-300">Votre nom</span>
+                <input
+                  type="text"
+                  value={commentAuthor}
+                  maxLength={40}
+                  onChange={(e) => setCommentAuthor(e.target.value)}
+                  placeholder="Optionnel"
+                  className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-100 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-dark-300">Commentaire</span>
+                <textarea
+                  value={commentText}
+                  maxLength={500}
+                  rows={3}
+                  autoFocus
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Votre remarque sur ce panneau…"
+                  className="mt-1.5 w-full resize-none rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2.5 text-xs leading-relaxed text-dark-100 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
+                />
+              </label>
+            </div>
+
+            {commentError && (
+              <p role="alert" className="mt-2.5 text-[10px] font-medium text-red-300">
+                {commentError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={submitPinnedComment}
+              disabled={commentBusy || !commentText.trim()}
+              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-400 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-colors hover:bg-gold-300 disabled:cursor-default disabled:opacity-40"
+            >
+              {commentBusy ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-dark-950/30 border-t-dark-950" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              Envoyer le commentaire
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BAT */}
+      {!isPreview && (
+        <SpaceBatModal
+          open={batOpen}
+          snapshot={snapshot}
+          version={version}
+          publishedAt={publishedAt}
+          approval={bat}
+          onSubmit={submitBat}
+          onClose={() => setBatOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default ClientSpaceApp;

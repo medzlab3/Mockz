@@ -67,7 +67,8 @@ export function setPanelVisual(panel: Panel, face: PanelFace, visual: PanelVisua
 }
 
 export function getRunStep(run: PanelRun): number {
-  return run.pillar ? run.pillarWidth : run.gap;
+  // Sans pilier, les panneaux sont strictement jointifs (aucun espace vide).
+  return run.pillar ? run.pillarWidth : 0;
 }
 
 export function getRunUsable(rv: ResolvedVenue, run: PanelRun): number {
@@ -115,7 +116,7 @@ export function autoFillRun(
   };
   const spans = getFreeSpans(rv, wall, margin);
   const usable = spans.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0);
-  const step = pillar ? pillarWidth : gap;
+  const step = pillar ? pillarWidth : 0;
 
   let count = opts.count;
   if (count === undefined) {
@@ -347,6 +348,53 @@ export function distributeRunAcrossSpans(
       }
       out.push({ ...p, width: w });
     }
+  }
+  return { ...run, panels: out };
+}
+
+/**
+ * Recale les largeurs proportionnellement pour occuper exactement les segments
+ * libres avec le nouvel espacement (activation/désactivation des piliers ou
+ * changement de leur largeur). Aucun panneau < 5 cm, aucun débordement.
+ */
+export function rescaleRunForSpans(rv: ResolvedVenue, run: PanelRun): PanelRun {
+  const spans = activeSpans(rv, run);
+  const step = getRunStep(run);
+  const minW = LIMITS.panelSizeMin;
+  if (run.panels.length === 0) return run;
+  if (spans.length === 0) return { ...run, panels: [] };
+
+  const lengths = spans.map((s) => s.end - s.start);
+  const caps = lengths.map((L) => capacityOfSpan(L, step, minW));
+  const capacity = caps.reduce((a, b) => a + b, 0);
+  const panels = run.panels.slice(0, capacity);
+  const n = panels.length;
+  if (n === 0) return { ...run, panels: [] };
+
+  const counts = allocateCounts(lengths, caps, n);
+  const out: Panel[] = [];
+  let idx = 0;
+  for (let j = 0; j < spans.length; j++) {
+    const cnt = counts[j];
+    if (cnt <= 0) continue;
+    const L = lengths[j];
+    const gaps = (cnt - 1) * step;
+    const target = Math.max(cnt * minW, L - gaps);
+    const block = panels.slice(idx, idx + cnt);
+    idx += cnt;
+    const weights = block.map((p) => Math.max(0, p.width - minW));
+    const wSum = weights.reduce((a, b) => a + b, 0);
+    let widths: number[];
+    if (wSum > 1e-9) {
+      const flex = Math.max(0, target - cnt * minW);
+      widths = weights.map((w) => Math.max(minW, floor3(minW + (w / wSum) * flex)));
+    } else {
+      widths = block.map(() => Math.max(minW, floor3(target / cnt)));
+    }
+    // Le dernier panneau absorbe l'arrondi et couvre exactement le segment
+    const prevSum = widths.slice(0, cnt - 1).reduce((a, b) => a + b, 0);
+    widths[cnt - 1] = Math.max(minW, floor3(L - gaps - prevSum));
+    block.forEach((p, k) => out.push({ ...p, width: widths[k] }));
   }
   return { ...run, panels: out };
 }

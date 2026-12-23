@@ -3,7 +3,7 @@ import type { DragEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Ambience, PanelRun, Stand, Tour, VenueSpec } from '../types';
+import { Ambience, PanelRun, SpaceCommentPin, Stand, Tour, VenueSpec } from '../types';
 import { resolveVenue } from '../geometry/room';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { prepareTourPlayerData } from '../geometry/tourMath';
@@ -43,6 +43,12 @@ interface SpaceCanvasProps {
   tour: Tour;
   ambience: Ambience;
   assetData: Record<string, string>;
+  /** Numéros 1, 2, 3… sur les panneaux (éditeur : oui ; client : non). */
+  showPanelNumbers?: boolean;
+  /** Mode « ajouter un commentaire » : un clic sur un panneau renvoie son ancre. */
+  commentMode?: boolean;
+  onPickPanelAnchor?: (hit: PanelAnchorHit | null) => void;
+  commentsPins?: SpaceCommentPin[];
   selectedPanelId?: string | null;
   onSelectPanel?: (id: string | null) => void;
   onDropFilesOnPanel?: (
@@ -52,6 +58,14 @@ interface SpaceCanvasProps {
   ) => void;
   onUserOrbit?: () => void;
   onTourState?: (state: TourLiveState | null) => void;
+}
+
+export interface PanelAnchorHit {
+  panelId: string;
+  face: 'inner' | 'outer';
+  u: number;
+  v: number;
+  world: [number, number, number];
 }
 
 interface CameraTween {
@@ -89,6 +103,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       tour,
       ambience,
       assetData,
+      showPanelNumbers = true,
+      commentMode = false,
+      onPickPanelAnchor,
+      commentsPins,
       selectedPanelId,
       onSelectPanel,
       onDropFilesOnPanel,
@@ -117,6 +135,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     onUserOrbitRef.current = onUserOrbit;
     const onSelectRef = useRef(onSelectPanel);
     onSelectRef.current = onSelectPanel;
+    const commentModeRef = useRef(commentMode);
+    commentModeRef.current = commentMode;
+    const onPickAnchorRef = useRef(onPickPanelAnchor);
+    onPickAnchorRef.current = onPickPanelAnchor;
+    const commentPinsRef = useRef<SpaceCommentPin[]>(commentsPins ?? []);
+    commentPinsRef.current = commentsPins ?? [];
     const onDropRef = useRef(onDropFilesOnPanel);
     onDropRef.current = onDropFilesOnPanel;
     const prevVenueRef = useRef<VenueSpec | null>(null);
@@ -259,7 +283,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       (
         clientX: number,
         clientY: number
-      ): { id: string; face: 'inner' | 'outer' } | null => {
+      ): { id: string; face: 'inner' | 'outer'; u: number; v: number } | null => {
         const container = containerRef.current;
         const camera = cameraRef.current;
         const model = modelRef.current;
@@ -275,15 +299,25 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const hits = raycaster.intersectObjects(model.root.children, true);
         for (const hit of hits) {
           let obj: THREE.Object3D | null = hit.object;
-          let face: 'inner' | 'outer' = 'inner';
+          let faceHint: 'inner' | 'outer' | undefined;
           let panelId: string | null = null;
           while (obj) {
             const entity = obj.userData?.entity as { type?: string; id?: string } | undefined;
             if (!panelId && entity?.type === 'panel' && entity.id) panelId = entity.id;
-            if (obj.userData?.face === 'outer') face = 'outer';
+            if (!faceHint && (obj.userData?.face === 'outer' || obj.userData?.face === 'inner')) {
+              faceHint = obj.userData.face;
+            }
             obj = obj.parent;
           }
-          if (panelId) return { id: panelId, face };
+          if (panelId) {
+            const anchor = model.computePanelAnchor(panelId, hit.point, faceHint);
+            return {
+              id: panelId,
+              face: anchor?.face ?? faceHint ?? 'inner',
+              u: anchor?.u ?? 0.5,
+              v: anchor?.v ?? 0.5
+            };
+          }
         }
         return null;
       },
@@ -300,9 +334,14 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           const renderer = rendererRef.current;
           const scene = sceneRef.current;
           const camera = cameraRef.current;
+          const model = modelRef.current;
           if (!renderer || !scene || !camera) return null;
+          // Les numéros de panneaux sont une aide d'édition : jamais dans l'export
+          model?.setPanelNumbersVisible(false);
           renderer.render(scene, camera);
-          return renderer.domElement.toDataURL(`image/${format}`, 0.95);
+          const url = renderer.domElement.toDataURL(`image/${format}`, 0.95);
+          model?.setPanelNumbersVisible(true);
+          return url;
         },
         getCameraPose: () => {
           const camera = cameraRef.current;
@@ -409,6 +448,27 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         downPos = null;
         if (Math.hypot(dx, dy) > 6) return;
         if (tourRef.current?.isActive()) return;
+        // Mode commentaire : un clic sur un panneau renvoie son ancre (u,v)
+        if (commentModeRef.current) {
+          const cbA = onPickAnchorRef.current;
+          if (!cbA) return;
+          const hit = pickPanelAtRef.current(e.clientX, e.clientY);
+          if (hit) {
+            const anchorWorld = modelRef.current?.getPanelAnchorWorld(hit.id, hit.face, hit.u, hit.v);
+            cbA({
+              panelId: hit.id,
+              face: hit.face,
+              u: hit.u,
+              v: hit.v,
+              world: anchorWorld
+                ? [anchorWorld.x, anchorWorld.y, anchorWorld.z]
+                : [0, 0, 0]
+            });
+          } else {
+            cbA(null);
+          }
+          return;
+        }
         const cb = onSelectRef.current;
         if (!cb) return;
         const hit = pickPanelAtRef.current(e.clientX, e.clientY);
@@ -527,8 +587,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       model.build(venue, {
         runs,
         selectedPanelId: selectedPanelId ?? null,
-        assetData
+        assetData,
+        showPanelNumbers
       });
+      model.setCommentPins(commentPinsRef.current);
 
       if (venueChanged) {
         prevVenueRef.current = venue;
@@ -558,7 +620,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           applyView(activeViewRef.current, false);
         }
       }
-    }, [venue, runs, selectedPanelId, assetTick, assetData, applyView]);
+    }, [venue, runs, selectedPanelId, assetTick, assetData, applyView, showPanelNumbers]);
+
+    // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──
+    useEffect(() => {
+      modelRef.current?.setCommentPins(commentsPins ?? []);
+    }, [commentsPins]);
 
     // ── Ambiance lumineuse ───────────────────────────────────
     useEffect(() => {
@@ -612,7 +679,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       >
         <canvas
           ref={canvasRef}
-          className="block h-full w-full touch-none outline-none"
+          className={`block h-full w-full touch-none outline-none ${
+            commentMode ? 'cursor-crosshair' : ''
+          }`}
           aria-label="Aperçu 3D de l'espace"
         />
         {dragOver && (

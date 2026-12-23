@@ -4,6 +4,7 @@ import { HomeChooser } from './components/HomeChooser';
 
 const PrintStudio = lazy(() => import('./print/PrintStudio'));
 const SpaceStudio = lazy(() => import('./space/SpaceStudio'));
+const ClientSpaceApp = lazy(() => import('./space/ClientSpaceApp'));
 
 /**
  * Paramètres qui signalent une demande directe au studio Print
@@ -27,8 +28,15 @@ export function App() {
   const params = new URLSearchParams(window.location.search);
   const app = params.get('app');
 
-  // Mockz Espace : studio ou vue client (dès la Phase 5)
+  // Mockz Espace : studio ou vue client
   if (app === 'space') {
+    if (params.get('view') === 'client') {
+      return (
+        <Suspense fallback={<StudioLoading label="Préparation de votre espace…" />}>
+          <ClientSpaceApp />
+        </Suspense>
+      );
+    }
     return (
       <Suspense fallback={<StudioLoading label="Chargement de Mockz Espace…" />}>
         <SpaceStudio />

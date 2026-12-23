@@ -263,6 +263,115 @@ export function getLogoSignTexture(assetId: string, bgColor: string): THREE.Canv
   return tex;
 }
 
+// ── Numéros des panneaux (badge or sur fond sombre) ─────────
+
+const numberTexCache = new Map<number, THREE.CanvasTexture>();
+
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+/** Badge numéroté (1, 2, 3…) affiché sur les faces des panneaux dans l'éditeur. */
+export function getPanelNumberTexture(n: number): THREE.CanvasTexture {
+  const cached = numberTexCache.get(n);
+  if (cached) return cached;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const pad = 8;
+    roundRectPath(ctx, pad, pad, size - pad * 2, size - pad * 2, 58);
+    ctx.fillStyle = 'rgba(18, 14, 8, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = '#ffc300';
+    ctx.stroke();
+    const label = String(n);
+    ctx.fillStyle = '#ffc300';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fontPx = label.length >= 3 ? 88 : label.length === 2 ? 112 : 140;
+    ctx.font = `800 ${fontPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(label, size / 2, size / 2 + 6);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  if (numberTexCache.size > 160) {
+    const firstKey = numberTexCache.keys().next().value;
+    if (firstKey !== undefined) {
+      numberTexCache.get(firstKey)?.dispose();
+      numberTexCache.delete(firstKey);
+    }
+  }
+  numberTexCache.set(n, tex);
+  return tex;
+}
+
+// ── Épingles de commentaires (numérotées) ──────────────────
+
+const pinTexCache = new Map<string, THREE.CanvasTexture>();
+
+export function getCommentPinTexture(
+  number: number,
+  resolved: boolean,
+  active: boolean
+): THREE.CanvasTexture {
+  const key = `${number}|${resolved ? 1 : 0}|${active ? 1 : 0}`;
+  const cached = pinTexCache.get(key);
+  if (cached) return cached;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const cx = size / 2;
+    const cy = size / 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+    ctx.fillStyle = resolved ? '#4b4437' : active ? '#fff3c9' : '#ffc300';
+    ctx.fill();
+    ctx.lineWidth = active ? 12 : 8;
+    ctx.strokeStyle = active ? '#ffc300' : '#17130c';
+    ctx.stroke();
+    const label = String(number);
+    ctx.fillStyle = resolved ? '#cfc6b4' : '#17130c';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${label.length >= 3 ? 42 : label.length === 2 ? 56 : 68}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(label, cx, cy + 4);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  pinTexCache.set(key, tex);
+  return tex;
+}
+
 export function clearPanelTextureCache(): void {
   panelTexCache.forEach((t) => t.dispose());
   panelTexCache.clear();
