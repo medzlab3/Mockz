@@ -7,6 +7,7 @@ interface ConfirmDialogProps {
   description: string;
   confirmLabel: string;
   cancelLabel?: string;
+  tone?: 'default' | 'danger';
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -18,6 +19,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   description,
   confirmLabel,
   cancelLabel = 'Annuler',
+  tone = 'default',
   onConfirm,
   onClose
 }) => {
@@ -64,7 +66,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             <button
               ref={confirmRef}
               type="button"
-              className="mz-primary"
+              className={`mz-primary${tone === 'danger' ? ' is-danger' : ''}`}
               onClick={() => {
                 onConfirm();
                 onClose();

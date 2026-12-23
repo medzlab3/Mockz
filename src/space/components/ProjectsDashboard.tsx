@@ -97,7 +97,7 @@ function projectDims(project: SpaceProject | null): { dims: string; area: number
 }
 
 /** Aperçu plan simplifié du projet (contour de salle + panneaux + éléments). */
-const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({ project }) => {
+export const ProjectPlanPreview: React.FC<{ project: SpaceProject | null }> = ({ project }) => {
   const drawing = useMemo(() => {
     if (!project) return null;
     try {

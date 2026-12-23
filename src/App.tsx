@@ -1,11 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
-import { HomeChooser } from './components/HomeChooser';
 
 const PrintStudio = lazy(() => import('./print/PrintStudio'));
-const PrintProjectsDashboard = lazy(() => import('./print/components/PrintProjectsDashboard'));
 const SpaceStudio = lazy(() => import('./space/SpaceStudio'));
-const ProjectsDashboard = lazy(() => import('./space/components/ProjectsDashboard'));
+const UnifiedDashboard = lazy(() => import('./components/UnifiedDashboard'));
 const ClientSpaceApp = lazy(() => import('./space/ClientSpaceApp'));
 
 /**
@@ -42,7 +40,7 @@ export function App() {
     if (!params.get('p')) {
       return (
         <Suspense fallback={<StudioLoading label="Chargement de vos projets…" />}>
-          <ProjectsDashboard />
+          <UnifiedDashboard initialFilter="space" />
         </Suspense>
       );
     }
@@ -63,8 +61,8 @@ export function App() {
     !PRINT_SPEC_KEYS.some((key) => params.has(key));
   if (wantsPrintDashboard) {
     return (
-      <Suspense fallback={<StudioLoading label="Chargement de vos projets Print…" />}>
-        <PrintProjectsDashboard />
+      <Suspense fallback={<StudioLoading label="Chargement de vos projets…" />}>
+        <UnifiedDashboard initialFilter="print" />
       </Suspense>
     );
   }
@@ -78,8 +76,12 @@ export function App() {
     );
   }
 
-  // Racine du site : choix clair entre les deux studios
-  return <HomeChooser />;
+  // Racine du site : un seul tableau de bord « Mes projets » (Espace + Print)
+  return (
+    <Suspense fallback={<StudioLoading label="Chargement de vos projets…" />}>
+      <UnifiedDashboard initialFilter="all" />
+    </Suspense>
+  );
 }
 
 export default App;

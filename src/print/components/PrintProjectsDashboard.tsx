@@ -65,7 +65,7 @@ function relativeTime(iso: string): string {
   });
 }
 
-const PrintCoverPreview: React.FC<{ summary: PrintProjectSummary }> = ({ summary }) => {
+export const PrintCoverPreview: React.FC<{ summary: PrintProjectSummary }> = ({ summary }) => {
   const dims = FORMAT_DIMENSIONS[summary.format] || FORMAT_DIMENSIONS.a5;
   return (
     <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-dark-850 to-dark-950">
