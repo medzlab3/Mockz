@@ -113,6 +113,9 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   }, [selectedPanelId, wall]);
 
   const run = project.runs.find((r) => r.wall === wall) ?? null;
+  // Les piliers sont un réglage global : actifs par défaut, un seul interrupteur
+  // pour tous les murs. allPillarsOn pilote l'état visuel du switch.
+  const allPillarsOn = project.runs.length > 0 && project.runs.every((r) => r.pillar);
   const layout = run ? layoutRun(rv, run) : null;
   const allWallIds = getWallIdsForShape(rv.shape);
   const allWallsHidden =
@@ -148,7 +151,8 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
             targetWidth: 1,
             height: 1,
             margin: 0.1,
-            pillar: false,
+            // Les piliers sont actifs par défaut entre les panneaux
+            pillar: true,
             pillarWidth: 0.08,
             gap: 0.01
           })
@@ -167,7 +171,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
             targetWidth: 1,
             height: 1,
             margin: 0.1,
-            pillar: false,
+            pillar: true,
             pillarWidth: 0.08,
             gap: 0.01
           })
@@ -185,21 +189,18 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
     mutateProject((prev) => ({ ...prev, runs: prev.runs.filter((r) => r.wall !== w) }));
   };
 
+  /**
+   * Piliers (activation + largeur) : réglage GLOBAL appliqué à tous les murs.
+   * On re-scale les largeurs de chaque mur pour que les panneaux restent
+   * jointifs (sans pilier) ou épousent exactement les piliers.
+   */
   const patchRun = (patch: Partial<PanelRun>) => {
+    if (patch.pillar === undefined && patch.pillarWidth === undefined) return;
     mutateProject((prev) => {
       const rv2 = resolveVenue(prev.venue);
       return {
         ...prev,
-        runs: prev.runs.map((r) => {
-          if (r.wall !== wall) return r;
-          const next = { ...r, ...patch };
-          // Piliers activés/désactivés ou largeur modifiée : on re-scale les largeurs
-          // pour que les panneaux restent jointifs (sans pilier) ou épousent les piliers.
-          if (patch.pillar !== undefined || patch.pillarWidth !== undefined) {
-            return rescaleRunForSpans(rv2, next);
-          }
-          return next;
-        })
+        runs: prev.runs.map((r) => rescaleRunForSpans(rv2, { ...r, ...patch }))
       };
     });
   };
@@ -381,7 +382,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
           targetWidth: 1.2,
           height: 1,
           margin: 0.1,
-          pillar: false,
+          pillar: true,
           pillarWidth: 0.08,
           gap: 0.015
         });
@@ -766,36 +767,45 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   </p>
                 </Collapsible>
 
-                {/* Options du mur */}
+                {/* Options du mur — piliers globaux (tous les murs) */}
                 <Collapsible
                   title="Options du mur"
-                  summary={`Piliers ${run.pillar ? `${fmtNumber(run.pillarWidth * 100, 0)} cm` : 'non'}`}
+                  summary={`Piliers ${
+                    allPillarsOn
+                      ? `${fmtNumber(run.pillarWidth * 100, 0)} cm · tous les murs`
+                      : 'non'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-dark-400">
-                      Piliers entre panneaux
-                    </span>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="block text-[11px] font-semibold text-dark-300">
+                        Piliers sur tous les murs
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-relaxed text-dark-400">
+                        Centrés sur chaque jointure, dans la hauteur des deux panneaux.
+                      </span>
+                    </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={run.pillar}
-                      aria-label="Piliers entre panneaux"
-                      onClick={() => patchRun({ pillar: !run.pillar })}
-                      className={`relative h-5 w-9 flex-shrink-0 rounded-full border transition-colors ${
-                        run.pillar
+                      aria-checked={allPillarsOn}
+                      aria-label="Piliers sur tous les murs"
+                      onClick={() => patchRun({ pillar: !allPillarsOn })}
+                      className={`relative mt-0.5 h-5 w-9 flex-shrink-0 rounded-full border transition-colors ${
+                        allPillarsOn
                           ? 'border-gold-400/60 bg-gold-400/25'
                           : 'border-dark-700 bg-dark-900'
                       }`}
                     >
                       <span
                         className={`absolute top-[2px] h-3.5 w-3.5 rounded-full transition-all ${
-                          run.pillar ? 'left-[18px] bg-gold-400' : 'left-[2px] bg-dark-400'
+                          allPillarsOn ? 'left-[18px] bg-gold-400' : 'left-[2px] bg-dark-400'
                         }`}
                       />
                     </button>
                   </div>
 
-                  {run.pillar && (
+                  {allPillarsOn && (
                     <div className="mt-2.5">
                       <NumberField
                         label="Largeur des piliers"
