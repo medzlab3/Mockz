@@ -40,6 +40,7 @@ import { TourLiveState } from './scene/TourController';
 import { SpaceCommentsDrawer } from './components/SpaceCommentsDrawer';
 import { SpaceBatModal } from './components/SpaceBatModal';
 import { formatDateTime, makeId } from './utils/format';
+import '../styles/space-shell.css';
 
 const WALL_LABEL: Record<string, string> = {
   n: 'Fond',
@@ -544,7 +545,7 @@ export function ClientSpaceApp() {
   const displayName = snapshot.name || 'Mon espace';
 
   return (
-    <div className="relative h-full min-h-[100dvh] w-full overflow-hidden bg-dark-950 font-sans text-dark-50">
+    <div className="client-space relative h-full min-h-[100dvh] w-full overflow-hidden font-sans">
       {/* Scène 3D plein écran */}
       <div className="absolute inset-0">
         <SpaceCanvas
@@ -568,55 +569,57 @@ export function ClientSpaceApp() {
 
       {/* Toast */}
       {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed left-1/2 top-[72px] z-[70] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gold-400/25 bg-dark-850/95 px-3.5 py-2 text-[11px] font-semibold text-dark-100 shadow-2xl shadow-black/50 backdrop-blur-xl"
-        >
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-gold-400 text-dark-950">
-            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+        <div role="status" aria-live="polite" className="mz-toast">
+          <span className="mz-toast-dot" aria-hidden="true">
+            <Check strokeWidth={3} />
           </span>
           {toast}
         </div>
       )}
 
-      {/* Header minimal */}
+      {/* En-tête flottant courbe */}
       {!tourState && (
-        <header className="absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 border-b border-dark-800/60 bg-dark-950/80 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-gold-500 to-gold-400 text-[13px] font-black text-dark-950 shadow-lg shadow-gold-500/20">
+        <header className="cs-head">
+          <div className="cs-brand">
+            <span className="cs-logo" aria-hidden="true">
               M
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-[15px] font-black leading-tight tracking-tight text-dark-50">
-                  {displayName}
-                </h1>
-                {isPreview && (
-                  <span className="hidden flex-shrink-0 rounded-full border border-gold-400/30 bg-gold-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-gold-400 sm:inline">
-                    Aperçu
-                  </span>
-                )}
-              </div>
-              <p className="mt-0.5 truncate text-[10px] leading-tight text-dark-400">
-                Mockz Espace
-                {isPreview ? ' · brouillon local' : ` · v${version}`}
-                {!isPreview && publishedAt ? ` · ${formatDateTime(publishedAt)}` : ''}
-                {hasCurrentBat ? ' · BAT validé' : ''}
+            </span>
+            <div className="cs-title-block">
+              <span className="cs-eyebrow">
+                {isPreview ? 'Aperçu local' : `Version ${version}`}
+              </span>
+              <h1 className="cs-title">{displayName}</h1>
+              <p className="cs-sub">
+                {isPreview
+                  ? 'Mockz Espace · visible par vous seulement'
+                  : `Mockz Espace${publishedAt ? ` · ${formatDateTime(publishedAt)}` : ''}${
+                      hasCurrentBat ? ' · BAT validé' : ''
+                    }`}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-shrink-0 items-center gap-1.5">
+          <div className="cs-head-actions">
             {isPreview ? (
-              <a
-                href={studioHref}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dark-700/70 bg-dark-900/70 px-2.5 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Retour à l’éditeur</span>
-                <span className="sm:hidden">Éditeur</span>
-              </a>
+              <>
+                <a href={studioHref} className="cs-pill cs-hide-sm">
+                  <ArrowLeft aria-hidden="true" />
+                  Retour à l’éditeur
+                </a>
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                  aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                  className="cs-icon"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 aria-hidden="true" />
+                  ) : (
+                    <Maximize2 aria-hidden="true" />
+                  )}
+                </button>
+              </>
             ) : (
               <>
                 <button
@@ -626,35 +629,25 @@ export function ClientSpaceApp() {
                     setDrawerOpen((v) => !v);
                   }}
                   title="Commentaires"
-                  aria-label={`Commentaires (${comments.length})`}
-                  className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-colors sm:h-9 sm:w-auto sm:gap-1.5 sm:px-2.5 ${
-                    drawerOpen
-                      ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
-                      : 'border-dark-700/70 bg-dark-900/70 text-dark-200 hover:border-gold-400/40 hover:text-gold-400'
+                  aria-label={`Commenter, ${comments.length} commentaire${
+                    comments.length > 1 ? 's' : ''
                   }`}
+                  className={`cs-pill cs-hide-sm${drawerOpen ? ' is-active' : ''}`}
                 >
-                  <MessageCircle className="h-4 w-4" />
-                  <span className="hidden text-[11px] font-semibold sm:inline">Commenter</span>
-                  {comments.length > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold-400 px-1 text-[9px] font-black text-dark-950">
-                      {comments.length}
-                    </span>
-                  )}
+                  <MessageCircle aria-hidden="true" />
+                  Commenter
+                  {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setBatOpen(true)}
                   title="Bon à tirer"
-                  aria-label={hasCurrentBat ? 'BAT validé — voir le reçu' : 'Valider le bon à tirer'}
-                  className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
-                    hasCurrentBat
-                      ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
-                      : 'border-dark-700/70 bg-dark-900/70 text-dark-200 hover:border-gold-400/40 hover:text-gold-400'
-                  }`}
+                  aria-label={hasCurrentBat ? 'BAT validé, voir le reçu' : 'Valider le bon à tirer'}
+                  className={`cs-pill cs-hide-sm${hasCurrentBat ? ' is-ok' : ''}`}
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span className="hidden md:inline">{hasCurrentBat ? 'BAT validé' : 'Valider'}</span>
+                  <CheckCircle2 aria-hidden="true" />
+                  {hasCurrentBat ? 'BAT validé' : 'Valider le BAT'}
                 </button>
 
                 <button
@@ -663,40 +656,48 @@ export function ClientSpaceApp() {
                   disabled={refreshBusy}
                   title="Actualiser l’espace"
                   aria-label="Actualiser l’espace"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-700/70 bg-dark-900/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
+                  className="cs-icon"
                 >
-                  <RefreshCw className={`h-4 w-4 ${refreshBusy ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    className={refreshBusy ? 'animate-spin' : undefined}
+                    aria-hidden="true"
+                  />
                 </button>
+
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                  aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                  className="cs-icon"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 aria-hidden="true" />
+                  ) : (
+                    <Maximize2 aria-hidden="true" />
+                  )}
+                </button>
+
+                {hasTour && (
+                  <button
+                    type="button"
+                    onClick={startTour}
+                    title="Lancer le parcours POV"
+                    className="cs-primary cs-hide-sm"
+                  >
+                    <Play aria-hidden="true" />
+                    Parcours
+                  </button>
+                )}
               </>
             )}
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-              aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-700/70 bg-dark-900/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-            >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={startTour}
-              disabled={!hasTour}
-              title={hasTour ? 'Lancer le parcours POV' : 'Aucun parcours publié'}
-              className="ml-0.5 hidden h-9 items-center gap-1.5 rounded-xl bg-gold-400 px-4 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 disabled:cursor-default disabled:bg-dark-800 disabled:text-dark-400 disabled:shadow-none sm:inline-flex"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Parcours
-            </button>
           </div>
         </header>
       )}
 
       {/* Barre de vues */}
       {!tourState && (
-        <div className="absolute right-3 top-[62px] z-20 sm:right-5 sm:top-[70px]">
+        <div className="cs-views">
           <ViewsBar
             active={viewKind}
             activeSavedId={activeSavedId}
@@ -709,11 +710,11 @@ export function ClientSpaceApp() {
 
       {/* Bandeau mode commentaire (épinglage) */}
       {commentMode && !isPreview && !tourState && (
-        <div className="pointer-events-auto absolute left-1/2 top-[66px] z-30 flex w-[min(430px,calc(100%-24px))] -translate-x-1/2 items-center gap-2 rounded-2xl border border-gold-400/40 bg-dark-900/95 px-3 py-2.5 shadow-2xl shadow-black/50 backdrop-blur-xl">
-          <MapPin className="h-4 w-4 flex-shrink-0 text-gold-400" />
-          <p className="min-w-0 flex-1 text-[11px] font-semibold leading-snug text-dark-100">
+        <div className="cs-comment-banner">
+          <MapPin aria-hidden="true" />
+          <p>
             {pickMiss ? (
-              <span className="text-red-300">Touchez un panneau (pas un mur).</span>
+              <span className="is-error">Touchez un panneau (pas un mur).</span>
             ) : (
               'Touchez un panneau pour y accrocher votre commentaire.'
             )}
@@ -724,14 +725,14 @@ export function ClientSpaceApp() {
               setCommentMode(false);
               setDrawerOpen(true);
             }}
-            className="h-7 flex-shrink-0 rounded-lg border border-dark-700 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+            className="cs-banner-btn"
           >
             Général
           </button>
           <button
             type="button"
             onClick={() => setCommentMode(false)}
-            className="h-7 flex-shrink-0 rounded-lg px-2 text-[10px] font-semibold text-dark-400 transition-colors hover:text-dark-100"
+            className="cs-banner-btn is-ghost"
           >
             Annuler
           </button>
@@ -740,23 +741,59 @@ export function ClientSpaceApp() {
 
       {/* Astuce */}
       {!tourState && hintVisible && !drawerOpen && (
-        <div className="pointer-events-none absolute bottom-24 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-dark-800/70 bg-dark-900/80 px-3.5 py-2 text-[10px] text-dark-300 shadow-lg backdrop-blur-md sm:bottom-4 sm:left-4 sm:translate-x-0">
-          Glissez pour explorer · Pincez pour zoomer
-        </div>
+        <div className="cs-hint">Glissez pour explorer · Pincez pour zoomer</div>
       )}
 
-      {/* CTA Parcours mobile (toujours visible au pouce) */}
+      {/* Barre d'actions mobile : BAT, commentaires, parcours, retour aperçu */}
       {!tourState && !drawerOpen && !commentMode && !draftComment && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:hidden">
-          <button
-            type="button"
-            onClick={startTour}
-            disabled={!hasTour}
-            className="pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-gold-400 px-6 text-sm font-black text-dark-950 shadow-2xl shadow-gold-500/30 transition-transform active:scale-95 disabled:bg-dark-800 disabled:text-dark-400 disabled:shadow-none"
-          >
-            <Play className="h-4 w-4" />
-            {hasTour ? 'Lancer le parcours' : 'Aucun parcours'}
-          </button>
+        <div className="cs-dock">
+          {isPreview ? (
+            <>
+              {hasTour && (
+                <div className="cs-dock-row">
+                  <button type="button" className="cs-dock-btn" onClick={startTour}>
+                    <Play aria-hidden="true" />
+                    Parcours
+                  </button>
+                </div>
+              )}
+              <a href={studioHref} className="cs-dock-main">
+                <ArrowLeft aria-hidden="true" />
+                Retour à l’éditeur
+              </a>
+            </>
+          ) : (
+            <>
+              <div className="cs-dock-row">
+                <button
+                  type="button"
+                  className="cs-dock-btn"
+                  onClick={() => {
+                    setCommentMode(false);
+                    setDrawerOpen(true);
+                  }}
+                >
+                  <MessageCircle aria-hidden="true" />
+                  Commenter
+                  {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
+                </button>
+                {hasTour && (
+                  <button type="button" className="cs-dock-btn" onClick={startTour}>
+                    <Play aria-hidden="true" />
+                    Parcours
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className={`cs-dock-main${hasCurrentBat ? ' is-ok' : ''}`}
+                onClick={() => setBatOpen(true)}
+              >
+                <CheckCircle2 aria-hidden="true" />
+                {hasCurrentBat ? 'BAT validé' : 'Valider le bon à tirer'}
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -791,7 +828,7 @@ export function ClientSpaceApp() {
       {/* Compositeur de commentaire épinglé */}
       {draftComment && (
         <div
-          className="fixed inset-0 z-[55] flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+          className="mz-share-modal fixed inset-0 z-[55] flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-label="Nouveau commentaire"
@@ -799,7 +836,7 @@ export function ClientSpaceApp() {
             if (e.target === e.currentTarget && !commentBusy) setDraftComment(null);
           }}
         >
-          <div className="w-full max-w-md rounded-3xl border border-dark-700/70 bg-dark-900 p-5 shadow-2xl shadow-black/60">
+          <div className="cs-composer w-full max-w-md rounded-3xl border border-dark-700/70 bg-dark-900 p-5 shadow-2xl shadow-black/60">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
