@@ -1,7 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Check, Download, Eye, Film, Redo2, Share2, Undo2 } from 'lucide-react';
+import {
+  Box,
+  Check,
+  Cloud,
+  Download,
+  Eye,
+  Film,
+  FolderOpen,
+  Loader2,
+  Redo2,
+  Share2,
+  Undo2
+} from 'lucide-react';
 import { useSpaceProject } from './state/projectStore';
 import { useSpaceAssets } from './state/assetsStore';
+import { useWorkspaceCloudSync } from './state/useWorkspaceSync';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
 import { SpaceSidebar, SidebarTab } from './components/SpaceSidebar';
 import { ViewsBar } from './components/ViewsBar';
@@ -57,6 +70,7 @@ export const SpaceStudio: React.FC = () => {
     project.assets,
     mutateProject
   );
+  const cloudSync = useWorkspaceCloudSync(project);
 
   const canvasRef = useRef<SpaceCanvasHandle>(null);
   const [viewKind, setViewKind] = useState<StudioView>('perspective');
@@ -247,12 +261,19 @@ export const SpaceStudio: React.FC = () => {
   const handleExport = useCallback(() => {
     const dataUrl = canvasRef.current?.exportImage('png');
     if (!dataUrl) return;
+    const slug = (project.name || 'vue')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase()
+      .slice(0, 40);
     const link = document.createElement('a');
-    link.download = `mockz-espace-${Date.now()}.png`;
+    link.download = `mockz-espace-${slug || 'vue'}.png`;
     link.href = dataUrl;
     link.click();
     showToast('Rendu PNG exporté');
-  }, [showToast]);
+  }, [project.name, showToast]);
 
   const handleSelectPanel = useCallback((id: string | null) => {
     setSelectedPanelId(id);
@@ -439,7 +460,15 @@ export const SpaceStudio: React.FC = () => {
           >
             <Box className="h-4 w-4 text-dark-950" />
           </button>
-          <div className="min-w-0">
+          <a
+            href={`${homeHref}?app=space`}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-dark-800 bg-dark-900/60 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:hidden"
+            title="Mes projets — changer de client"
+            aria-label="Mes projets"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+          </a>
+          <div className="min-w-0" title={project.clientName ? `${project.name} · ${project.clientName}` : project.name}>
             <div className="flex items-baseline gap-2">
               <span className="truncate text-[17px] font-black leading-tight tracking-tight text-dark-50">
                 Mockz Espace
@@ -449,6 +478,8 @@ export const SpaceStudio: React.FC = () => {
               </span>
             </div>
             <p className="mt-0.5 hidden truncate text-[11px] leading-tight text-dark-400 sm:block">
+              <span className="font-semibold text-dark-200">{project.name}</span>
+              {project.clientName ? ` · ${project.clientName}` : ''} ·{' '}
               {tourState ? 'Parcours POV' : getViewLabel(viewKind)} · {fmt(rv.area, 1)} m² ·{' '}
               {dimsLabel}
               {panelCount > 0 ? ` · ${panelCount} panneaux` : ''}
@@ -457,6 +488,15 @@ export const SpaceStudio: React.FC = () => {
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-1 sm:gap-1.5">
+          <a
+            href={`${homeHref}?app=space`}
+            title="Mes projets — changer de client"
+            aria-label="Mes projets"
+            className="hidden h-9 items-center gap-1.5 rounded-xl border border-dark-800 bg-dark-900/60 px-2.5 text-xs font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:flex"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Mes projets</span>
+          </a>
           <div className="hidden items-center gap-0.5 rounded-xl border border-dark-800 bg-dark-900/60 p-0.5 sm:flex">
             <button
               type="button"
@@ -479,13 +519,44 @@ export const SpaceStudio: React.FC = () => {
               <Redo2 className="h-3.5 w-3.5" />
             </button>
           </div>
-          <span
-            className="hidden items-center gap-1.5 px-1 text-[10px] font-medium text-dark-400 xl:flex"
-            title="Le brouillon est enregistré automatiquement sur cet appareil"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
-            Enregistré
-          </span>
+          {cloudSync.profile ? (
+            <button
+              type="button"
+              onClick={() => {
+                void cloudSync.syncNow();
+              }}
+              title={
+                cloudSync.error ||
+                `Espace cloud « ${cloudSync.profile.name} » — cliquer pour synchroniser`
+              }
+              className={`hidden items-center gap-1.5 px-1 text-[10px] font-medium transition-colors xl:flex ${
+                cloudSync.status === 'error'
+                  ? 'text-amber-300 hover:text-amber-200'
+                  : 'text-dark-400 hover:text-gold-400'
+              }`}
+            >
+              {cloudSync.status === 'syncing' ? (
+                <Loader2 className="h-3 w-3 animate-spin text-gold-400" />
+              ) : cloudSync.status === 'error' ? (
+                <Cloud className="h-3 w-3" />
+              ) : (
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
+              )}
+              {cloudSync.status === 'syncing'
+                ? 'Synchro cloud…'
+                : cloudSync.status === 'error'
+                  ? 'Cloud en attente'
+                  : 'Cloud à jour'}
+            </button>
+          ) : (
+            <span
+              className="hidden items-center gap-1.5 px-1 text-[10px] font-medium text-dark-400 xl:flex"
+              title="Le brouillon est enregistré automatiquement sur cet appareil"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
+              Enregistré
+            </span>
+          )}
           <button
             type="button"
             onClick={handlePreviewClient}

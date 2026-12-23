@@ -47,6 +47,37 @@ service cloud.firestore {
 
       allow update, delete: if false;
     }
+
+    // ── Mockz Espace : espaces de travail (comptes légers par clé) ──
+    match /spaceWorkspaces/{workspaceKey} {
+      // La clé (20 caractères aléatoires) est l'accès ; pas d'énumération possible.
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.createdAt is string
+        && request.resource.data.projects is list;
+
+      allow update: if request.resource.data.name is string
+        && request.resource.data.projects is list;
+
+      allow delete: if false;
+    }
+
+    // ── Mockz Espace : projets synchronisés par espace de travail ──
+    match /spaceProjects/{docId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create, update: if request.resource.data.workspaceKey is string
+        && request.resource.data.workspaceKey.size() > 0
+        && request.resource.data.projectId is string
+        && request.resource.data.projectId.size() > 0
+        && request.resource.data.payload is map;
+
+      allow delete: if false;
+    }
   }
 }
 

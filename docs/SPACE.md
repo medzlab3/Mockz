@@ -1,0 +1,176 @@
+# Mockz Espace — référence technique
+
+Configurateur 3D d'espaces, panneaux, stands et parcours client. Unité : **1 unité Three.js = 1 mètre**. Zéro backend payant : `localStorage` + IndexedDB + Firestore Spark (REST).
+
+---
+
+## 1. Routes
+
+| URL | Rôle |
+|---|---|
+| `/` | Accueil : choix Mockz Print / Mockz Espace |
+| `?app=space` | **Mes projets** (tableau de bord, local + cloud) |
+| `?app=space&p=<projectId>` | Éditeur Mockz Espace |
+| `?app=space&view=client&preview=<projectId>` | Aperçu client d'un brouillon local (lecture seule) |
+| `?app=space&view=client&s=<shareId>` | Lien client publié (Firestore, commentaires + BAT) |
+| `?app=print` (ou `?p=`) | Mockz Print historique |
+
+La racine `?app=space` sans `p` affiche le tableau de bord ; l'ancien comportement « dernier projet actif » est remplacé par une liste explicite (le projet actif reste mémorisé dans `mockz_space_active_project_id`).
+
+---
+
+## 2. Persistance locale & multi-projets
+
+### Clés `localStorage`
+
+| Clé | Contenu |
+|---|---|
+| `mockz_space_<projectId>` | Brouillon complet `SpaceProject` (JSON, quelques Ko) |
+| `mockz_space_projects_index_v1` | Index `SpaceProjectSummary[]` (nom, client, aire, nb panneaux/éléments, dates) |
+| `mockz_space_active_project_id` | Dernier projet ouvert |
+| `mockz_space_workspace_v1` | Profil cloud : `{ key, name, email?, createdAt, lastSyncAt? }` |
+| `mockz_space_uploaded_assets_v1` | Cache des ids d'assets déjà envoyés dans `spaceAssets` |
+| `mockz_space_deleted_ids_v1` | Tombstones de projets supprimés à propager au cloud |
+
+- **IndexedDB `mockz-space` / store `assets`** : images pleine résolution `{ id, meta, dataUrl }` (id = hash SHA-256 tronqué du contenu normalisé, max 2048 px).
+- Sauvegarde différée (250 ms) + flush sur `pagehide`, `beforeunload` et `visibilitychange: hidden` : la dernière modification ne se perd pas en changeant de projet/page.
+- L'index est reconstruit automatiquement à partir des brouillons présents (`listSpaceProjects`) : un ancien brouillon sans entrée d'index apparaît dans « Mes projets ».
+
+### Opérations (dashboard)
+
+- **Créer** : nom + client optionnels → `?p=<id>`.
+- **Ouvrir**, **Renommer / client**, **Dupliquer** (copie sans `share`), **Supprimer** (retire le brouillon local, met un tombstone, retire l'entrée de l'index cloud ; les liens publiés `spaceShares` et assets cloud ne sont pas supprimés).
+- **Exporter / Importer** une sauvegarde `.json` autonome :
+
+```json
+{
+  "format": "mockz-space-bundle",
+  "version": 1,
+  "exportedAt": "…",
+  "project": { "schemaVersion": 1, "venue": { … }, "runs": [], "furniture": [], … },
+  "assets": [{ "id": "…", "meta": { "name": "logo.png", "width": 512, "height": 512, "hasAlpha": true }, "dataUrl": "data:image/…" }]
+}
+```
+
+L'export inclut les visuels **référencés** (`referencedAssetIds`) : visuels de panneaux (2 faces), panneaux libres, enseignes, portails SVG, marquages cube/pilier, visuels de kakémonos/logo suspendu. L'import valide le format, génère un nouvel id, restaure les visuels dans IndexedDB et enregistre le projet. `projectFiles.ts` porte cette logique (`buildProjectBundle`, `importProjectBundle`, `previewImportedProject`).
+
+---
+
+## 3. Espace de travail cloud (compte léger gratuit)
+
+**Pas de compte requis pour travailler sur un appareil** : les projets sont déjà enregistrés localement et listés dans « Mes projets ». Pour la sauvegarde en ligne / multi-appareils, un **espace de travail** est identifié par une **clé secrète de 20 caractères** (base36, ≈ 103 bits, générée par `crypto.getRandomValues`), affichée par groupes de 4 (`ABCD-EFGH-IJKL-MNOP-QRST`).
+
+- Créer : `POST spaceWorkspaces/<key>` + première synchro de tous les projets locaux.
+- Rejoindre : saisie de la clé → synchro bidirectionnelle → les projets et leurs visuels sont copiés localement.
+- Se déconnecter : efface seulement le profil local ; les données restent sur l'appareil et dans le cloud.
+- La clé est un **bearer secret** : toute personne qui la détient peut ouvrir l'espace. Aucune récupération par email n'existe (pas de mot de passe, pas de coût d'envoi d'emails).
+
+### Collections Firestore
+
+| Collection | Document | Contenu |
+|---|---|---|
+| `spaceWorkspaces` | `<workspaceKey>` | `{ name, email?, createdAt, updatedAt, projects: SpaceProjectSummary[] }` |
+| `spaceProjects` | `<workspaceKey>_<projectId>` | `{ workspaceKey, projectId, updatedAt, payload: SpaceProject }` |
+| `spaceShares` | `<shareId>` | Snapshot client immuable + commentaires + BAT (inchangé) |
+| `spaceAssets` | `<assetId>` | `{ dataUrl (WebP alpha-safe ≤ 620 Ko), uploadedAt }` immuable, 409 = déjà présent |
+
+La publication client et la synchro cloud partagent `spaceAssets/<id>` : les ids étant des hash de contenu, un même visuel n'est stocké qu'une fois.
+
+### Algorithme de synchronisation (`cloud/workspace.ts`)
+
+`syncAllWorkspace()` :
+
+1. Lit `spaceWorkspaces/<key>`.
+2. Pour chaque projet distant non supprimé localement (tombstone) : lit `spaceProjects/<key>_<id>`, compare `updatedAt`. Si absent localement ou plus récent → normalise, télécharge les assets référencés manquants (`spaceAssets/<id>` → IndexedDB), `saveDraft`.
+3. Pour chaque projet local absent du cloud ou plus récent : envoie les assets référencés non encore envoyés (cache `uploaded_assets`), crée/met à jour `spaceProjects`, prépare l'index.
+4. Réécrit l'index `projects` de `spaceWorkspaces/<key>`, purge les tombstones propagés, met à jour `lastSyncAt`.
+
+Dans l'éditeur, `useWorkspaceCloudSync(project)` envoie automatiquement le projet 2,6 s après la dernière modification quand un espace est connecté ; l'indicateur de la barre du haut affiche « Cloud à jour / Synchro cloud… / Cloud en attente » (clic = relancer). Les suppressions sont protégées par tombstones contre toute résurrection au prochain sync.
+
+### Règles Firestore (`firestore.rules`)
+
+- `spaceShares`, `spaceAssets`, `spaceWorkspaces`, `spaceProjects` : `get` autorisé (identifiants imprévisibles), **`list` interdit** (pas d'énumération), création/mise à jour avec validation de champs/types, `delete` interdit côté client.
+- Projets Print (`projects/{id}`) : règles existantes inchangées.
+- Déployées avec `firebase deploy --only firestore:rules --project mockz-studio`.
+
+---
+
+## 4. Modèle de données (`types.ts`)
+
+- `VenueSpec` : `shape: 'rect' | 'square' | 'circle' | 'polygon'`, `area` (source de vérité), `aspect`, `wallHeight`, `doors: DoorSpec[]` (jusqu'à 8), `floor`, `walls`, `hiddenWalls: WallId[]`, `polygonSides?` (3–12), `polygonPoints?` (sommets personnalisés en mètres, centrés).
+- `WallId = 'n' | 'e' | 's' | 'w' | 'circle' | 'edge-<n>'` (`edge-0` = façade sud d'un polygone, puis sens horaire).
+- `PanelRun` par mur : `margin`, `height`, `depth`, `pillar`, `pillarWidth`, `gap`, `panels: Panel[]`.
+- `Panel` : `width`, `height`, `material` (pvc/forex/wood/acrylic/backlit), `trim`, `shape?` (`flat|zigzag|curve|wave|fold`), `visual` (intérieur) et `outerVisual` (extérieur) indépendants (`fit`, `offsetX/Y`, `scale`, `rotation`, `alphaMode: substrate|cutout`).
+- `Stand`, `FurnitureItem` (18 types, voir `furniture.ts`), `FreePanelItem`, `Tour`, `SavedView`, `SpaceProject`, `SpaceSnapshot`, `SpaceShare`, commentaires ciblés (`panel`/`stand`/général) + réponses, BAT.
+- `FurnitureItem` : `kind`, `x/z/rotation/width/depth/height`, `color`, `accent`, et options selon le type : `tableShape`, `chairs`, `levels`, `variant`, `pailloteShape: round|square|rect`, `decorStyle`, `decorAssetId`, `brandMode/brandText/brandAssetId`, `faceBrands[4]`, `posts`.
+
+---
+
+## 5. Géométrie
+
+- **Rectangle / carré** : `width = sqrt(area × aspect)`, `depth = sqrt(area / aspect)` (carré : `aspect = 1`).
+- **Cercle** : `r = sqrt(area / π)`, `perimeter = 2πr`.
+- **Polygone régulier** : côtés `n` bornés 3–12 ; sommets sur un cercle de rayon `R = sqrt(2·aire / (n·sin(2π/n)))` ; aire recalculée exactement par shoelace. Murs `edge-0…edge-(n-1)`, porte par défaut sur `edge-0`.
+- **Polygone personnalisé** : sommets normalisés (ordre horaire, aire signée positive, centrés sur le barycentre, bornés ±120 m, 3–12 sommets), aire = shoelace, périmètre = somme des côtés. `isInsideRoom` teste l'appartenance ; `clampToRoom` projette sur l'arête la plus proche puis rapproche du centre si un sommet rend la projection extérieure. Changer de forme nettoie ou remappe les murs : `normalizeRunsForVenue` réaffecte les runs de panneaux sur les côtés disponibles, les murs disparus sont retirés.
+- **Murs / portes** : `getWallFrame(rv, wall)` donne `origin`, `tangent`, `inward`, `length`, `center` ; `getFreeSpans` soustrait les portes (et marges) ; `getDoorPlacement` / `getDoorOffsetRange` gèrent les encodages cercle (fraction angulaire) et polygone (`edge-0`).
+- **Panneaux** : `layoutRun` répartit les panneaux sur chaque span libre (largeur exacte, gaps, piliers) ; `getPillarPlacements(rv, run)` place les piliers **au centre des jointures réelles** ; sans pilier les panneaux sont jointifs. Les formes `panelShapes.ts` (`panelProfile`, `panelProfileExtent`, `panelSurfaceAt`) restent dans le plan du mur (extrémités `z=0`).
+- **Placement éléments** : `clampPlacement` autorise l'intérieur et jusqu'à 12 m hors enceinte (borné sur l'emprise) ; `entranceCarpetPlacement` pose le tapis au seuil, dans l'axe de la porte.
+- **Vues** : `getViewPreset(rv, kind, aspect)` pour `top`, `face`, `entrance`, `back`, `perspective` ; pour un polygone, « dos » est le côté le plus éloigné du mur d'entrée, « haut » et « entrée » utilisent le rayon/emprise réel.
+
+---
+
+## 6. Scène 3D (`scene/SceneBuilder.ts`, `scene/furniture.ts`)
+
+- Construit murs (masqués ou non), porte designer (cadre/portique/arche/tours/SVG extrudé) avec enseigne texte ou logo, dalle (rectangle ou polygone extrudé), sol, éclairages et ambiance.
+- **Ambiances** : `studio`, `gallery`, `night` (configuration lumières/fond appliquée dans `SpaceCanvas`).
+- **Panneaux** : boîtes/profils extrudés, matériaux + bordures, textures de visuels bakées côté client (mode Impression opaque sur la couleur du support, mode Découpe avec alpha réel), numérotation édition masquée au client/export.
+- **Éléments procéduraux (18)** : `table`, `shelf`, `counter`, `vitrine`, `cube`, `pillar`, `paillote`, `bike`, `foosball`, `swing`, `figure`, `flowerpot`, `lamp`, `garland`, `kakemono`, `banner`, `carpet`, `stanchion` + **panneau libre**.
+  - **Paillote** : toiture conique facettée (circulaire), pyramide 4 pans (carrée) ou toit en croupe étiré + poteaux intermédiaires (rectangulaire) ; poteaux, ceinture, socle et comptoir suivent les dimensions réelles.
+  - **Déco** : pot de fleurs (rond / carré / jardinière), lumière (lampadaire / projecteur sur pied, ampoule émissive + `PointLight`), guirlande (lumineuse / fanions / végétale — portée `width`, flèche `depth`, hauteur d'accroche `height`), kakémono sur pied et logo suspendu (visuel recto/verso via `getPanelFrontTexture`, cordons et câble tendu).
+  - **Cube / pilier** : marquage lettre/logo texture canvas ; cube = 6 faces, pilier = 4 faces latérales indépendantes.
+- **Textures** : `getPanelFrontTexture` (visuels panneaux/kakémonos/logos), `getCubeBrandTexture` (lettres/logos), caches avec éviction.
+
+---
+
+## 7. Limites (bornes clés)
+
+| Élément | Bornes |
+|---|---|
+| Aire | 4 → 12 000 m² |
+| Hauteur de murs | 0,5 → 5 m |
+| Portes | 1 → 8 ; largeur 0,3 m → (longueur du mur) ; hauteur 0,5 m → murs |
+| Polygone | 3 → 12 côtés ; sommets ±120 m |
+| Panneau | largeur 0,05 → 30 m, hauteur 0,05 → 15 m |
+| Paillote | 0,8 → 12 m / 0,8 → 12 m / 1,2 → 6 m |
+| Barrière à cordes | largeur 0,8 → 8 m, hauteur **0,3 → 1,4 m**, 2 → 8 piliers |
+| Tapis | 0,4 → 8 m × 0,3 → 20 m |
+| Guirlande | portée 0,8 → 16 m, flèche 0,05 → 1,5 m, accroche 0,4 → 10 m |
+| Kakémono / logo suspendu | 0,3 → 4,5 m / 0,4 → 10 m de large ; élévation bannière ≤ 6 m |
+| Brouillons / export | undo 60 pas, assets 2048 px, artboard WebM 960 px |
+
+---
+
+## 8. Tests & vérifications
+
+```bash
+npx tsc --noEmit        # 0 erreur
+npx vitest run          # 8 fichiers, 111 tests
+npm run build           # build production Vite
+```
+
+- `tests/room.test.ts`, `panels.test.ts`, `views.test.ts`, `tour.test.ts` : géométrie historique, panneaux (multi-spans, piliers, cercle), vues, parcours.
+- `tests/panelShapes.test.ts` : profils de panneaux, placement, tapis, paillote, nouveaux éléments déco.
+- `tests/polygon.test.ts` : polygones réguliers (3–12), sommets personnalisés, murs `edge-N`, portes, panneaux, clamp, vues, nettoyage au changement de forme.
+- `tests/publish.test.ts` : snapshot, références d'assets (visuels, logos faces de pilier, visuels de kakémonos/logos suspendus), BAT.
+- `tests/projects.test.ts` : multi-projets locaux (CRUD, copie, découverte d'anciens brouillons), bundles `.json` export/import, clés d'espace.
+
+QA navigateur effectuée : tableau de bord (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeur (polygone + déco + paillote, header projet, statut cloud), aperçu client, et scénario « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets + visuels restaurés depuis Firestore).
+
+---
+
+## 9. Limites connues / suite
+
+- **Mockz Print** n'est pas encore listé dans « Mes projets » ni synchronisé avec l'espace de travail cloud : il conserve sa persistance historique par `?p=` (`mockz_settings_<id>`, etc.).
+- La clé d'espace n'a pas de récupération (pas d'email/mot de passe) : c'est le prix du zéro coût et de l'absence de backend d'authentification. L'export `.json` par projet sert de sauvegarde de secours.
+- `spaceProjects` n'est pas supprimé côté client (règles `delete` interdites) : une suppression retire le projet de l'index de l'espace et pose un tombstone local ; le document projet reste orphelin dans Firestore.
+- Export vidéo : MediaRecorder + canvas 2D, l'onglet doit rester visible ; MP4 navigateur non fiable (WebM uniquement).

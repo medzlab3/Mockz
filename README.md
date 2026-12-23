@@ -2,8 +2,8 @@
 
 Bienvenue sur **Mockz**, l'outil web interactif de mockup 3D en temps réel pour supports pliés et reliés (cartes d'invitation, faire-part, livrets, brochures et livres).
 
-> **Deux studios dans la même app** : le studio Print ci-dessous (route par défaut) et **Mockz Espace** (`?app=space`), configurateur d’espaces 3D (murs, entrées designer, panneaux double-face à formes, mobilier, tapis, barrières, parcours POV, export vidéo WebM, lien client avec commentaires et BAT).
-> **État complet du projet, architecture et fonctionnalités livrées : [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md).**
+> **Deux studios dans la même app** : le studio Print ci-dessous (route par défaut) et **Mockz Espace** (`?app=space`), configurateur d’espaces 3D (murs, entrées designer, panneaux double-face à formes, mobilier, déco, paillote 3 formes, polygones réguliers/personnalisés, parcours POV, export vidéo WebM, lien client avec commentaires et BAT, **Mes projets multi-clients** et **espace de travail cloud gratuit par clé** pour retrouver ses projets sur un autre appareil).
+> **État complet du projet, architecture et fonctionnalités livrées : [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md)** · **Référence technique Mockz Espace : [docs/SPACE.md](./docs/SPACE.md)**.
 
 ---
 

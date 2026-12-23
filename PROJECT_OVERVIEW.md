@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (91 tests / 6 fichiers)
+npx vitest run              # tests unitaires purs (111 tests / 8 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -19,12 +19,13 @@ Routes utiles :
 
 | URL | Usage |
 |---|---|
-| `http://localhost:5173/` | Mockz Print (studio historique) |
+| `http://localhost:5173/` | Accueil : choix Mockz Print / Mockz Espace |
+| `?app=space` | **Mes projets** (tableau de bord local + cloud) |
 | `?app=space&p=<projectId>` | Studio Mockz Espace (brouillon local) |
 | `?app=space&view=client&preview=<projectId>` | Aperçu client local d’un brouillon |
 | `?app=space&view=client&s=<shareId>` | Lien client publié (Firestore, lecture seule + commentaires/BAT) |
 
-Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), images pleine résolution dans **IndexedDB**, publication dans **Firestore** (`spaceShares/<shareId>` + `spaceAssets/<hash>`). Aucun stockage payant.
+Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index multi-projets (`mockz_space_projects_index_v1`), images pleine résolution dans **IndexedDB** (`mockz-space`), publication dans **Firestore** (`spaceShares/<shareId>` + `spaceAssets/<hash>`), comptes légers / synchro multi-appareils dans `spaceWorkspaces/<clé>` + `spaceProjects/<clé>_<projectId>`. Aucun stockage payant. Détail complet : [`docs/SPACE.md`](./docs/SPACE.md).
 
 ---
 
@@ -41,7 +42,7 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), images 
 ## 3. Mockz Espace — ce qui est fait
 
 ### 3.1 Espace & entrées (onglet **Espace**)
-- Formes : **rectangle**, **carré**, **cercle** (surface au sol 4 → 12 000 m², ratio, dimensions, hauteur de murs 0,5 → 5 m).
+- Formes : **rectangle**, **carré**, **cercle**, **polygone régulier** (3 → 12 côtés) et **polygone personnalisé** (éditeur de sommets : déplacer, ajouter, retirer, revenir au régulier ; côtés inégaux pour reproduire une parcelle réelle) — surface au sol 4 → 12 000 m², ratio, dimensions, hauteur de murs 0,5 → 5 m. Chaque côté de polygone est un mur (`edge-N`) : porte, panneaux, piliers, caméra et aperçu plan s’y adaptent.
 - Jusqu’à 8 **entrées designer** : Cadre, Portique, Arche, Tours, SVG vectoriel importé ; mur, position (plan ou curseur), largeur 0,3 m → mur, hauteur 0,5 m → murs ; couleur de marque, enseigne texte **ou** logo/image, couleur du texte.
 - Finitions : sol (béton ciré, etc.), murs, ambiance ; **masquage global des murs** en un clic (jamais de redimensionnement automatique des panneaux).
 - Les murs restent opaques ; la caméra entre dans la pièce par zoom/orbite.
@@ -54,7 +55,9 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), images 
 - Numérotation des panneaux sur les deux faces en édition (masquée au client et à l’export PNG), sélection par clic 3D ou bande de vignettes, déplacement avant/après, suppression.
 
 ### 3.3 Éléments & mobilier (onglet **Éléments**)
-- Bibliothèque procédurale (zéro asset externe) : Table & chaises (plateau rectangulaire/ronde/ovale, 0–12 chaises), Étagère (2–6 niveaux), Comptoir, Vitrine, **Cube**, **Pilier cube**, Paillote, Vélo, Babyfoot, **Balançoire 2 places**, Figurant (femme/homme/enfant), **Tapis**, **Barrière à cordes**.
+- Bibliothèque procédurale (zéro asset externe) : Table & chaises (plateau rectangulaire/ronde/ovale, 0–12 chaises), Étagère (2–6 niveaux), Comptoir, Vitrine, **Cube**, **Pilier cube**, **Paillote** (circulaire, carrée ou rectangulaire), Vélo, Babyfoot, **Balançoire 2 places**, Figurant (femme/homme/enfant), **Pot de fleurs** (rond / carré / jardinière), **Lumière** (lampadaire / projecteur sur pied), **Guirlande** (lumineuse / fanions / végétale), **Kakémono** sur pied, **Logo suspendu** (bannière tendue), **Tapis**, **Barrière à cordes**.
+- **Paillote** : toiture conique facettée (circulaire), pyramide 4 pans (carrée), toit en croupe étiré + poteaux intermédiaires (rectangulaire) ; dimensions réelles, socle, ceinture et comptoir adaptés.
+- **Déco & suspension** : kakémonos et logos suspendus reçoivent un visuel ou logo (picker d’assets, recto/verso lisible, ajusté sans déformation) ; guirlandes avec portée / flèche / hauteur d’accroche réglables ; lumières avec ampoule émissive + éclairage ponctuel.
 - **Panneau libre** double-face (formes Droit/Zigzag/Courbe/Vague/Plié) pour construire des stands.
 - **Marquage cube / pilier** :
   - **Cube** : un seul marquage (Aucun / Lettre ≤ 6 caractères / Logo de la bibliothèque ou importé) dupliqué sur **les 6 faces**, dessus/dessous compris.
@@ -74,11 +77,17 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), images 
 - Export PNG de la vue courante.
 
 ### 3.6 Publication, client & BAT
-- Bouton **Partager** : publication d’un snapshot immuable (Firestore) + assets référencés uniquement (visuels panneaux, enseignes, portails SVG, logos de cubes, logos **par face de pilier**).
+- Bouton **Partager** : publication d’un snapshot immuable (Firestore) + assets référencés uniquement (visuels panneaux, enseignes, portails SVG, logos de cubes, logos **par face de pilier**, visuels de **kakémonos / logos suspendus**, panneaux libres et mobilier).
 - Lien client `?app=space&view=client&s=<shareId>` : lecture seule, vues, parcours, **commentaires épinglés** (avec réponses studio) et **BAT**.
-- Republish conserve commentaires et BAT ; règles Firestore dans `firestore.rules`.
+- Republish conserve commentaires et BAT ; règles Firestore dans `firestore.rules`. L’aperçu client local (`preview=`) charge aussi les visuels du mobilier et des panneaux libres depuis le brouillon complet.
 
-### 3.7 UI / UX — règles appliquées
+### 3.7 Mes projets & compte cloud léger
+
+- **Tableau de bord `?app=space`** : grille de cartes (aperçu plan SVG, forme, surface, dimensions, nb panneaux/éléments, client, date), recherche, création (nom + client), renommage, duplication, suppression confirmée, **export / import `.json`** avec visuels inclus.
+- **Sauvegarde locale automatique** par projet + flush sur fermeture de page : on peut quitter un client, ouvrir un autre projet et revenir sans perte. Aucun compte n’est nécessaire pour cet usage.
+- **Espace de travail cloud gratuit** (optionnel) : clé secrète de 20 caractères (formatée `ABCD-EFGH-…`) créée ou saisie pour retrouver les projets sur un autre appareil ; sync bidirectionnelle (projet + assets référencés), envoi automatique différé dans l’éditeur (« Cloud à jour / Synchro cloud… / Cloud en attente »), tombstones pour propager les suppressions, déconnexion sans perte. Pas de mot de passe ni d’email transactionnel : zéro coût, zéro backend d’auth.
+
+### 3.8 UI / UX — règles appliquées
 - Dark chaud, or `#ffc300`, icônes Lucide, aucun emoji, textes français, micro-labels ≥ 10 px, focus visibles.
 - **Onglets latéraux (5)** : Espace · Panneaux · Éléments · Visuels · Visite (grille 5 colonnes sans badges, compteurs dans les en-têtes).
 - **Accordéons exclusifs partout où le contenu est long** : un seul volet ouvert à la fois ; ouverts = carte bordée or + en-tête or + barre latérale + chevron retourné ; fermés = titre + résumé d’une ligne. Sections :
@@ -106,10 +115,11 @@ geometry/
   stands.ts, views.ts, tourMath.ts       stands, caméras, parcours
 scene/
   SceneBuilder.ts                        construit la scène depuis le projet (murs, portes, panneaux, éléments, vues)
-  furniture.ts                           géométrie procédurale des 13 types d’éléments + marquage cube/pilier
-  textures.ts                            bake canvas des visuels panneaux, enseignes, logos cubes/piliers, badges
+  furniture.ts                           géométrie procédurale des 18 types d’éléments + marquage cube/pilier + paillote 3 formes + déco
+  textures.ts                            bake canvas des visuels panneaux, kakémonos, enseignes, logos cubes/piliers, badges
   materials.ts, TourController.ts        matériaux, lecture parcours POV
 components/
+  ProjectsDashboard.tsx, WorkspaceModal.tsx  Mes projets (cartes/aperçus, CRUD, import/export) & compte cloud par clé
   SpaceSidebar.tsx, SetupWizard.tsx, PanelsPanel.tsx, ElementsPanel.tsx,
   AssetsPanel.tsx, TourPanel.tsx, SpaceCanvas.tsx, ColorField.tsx, Collapsible.tsx,
   NumberField.tsx, SidebarHeader.tsx, AssetPickerModal.tsx, VideoExportModal.tsx,
@@ -117,9 +127,12 @@ components/
 cloud/
   snapshot.ts                            buildSnapshot, referencedAssetIds (assets réellement utilisés)
   publish.ts, share.ts, firestoreRest.ts publication, lecture lien client, commentaires/BAT
-state/projectStore.ts                    état, undo/redo par transactions, brouillon local
+  workspace.ts                           compte léger par clé, synchro bidirectionnelle, tombstones, cache assets envoyés
+state/projectStore.ts                    état, undo/redo par transactions, brouillon local, index multi-projets
+state/projectFiles.ts                    bundles .json autonomes (projet + visuels) export/import
 state/assetsStore.ts                     IndexedDB images
-tests/ (Vitest)                          panneaux, piliers, formes, placement, snapshot/publication, géométrie
+state/useWorkspaceSync.ts                envoi cloud automatique différé dans l’éditeur
+tests/ (Vitest)                          8 fichiers / 111 tests : panneaux, piliers, formes, placement, polygones, snapshot/publication, projets/bundles/clés
 ```
 
 Points techniques à ne pas régresser :
@@ -127,19 +140,23 @@ Points techniques à ne pas régresser :
 - Masquer les murs ne redimensionne jamais les panneaux ; un seul toggle global.
 - Formes de panneaux : les extrémités restent dans le plan (z = 0) pour préserver joints et piliers.
 - Marquage cube : 6 faces identiques ; pilier : 4 faces latérales indépendantes, dessus/dessous couleur unie.
-- Snapshot : `referencedAssetIds` doit inclure les logos de **toutes** les faces de pilier + `brandAssetId` des cubes.
+- Snapshot : `referencedAssetIds` doit inclure les logos de **toutes** les faces de pilier + `brandAssetId` des cubes + `decorAssetId` des kakémonos/logos suspendus + visuels des panneaux libres.
+- Aperçu client local : charger les assets depuis le **brouillon complet** (`referencedAssetIds(draft)`), pas seulement depuis le snapshot partiel, sinon les visuels du mobilier/panneaux libres restent vides.
+- Multi-projets : `saveDraft` met à jour l’index ; les brouillons sans index sont redécouverts au scan ; les suppressions cloud passent par des tombstones pour ne pas être ressuscitées par un sync.
+- Cloud : `spaceAssets` est global et adressé par hash ; `spaceWorkspaces`/`spaceProjects` sont protégés par la clé secrète (get sans list).
 - Export vidéo : canvas 2D intermédiaire + MediaRecorder WebM, onglet visible obligatoire ; MP4 navigateur abandonné (sortie invalide).
 - `Collapsible` contrôlé par le parent (`open`/`onToggle`) pour garantir l’exclusivité ; ne pas mélanger ouvertures indépendantes dans un même onglet.
 
 ---
 
-## 5. Ce qui reste à faire / pistes validées à venir
+## 5. Phases & reste à faire
 
-Idées demandées à cadrer puis valider avant implémentation (voir récap de conception) :
-- **Formes de paillote** : circulaire (actuelle), carrée, rectangulaire (variantes de toiture/auvents).
-- **Espace polygonal / personnalisé** : triangle, polygone régulier (3–12 côtés), puis côtés inégaux / tracé libre pour reproduire une parcelle réelle ; murs, portes, panneaux et caméra à adapter.
-- **Décoration & vie de l’espace** : pots de fleurs, lumières, guirlandes tendues, kakémonos, banderoles, logos/images suspendus ou accrochés.
+- **Phases 0 → 6 du plan livrées** : moteur de pièce & vues, panneaux & visuels, stands & branding, vues/plan/parcours, lien client/commentaires/BAT, finitions (ambiances, export PNG nommé, accessibilité/focus/reduced-motion, états vides/erreurs, docs `docs/SPACE.md` + ce document, tests 111, build). S’y ajoutent les lots demandés : polygones réguliers & personnalisés, paillote 3 formes, mobilier/déco (18 types), kakémonos & logos suspendus, marquages par face, barrière 0,3 m, ColorField natif, accordéons exclusifs, **Mes projets** et **espace de travail cloud par clé**.
+- **Reste / pistes** :
+  - Étendre « Mes projets » et la synchro cloud à **Mockz Print** (persistance historique `mockz_settings_<id>` conservée pour l’instant).
+  - Récupération de clé d’espace (email/mot de passe) si un backend d’auth gratuit est ajouté plus tard ; aujourd’hui la clé est un bearer secret et l’export `.json` sert de sauvegarde de secours.
+  - Nettoyage serveur des `spaceProjects` supprimés (documents orphelins, `delete` interdit côté client).
 
 ---
 
-*Document tenu à jour à chaque lot livré. Dernier lot : sélecteur de couleur natif direct, refonte des accordéons exclusifs avec état ouvert visible, mise à jour de cette vue d’ensemble (91 tests).*
+*Document tenu à jour à chaque lot livré. Dernier lot : polygones réguliers/personnalisés, paillote 3 formes, éléments déco & suspension, Mes projets multi-clients, espace de travail cloud par clé, règles Firestore déployées, docs techniques (111 tests).*

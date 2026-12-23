@@ -18,7 +18,182 @@ import { fitRunsToVenue, normalizeRunsForVenue } from '../geometry/panels';
 // ─────────────────────────────────────────────────────────────
 
 const ACTIVE_ID_KEY = 'mockz_space_active_project_id';
+const INDEX_KEY = 'mockz_space_projects_index_v1';
 const draftKey = (id: string) => `mockz_space_${id}`;
+
+const RESERVED_KEYS = new Set([
+  ACTIVE_ID_KEY,
+  INDEX_KEY,
+  'mockz_space_workspace_v1',
+  'mockz_space_uploaded_assets_v1',
+  'mockz_space_deleted_ids_v1'
+]);
+
+export interface SpaceProjectSummary {
+  id: string;
+  name: string;
+  clientName?: string;
+  updatedAt: string;
+  createdAt: string;
+  area: number;
+  shape: SpaceProject['venue']['shape'];
+  panels: number;
+  elements: number;
+}
+
+function makeSpaceId(): string {
+  return `spc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function newSpaceProjectId(): string {
+  return makeSpaceId();
+}
+
+function summaryOf(project: SpaceProject, createdAt?: string): SpaceProjectSummary {
+  const panels = (project.runs || []).reduce((sum, run) => sum + (run.panels?.length || 0), 0);
+  const elements =
+    (project.furniture?.length || 0) + (project.freePanels?.length || 0) + (project.stands?.length || 0);
+  return {
+    id: project.id,
+    name: project.name || 'Sans titre',
+    ...(project.clientName ? { clientName: project.clientName } : {}),
+    updatedAt: project.updatedAt || new Date().toISOString(),
+    createdAt: createdAt || new Date().toISOString(),
+    area: project.venue?.area || 0,
+    shape: project.venue?.shape || 'rect',
+    panels,
+    elements
+  };
+}
+
+export function summarizeSpaceProject(project: SpaceProject): SpaceProjectSummary {
+  return summaryOf(project);
+}
+
+function readIndex(): SpaceProjectSummary[] {
+  try {
+    const raw = localStorage.getItem(INDEX_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SpaceProjectSummary =>
+        !!item && typeof item === 'object' && typeof item.id === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeIndex(list: SpaceProjectSummary[]): void {
+  try {
+    localStorage.setItem(INDEX_KEY, JSON.stringify(list));
+  } catch {
+    /* quota ou mode privé */
+  }
+}
+
+function scanDraftSummaries(): SpaceProjectSummary[] {
+  const out: SpaceProjectSummary[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || RESERVED_KEYS.has(key) || !key.startsWith('mockz_space_')) continue;
+      const id = key.slice('mockz_space_'.length);
+      if (!id || id.startsWith('projects_index')) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as Partial<SpaceProject>;
+        if (!parsed || !parsed.venue) continue;
+        const base = createDefaultSpaceProject(id);
+        out.push(summaryOf({ ...base, ...parsed, id } as SpaceProject));
+      } catch {
+        /* entrée illisible */
+      }
+    }
+  } catch {
+    /* stockage indisponible */
+  }
+  return out;
+}
+
+/** Liste tous les projets enregistrés sur cet appareil (index + brouillons existants). */
+export function listSpaceProjects(): SpaceProjectSummary[] {
+  const map = new Map<string, SpaceProjectSummary>();
+  for (const s of readIndex()) map.set(s.id, s);
+  for (const s of scanDraftSummaries()) {
+    const prev = map.get(s.id);
+    if (!prev || s.updatedAt > prev.updatedAt) map.set(s.id, { ...s, createdAt: prev?.createdAt || s.createdAt });
+  }
+  const sorted = Array.from(map.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  writeIndex(sorted);
+  return sorted;
+}
+
+/** Crée un nouveau projet local vide et l'enregistre immédiatement. */
+export function createSpaceProject(name = 'Nouveau projet', clientName = ''): SpaceProject {
+  const id = makeSpaceId();
+  const project = createDefaultSpaceProject(id);
+  project.name = name.trim() || 'Nouveau projet';
+  if (clientName.trim()) project.clientName = clientName.trim();
+  project.updatedAt = new Date().toISOString();
+  saveDraft(project);
+  try {
+    localStorage.setItem(ACTIVE_ID_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  return project;
+}
+
+export function deleteSpaceProject(id: string): void {
+  try {
+    localStorage.removeItem(draftKey(id));
+    const active = localStorage.getItem(ACTIVE_ID_KEY);
+    if (active === id) localStorage.removeItem(ACTIVE_ID_KEY);
+  } catch {
+    /* ignore */
+  }
+  writeIndex(readIndex().filter((item) => item.id !== id));
+}
+
+export function renameSpaceProject(id: string, name: string): string | null {
+  const clean = name.trim();
+  if (!clean) return null;
+  const draft = loadDraft(id);
+  if (!draft) return null;
+  const next = { ...draft, name: clean, updatedAt: new Date().toISOString() };
+  saveDraft(next);
+  return clean;
+}
+
+export function updateSpaceProjectClient(id: string, clientName: string): void {
+  const draft = loadDraft(id);
+  if (!draft) return;
+  const clean = clientName.trim();
+  const next: SpaceProject = {
+    ...draft,
+    ...(clean ? { clientName: clean } : { clientName: undefined }),
+    updatedAt: new Date().toISOString()
+  };
+  saveDraft(next);
+}
+
+/** Duplique un projet (sans lien de publication ni commentaires). */
+export function duplicateSpaceProject(id: string): string | null {
+  const draft = loadDraft(id);
+  if (!draft) return null;
+  const newId = makeSpaceId();
+  const copy: SpaceProject = {
+    ...JSON.parse(JSON.stringify(draft)),
+    id: newId,
+    name: `${draft.name || 'Projet'} (copie)`,
+    updatedAt: new Date().toISOString(),
+    share: undefined
+  };
+  saveDraft(copy);
+  return newId;
+}
 
 export function getOrCreateSpaceProjectId(): string {
   try {
@@ -42,11 +217,11 @@ export function getOrCreateSpaceProjectId(): string {
   return id;
 }
 
-export function loadDraft(projectId: string): SpaceProject | null {
+export function normalizeSpaceProject(
+  parsed: Partial<SpaceProject> | null | undefined,
+  projectId: string
+): SpaceProject | null {
   try {
-    const raw = localStorage.getItem(draftKey(projectId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SpaceProject>;
     const base = createDefaultSpaceProject(projectId);
     if (!parsed || typeof parsed !== 'object' || !parsed.venue) return null;
 
@@ -87,9 +262,24 @@ export function loadDraft(projectId: string): SpaceProject | null {
   }
 }
 
+export function loadDraft(projectId: string): SpaceProject | null {
+  try {
+    const raw = localStorage.getItem(draftKey(projectId));
+    if (!raw) return null;
+    return normalizeSpaceProject(JSON.parse(raw) as Partial<SpaceProject>, projectId);
+  } catch {
+    return null;
+  }
+}
+
 export function saveDraft(project: SpaceProject): void {
   try {
     localStorage.setItem(draftKey(project.id), JSON.stringify(project));
+    const previous = readIndex().find((item) => item.id === project.id);
+    const list = readIndex().filter((item) => item.id !== project.id);
+    const summary = summaryOf(project, previous?.createdAt);
+    list.push(summary);
+    writeIndex(list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
   } catch {
     /* quota ou mode privé : le brouillon reste en mémoire */
   }
@@ -149,6 +339,22 @@ export function useSpaceProject(): SpaceProjectStore {
     const timer = window.setTimeout(() => saveDraft(project), 250);
     return () => window.clearTimeout(timer);
   }, [project]);
+
+  // Ne jamais perdre la dernière modification quand on change de page ou de projet
+  useEffect(() => {
+    const flush = () => saveDraft(projectRef.current);
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const mutateProject = useCallback((updater: (p: SpaceProject) => SpaceProject) => {
     const prev = projectRef.current;

@@ -4,6 +4,7 @@ import { HomeChooser } from './components/HomeChooser';
 
 const PrintStudio = lazy(() => import('./print/PrintStudio'));
 const SpaceStudio = lazy(() => import('./space/SpaceStudio'));
+const ProjectsDashboard = lazy(() => import('./space/components/ProjectsDashboard'));
 const ClientSpaceApp = lazy(() => import('./space/ClientSpaceApp'));
 
 /**
@@ -34,6 +35,13 @@ export function App() {
       return (
         <Suspense fallback={<StudioLoading label="Préparation de votre espace…" />}>
           <ClientSpaceApp />
+        </Suspense>
+      );
+    }
+    if (!params.get('p')) {
+      return (
+        <Suspense fallback={<StudioLoading label="Chargement de vos projets…" />}>
+          <ProjectsDashboard />
         </Suspense>
       );
     }

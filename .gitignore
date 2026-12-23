@@ -28,3 +28,6 @@ dist-ssr
 firebase-debug.log
 test_out.css
 
+
+# Session artifacts
+.hermes/
