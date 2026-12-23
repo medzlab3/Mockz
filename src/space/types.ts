@@ -3,10 +3,18 @@
 //  Unités : 1 unité Three.js = 1 mètre.
 // ─────────────────────────────────────────────────────────────
 
-export type SpaceShape = 'rect' | 'square' | 'circle';
+export type SpaceShape = 'rect' | 'square' | 'circle' | 'polygon';
 
-/** n = fond (z-), s = façade porte (z+), w = gauche (x-), e = droite (x+), circle = mur continu */
-export type WallId = 'n' | 'e' | 's' | 'w' | 'circle';
+export interface PolygonPoint {
+  x: number;
+  z: number;
+}
+
+/**
+ * n = fond (z-), s = façade porte (z+), w = gauche (x-), e = droite (x+),
+ * circle = mur continu, edge-N = côté N d'un polygone (0 = façade sud, puis horaire).
+ */
+export type WallId = 'n' | 'e' | 's' | 'w' | 'circle' | `edge-${number}`;
 
 export type FloorMaterialId = 'concrete' | 'oak' | 'red' | 'dark';
 export type WallMaterialId = 'white' | 'warm';
@@ -50,6 +58,10 @@ export interface VenueSpec {
   walls: WallMaterialId;
   /** Murs de la pièce masqués (les panneaux font alors office de mur) */
   hiddenWalls: WallId[];
+  /** Polygone : nombre de côtés du polygone régulier (3..12, défaut 5) */
+  polygonSides?: number;
+  /** Polygone personnalisé : sommets en mètres (centre 0,0), prioritaire sur polygonSides */
+  polygonPoints?: PolygonPoint[];
 }
 
 // ── Entités prévues pour les phases suivantes (déjà typées) ──

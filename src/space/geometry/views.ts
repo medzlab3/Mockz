@@ -1,4 +1,5 @@
-import { getDoorWorld, getWallFrame, ResolvedVenue } from './room';
+import { getDoorWorld, getVenueWallIds, getWallFrame, ResolvedVenue } from './room';
+import { WallId } from '../types';
 
 // ─────────────────────────────────────────────────────────────
 //  Vues caméra : presets calculés depuis la géométrie de la pièce.
@@ -29,6 +30,11 @@ export function getBoundingRadius(rv: ResolvedVenue): number {
   const halfH = rv.wallHeight / 2;
   if (rv.shape === 'circle') {
     return Math.sqrt(rv.radius * rv.radius + halfH * halfH);
+  }
+  if (rv.shape === 'polygon' && rv.polygonPoints) {
+    let maxR = 0;
+    for (const p of rv.polygonPoints) maxR = Math.max(maxR, Math.hypot(p.x, p.z));
+    return Math.sqrt(maxR * maxR + halfH * halfH);
   }
   return Math.sqrt(
     (rv.width / 2) * (rv.width / 2) +
@@ -83,7 +89,11 @@ export function getViewPreset(
 
   if (kind === 'top') {
     const footprint =
-      rv.shape === 'circle' ? rv.radius : Math.hypot(rv.width / 2, rv.depth / 2);
+      rv.shape === 'circle'
+        ? rv.radius
+        : rv.shape === 'polygon' && rv.polygonPoints
+          ? Math.max(0.1, ...rv.polygonPoints.map((p) => Math.hypot(p.x, p.z)))
+          : Math.hypot(rv.width / 2, rv.depth / 2);
     const halfV = (fovDeg * DEG) / 2;
     const halfH = Math.atan(Math.tan(halfV) * aspectSafe);
     const half = Math.min(halfV, halfH);
@@ -144,7 +154,14 @@ export function getViewPreset(
   if (kind === 'entrance') {
     // POV : on est déjà entré, juste derrière la porte, face à la pièce.
     const inradius =
-      rv.shape === 'circle' ? rv.radius : Math.min(rv.width, rv.depth) / 2;
+      rv.shape === 'circle'
+        ? rv.radius
+        : rv.shape === 'polygon' && rv.polygonPoints
+          ? Math.max(
+              0.2,
+              Math.min(...rv.polygonPoints.map((p) => Math.hypot(p.x, p.z))) * Math.cos(Math.PI / Math.max(3, rv.polygonPoints.length))
+            )
+          : Math.min(rv.width, rv.depth) / 2;
     const inDist = Math.min(1.35, Math.max(0.35, inradius * 0.5));
     // Œil humain (1,62 m), abaissé automatiquement pour les murs très bas
     const eyeY = Math.min(1.62, Math.max(0.2, rv.wallHeight * 0.82));
@@ -171,8 +188,26 @@ export function getViewPreset(
     );
   }
   const doorWall = rv.door.wall === 'circle' ? 's' : rv.door.wall;
-  const opposite =
-    doorWall === 'n' ? 's' : doorWall === 's' ? 'n' : doorWall === 'e' ? 'w' : 'e';
+  let opposite: WallId;
+  if (rv.shape === 'polygon') {
+    // Côté le plus éloigné du mur d'entrée (polygones réguliers ou personnalisés)
+    const doorFrame = getWallFrame(rv, doorWall);
+    let bestWall: WallId = doorWall;
+    let bestDist = -1;
+    for (const wall of getVenueWallIds(rv)) {
+      if (wall === doorWall) continue;
+      const f = getWallFrame(rv, wall);
+      const dist = Math.hypot(f.center[0] - doorFrame.center[0], f.center[1] - doorFrame.center[1]);
+      if (dist > bestDist) {
+        bestDist = dist;
+        bestWall = wall;
+      }
+    }
+    opposite = bestWall;
+  } else {
+    opposite =
+      doorWall === 'n' ? 's' : doorWall === 's' ? 'n' : doorWall === 'e' ? 'w' : 'e';
+  }
   const frame = getWallFrame(rv, opposite);
   return elevationView(
     rv,

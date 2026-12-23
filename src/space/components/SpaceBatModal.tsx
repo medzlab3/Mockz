@@ -12,6 +12,7 @@ import {
   SpaceSnapshot
 } from '../types';
 import { resolveVenue } from '../geometry/room';
+import { getWallLabel } from './uiStyles';
 import { totalSnapshotPanels } from '../cloud/snapshot';
 import { formatDateTime } from '../utils/format';
 
@@ -28,15 +29,8 @@ interface SpaceBatModalProps {
 const SHAPE_LABEL: Record<string, string> = {
   rect: 'Rectangle',
   square: 'Carré',
-  circle: 'Cercle'
-};
-
-const WALL_LABEL: Record<string, string> = {
-  n: 'Fond',
-  s: 'Façade',
-  w: 'Gauche',
-  e: 'Droite',
-  circle: 'Mur circulaire'
+  circle: 'Cercle',
+  polygon: 'Polygone'
 };
 
 export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
@@ -238,7 +232,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
                     {panels} panneau{panels > 1 ? 'x' : ''}
                     {wallRuns.length > 0
                       ? ` · ${wallRuns
-                          .map((r) => WALL_LABEL[r.wall] ?? r.wall)
+                          .map((r) => getWallLabel(r.wall))
                           .join(', ')}`
                       : ''}
                   </dd>

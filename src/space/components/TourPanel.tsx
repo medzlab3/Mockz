@@ -20,7 +20,7 @@ import {
 } from '../geometry/room';
 import { layoutRun } from '../geometry/panels';
 import { NumberField, fmtNumber } from './NumberField';
-import { WALL_LABELS } from './uiStyles';
+import { getWallLabel } from './uiStyles';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 
@@ -81,7 +81,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
   const panelOptions = project.runs.flatMap((run) =>
     layoutRun(rv, run).placed.map((pp) => ({
       id: pp.panel.id,
-      label: `#${pp.index + 1} · ${WALL_LABELS[run.wall]}`
+      label: `#${pp.index + 1} · ${getWallLabel(run.wall)}`,
     }))
   );
 
@@ -284,6 +284,15 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                 fill="rgba(255,195,0,0.035)"
                 stroke="#52452f"
                 strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : rv.shape === 'polygon' && rv.polygonPoints ? (
+              <polygon
+                points={rv.polygonPoints.map((p) => `${p.x},${p.z}`).join(' ')}
+                fill="rgba(255,195,0,0.035)"
+                stroke="#52452f"
+                strokeWidth={2}
+                strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
               />
             ) : (

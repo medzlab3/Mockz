@@ -16,6 +16,7 @@ import {
 import {
   DoorPlacement,
   getDoorPlacement,
+  getVenueWallIds,
   getWallFrame,
   resolveVenue,
   ResolvedVenue
@@ -122,7 +123,7 @@ export class RoomModel {
         this.root.add(g);
       }
     } else {
-      (['n', 'e', 's', 'w'] as const).forEach((wall) => {
+      getVenueWallIds(rv).forEach((wall) => {
         const frame = getWallFrame(rv, wall);
         const group = new THREE.Group();
         group.position.set(frame.origin[0], 0, frame.origin[1]);
@@ -141,7 +142,8 @@ export class RoomModel {
               metalness: 0
             })
           );
-          const extra = wall === 'n' || wall === 's' ? WALL_T : 0;
+          const extra =
+            rv.shape === 'polygon' ? WALL_T : wall === 'n' || wall === 's' ? WALL_T : 0;
           const xMin = -extra;
           const xMax = frame.length + extra;
 
@@ -319,6 +321,25 @@ export class RoomModel {
         floorMat
       );
       slab.position.y = -SLAB_T / 2;
+      slab.receiveShadow = true;
+      this.root.add(slab);
+    } else if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
+      // Dalle polygonale : extrusion de la forme réelle, UV en mètres (repeat 1/2,6 m)
+      floorTex.repeat.set(1 / 2.6, 1 / 2.6);
+      const shape = new THREE.Shape();
+      rv.polygonPoints.forEach((p, idx) => {
+        if (idx === 0) shape.moveTo(p.x, -p.z);
+        else shape.lineTo(p.x, -p.z);
+      });
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: SLAB_T,
+        bevelEnabled: false,
+        curveSegments: 1
+      });
+      geo.rotateX(-Math.PI / 2);
+      const slab = new THREE.Mesh(this.geo(geo), floorMat);
+      slab.position.y = -SLAB_T;
       slab.receiveShadow = true;
       this.root.add(slab);
     } else {

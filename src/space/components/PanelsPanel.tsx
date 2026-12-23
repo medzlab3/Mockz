@@ -24,7 +24,12 @@ import {
   WallId
 } from '../types';
 import { PANEL_SHAPE_LABELS, PANEL_SHAPE_ORDER } from '../geometry/panelShapes';
-import { getWallIdsForShape, LIMITS, resolveVenue, sanitizeVenue } from '../geometry/room';
+import {
+  getVenueWallIds,
+  LIMITS,
+  resolveVenue,
+  sanitizeVenue
+} from '../geometry/room';
 import {
   autoFillRun,
   findPanelInRuns,
@@ -51,7 +56,7 @@ import {
 } from '../panelMaterials';
 import { DEMO_VENUE, buildDemoVisuals } from '../demo';
 import { NumberField, fmtNumber } from './NumberField';
-import { CHECKER_STYLE, WALL_LABELS, WALL_ORDER_RECT } from './uiStyles';
+import { CHECKER_STYLE, getWallLabel, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
@@ -99,13 +104,16 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
 
   const rv = resolveVenue(project.venue);
   const isCircle = rv.shape === 'circle';
-  const wall: WallId = isCircle ? 'circle' : activeWall === 'circle' ? 's' : activeWall;
-  const walls: WallId[] = isCircle ? ['circle'] : WALL_ORDER_RECT;
+  const walls: WallId[] = isCircle
+    ? ['circle']
+    : rv.shape === 'polygon'
+      ? getVenueWallIds(rv)
+      : WALL_ORDER_RECT;
+  const wall: WallId = walls.includes(activeWall) ? activeWall : walls[0] ?? 'n';
 
   useEffect(() => {
-    if (isCircle && activeWall !== 'circle') setActiveWall('circle');
-    else if (!isCircle && activeWall === 'circle') setActiveWall('s');
-  }, [isCircle, activeWall]);
+    if (!walls.includes(activeWall)) setActiveWall(walls[0] ?? 'n');
+  }, [activeWall, isCircle, rv.shape, rv.polygonSides, rv.polygonPoints?.length]);
 
   // Si un panneau est sélectionné (3D ou liste), afficher son mur
   useEffect(() => {
@@ -138,7 +146,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   // pour tous les murs. allPillarsOn pilote l'état visuel du switch.
   const allPillarsOn = project.runs.length > 0 && project.runs.every((r) => r.pillar);
   const layout = run ? layoutRun(rv, run) : null;
-  const allWallIds = getWallIdsForShape(rv.shape);
+  const allWallIds = getVenueWallIds(rv);
   const allWallsHidden =
     allWallIds.length > 0 && allWallIds.every((w) => project.venue.hiddenWalls.includes(w));
   const selectedInfo = selectedPanelId ? findPanelInRuns(project.runs, selectedPanelId) : null;
@@ -163,7 +171,12 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   const dressAllWalls = () => {
     mutateProject((prev) => {
       const rv2 = resolveVenue(prev.venue);
-      const walls2: WallId[] = rv2.shape === 'circle' ? ['circle'] : [...WALL_ORDER_RECT];
+      const walls2: WallId[] =
+        rv2.shape === 'circle'
+          ? ['circle']
+          : rv2.shape === 'polygon'
+            ? getVenueWallIds(rv2)
+            : [...WALL_ORDER_RECT];
       const existing = new Map(prev.runs.map((r) => [r.wall, r]));
       const runs = walls2.map(
         (w) =>
@@ -229,7 +242,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   /** Murs de la pièce masqués / affichés en un seul clic — quelle que soit la forme. */
   const toggleAllWalls = () => {
     mutateProject((prev) => {
-      const ids = getWallIdsForShape(prev.venue.shape);
+      const ids = getVenueWallIds(prev.venue);
       const hiddenNow = ids.length > 0 && ids.every((w) => prev.venue.hiddenWalls.includes(w));
       return {
         ...prev,
@@ -517,7 +530,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                             : 'text-dark-300 hover:bg-dark-800/70 hover:text-dark-100'
                         }`}
                       >
-                        <span className="truncate">{WALL_LABELS[w]}</span>
+                        <span className="truncate">{getWallLabel(w)}</span>
                         {wallRun && (
                           <span className="font-mono text-[10px] opacity-70">
                             {wallRun.panels.length}
@@ -696,14 +709,14 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                   open={openSection === 'size'}
                   onToggle={() => toggleSection('size')}
                   summary={`${fmtNumber((layout?.placed[0]?.panel.width ?? 1) * 100, 0)} × ${fmtNumber((layout?.placed[0]?.panel.height ?? 1) * 100, 0)} cm · ${
-                    isCircle ? 'mur circulaire' : sizeScope === 'all' ? 'tous les murs' : WALL_LABELS[wall]
+                    isCircle ? 'mur circulaire' : sizeScope === 'all' ? 'tous les murs' : getWallLabel(wall)
                   }`}
                 >
                   {!isCircle && (
                     <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-dark-800 bg-dark-950/50 p-0.5">
                       {(
                         [
-                          ['wall', WALL_LABELS[wall]],
+                          ['wall', getWallLabel(wall)],
                           ['all', 'Tous les murs']
                         ] as const
                       ).map(([scope, label]) => (
@@ -865,7 +878,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                         Panneau {selectedIndex + 1}
                       </span>
                       <span className="truncate text-[10px] text-dark-400">
-                        {WALL_LABELS[wall]} · {fmtNumber(selectedPanel.width * 100, 0)} ×{' '}
+                        {getWallLabel(wall)} · {fmtNumber(selectedPanel.width * 100, 0)} ×{' '}
                         {fmtNumber(selectedPanel.height * 100, 0)} cm
                       </span>
                       {selectedPlaced?.overflow && (
@@ -912,7 +925,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                 {selectedPanel && (
                   <Collapsible
                     title={`Panneau ${selectedIndex + 1} · Taille & forme`}
-                    summary={`${WALL_LABELS[wall]} · ${fmtNumber(selectedPanel.width * 100, 0)} × ${fmtNumber(selectedPanel.height * 100, 0)} cm`}
+                    summary={`${getWallLabel(wall)} · ${fmtNumber(selectedPanel.width * 100, 0)} × ${fmtNumber(selectedPanel.height * 100, 0)} cm`}
                     open={openSection === 'panel-size'}
                     onToggle={() => toggleSection('panel-size')}
                   >

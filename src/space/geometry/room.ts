@@ -1,4 +1,4 @@
-import { DoorDesign, DoorSpec, SpaceShape, VenueSpec, WallId } from '../types';
+import { DoorDesign, DoorSpec, PolygonPoint, SpaceShape, VenueSpec, WallId } from '../types';
 import { DEFAULT_DOOR } from '../types';
 
 // ─────────────────────────────────────────────────────────────
@@ -33,6 +33,10 @@ export interface ResolvedVenue {
   area: number;
   aspect: number;
   perimeter: number;
+  /** Sommets du polygone (mètres, centre 0,0), pour shape === 'polygon' */
+  polygonPoints?: PolygonPoint[];
+  /** Nombre de côtés du polygone régulier ou personnalisé */
+  polygonSides?: number;
   /** Toutes les entrées */
   doors: DoorSpec[];
   /** Entrée principale (première) — raccourci pratique */
@@ -97,16 +101,134 @@ function computeDims(shape: SpaceShape, area: number, aspect: number) {
   return { width: radius * 2, depth: radius * 2, radius, perimeter: 2 * Math.PI * radius };
 }
 
+// ── Polygones (réguliers & personnalisés) ────────────────────
+
+export const POLYGON_MIN_SIDES = 3;
+export const POLYGON_MAX_SIDES = 12;
+export const POLYGON_DEFAULT_SIDES = 5;
+
+export function clampPolygonSides(value: number | undefined): number {
+  const n = Math.round(Number.isFinite(value) ? (value as number) : POLYGON_DEFAULT_SIDES);
+  return clamp(n, POLYGON_MIN_SIDES, POLYGON_MAX_SIDES);
+}
+
+export function edgeWallId(index: number): WallId {
+  return `edge-${index}` as WallId;
+}
+
+export function edgeIndex(wall: WallId): number {
+  return typeof wall === 'string' && wall.startsWith('edge-') ? Number(wall.slice(5)) : -1;
+}
+
+/** Sommets d'un polygone régulier (n côtés) d'aire donnée, centré, côté sud à plat (edge-0). */
+export function regularPolygonPoints(sides: number, area: number): PolygonPoint[] {
+  const n = clampPolygonSides(sides);
+  const safeArea = Math.max(0.01, area);
+  const R = Math.sqrt((2 * safeArea) / (n * Math.sin((2 * Math.PI) / n)));
+  const start = Math.PI - Math.PI / n;
+  return Array.from({ length: n }, (_, k) => {
+    const theta = start + (k * 2 * Math.PI) / n;
+    return { x: round(R * Math.sin(theta), 4), z: round(-R * Math.cos(theta), 4) };
+  });
+}
+
+export function polygonSignedArea(points: PolygonPoint[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    sum += a.x * b.z - b.x * a.z;
+  }
+  return sum / 2;
+}
+
+export function polygonArea(points: PolygonPoint[]): number {
+  return Math.abs(polygonSignedArea(points));
+}
+
+export function polygonPerimeter(points: PolygonPoint[]): number {
+  let total = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    total += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  return total;
+}
+
+export function polygonCentroid(points: PolygonPoint[]): PolygonPoint {
+  const sa = polygonSignedArea(points);
+  if (Math.abs(sa) < 1e-6) {
+    const n = Math.max(1, points.length);
+    return {
+      x: points.reduce((s, p) => s + p.x, 0) / n,
+      z: points.reduce((s, p) => s + p.z, 0) / n
+    };
+  }
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const cross = a.x * b.z - b.x * a.z;
+    cx += (a.x + b.x) * cross;
+    cz += (a.z + b.z) * cross;
+  }
+  return { x: cx / (6 * sa), z: cz / (6 * sa) };
+}
+
+/** Nettoie un polygone personnalisé : ordre horaire, centré, aire non nulle. */
+export function normalizePolygonPoints(raw: PolygonPoint[] | undefined): PolygonPoint[] | null {
+  if (!Array.isArray(raw) || raw.length < 3) return null;
+  let points: PolygonPoint[] = [];
+  for (const p of raw) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
+    const next = { x: round(clamp(p.x, -120, 120), 3), z: round(clamp(p.z, -120, 120), 3) };
+    const prev = points[points.length - 1];
+    if (prev && Math.hypot(next.x - prev.x, next.z - prev.z) < 0.01) continue;
+    points.push(next);
+  }
+  if (points.length > POLYGON_MAX_SIDES) points = points.slice(0, POLYGON_MAX_SIDES);
+  if (points.length < 3) return null;
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (Math.hypot(first.x - last.x, first.z - last.z) < 0.01) points.pop();
+  if (points.length < 3) return null;
+  if (polygonSignedArea(points) < 0) points.reverse();
+  if (polygonArea(points) < 0.05) return null;
+  const c = polygonCentroid(points);
+  return points.map((p) => ({ x: round(p.x - c.x, 3), z: round(p.z - c.z, 3) }));
+}
+
+export function resolvePolygonPoints(
+  shape: SpaceShape,
+  sides: number | undefined,
+  custom: PolygonPoint[] | undefined,
+  area: number
+): { points: PolygonPoint[]; sides: number; custom: boolean } {
+  const n = clampPolygonSides(sides);
+  if (shape === 'polygon') {
+    const normalized = normalizePolygonPoints(custom);
+    if (normalized) {
+      return { points: normalized, sides: normalized.length, custom: true };
+    }
+    const pts = regularPolygonPoints(n, area);
+    return { points: pts, sides: n, custom: false };
+  }
+  return { points: [], sides: n, custom: false };
+}
+
 function sanitizeOneDoor(
   raw: Partial<DoorSpec> | undefined,
   shape: SpaceShape,
   wallLength: (wall: WallId) => number,
-  wallHeight: number
+  wallHeight: number,
+  validWalls: WallId[]
 ): DoorSpec {
   const src = raw ?? {};
-  let wall: WallId = (src.wall as WallId) ?? 's';
+  let wall: WallId = (src.wall as WallId) ?? (shape === 'polygon' ? edgeWallId(0) : 's');
   if (shape === 'circle') wall = 'circle';
-  else if (wall === 'circle' || !['n', 'e', 's', 'w'].includes(wall)) wall = 's';
+  else if (!validWalls.includes(wall)) wall = shape === 'polygon' ? validWalls[0] : 's';
 
   const len = wallLength(wall);
   const maxW = Math.max(LIMITS.doorWidthMin, Math.min(len - 0.24, LIMITS.doorWidthMax));
@@ -153,29 +275,82 @@ function extractRawDoors(v: VenueSpec): Array<Partial<DoorSpec>> {
 }
 
 /** Murs structurels existants pour une forme donnée (cercle = un seul mur continu). */
-export function getWallIdsForShape(shape: SpaceShape): WallId[] {
-  return shape === 'circle' ? ['circle'] : ['n', 'e', 's', 'w'];
+export function getWallIdsForShape(shape: SpaceShape, polygonSides = POLYGON_DEFAULT_SIDES): WallId[] {
+  if (shape === 'circle') return ['circle'];
+  if (shape === 'polygon') {
+    const n = clampPolygonSides(polygonSides);
+    return Array.from({ length: n }, (_, i) => edgeWallId(i));
+  }
+  return ['n', 'e', 's', 'w'];
+}
+
+/** Murs d'une pièce résolue (polygone = un mur par côté, cercle = un mur continu). */
+export function getVenueWallIds(venue: VenueSpec | ResolvedVenue): WallId[] {
+  if (venue.shape === 'circle') return ['circle'];
+  if (venue.shape === 'polygon') {
+    const count =
+      venue.polygonPoints && venue.polygonPoints.length >= 3
+        ? venue.polygonPoints.length
+        : clampPolygonSides(venue.polygonSides);
+    return Array.from({ length: count }, (_, i) => edgeWallId(i));
+  }
+  return ['n', 'e', 's', 'w'];
 }
 
 export function resolveVenue(v: VenueSpec): ResolvedVenue {
-  const area = Math.max(0.1, v.area);
+  const rawArea = Math.max(0.1, v.area);
   const aspect = v.aspect > 0 ? v.aspect : 1;
-  const dims = computeDims(v.shape, area, aspect);
-  const wallHeight = clamp(v.wallHeight, LIMITS.wallHeightMin, LIMITS.wallHeightMax);
-  const wallLen = (wall: WallId) =>
-    wall === 'circle' || v.shape === 'circle'
-      ? dims.perimeter
-      : wall === 'n' || wall === 's'
-        ? dims.width
-        : dims.depth;
+  let dims: { width: number; depth: number; radius: number; perimeter: number };
+  let area = rawArea;
+  let polygonPoints: PolygonPoint[] | undefined;
+  let polygonSides: number | undefined;
 
+  if (v.shape === 'polygon') {
+    const resolved = resolvePolygonPoints(v.shape, v.polygonSides, v.polygonPoints, rawArea);
+    polygonPoints = resolved.points;
+    polygonSides = resolved.sides;
+    const xs = polygonPoints.map((p) => p.x);
+    const zs = polygonPoints.map((p) => p.z);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const width = Math.max(0.2, maxX - minX);
+    const depth = Math.max(0.2, maxZ - minZ);
+    const radius = Math.max(0.1, ...polygonPoints.map((p) => Math.hypot(p.x, p.z)));
+    const perimeter = polygonPerimeter(polygonPoints);
+    area = polygonArea(polygonPoints);
+    dims = { width, depth, radius, perimeter };
+  } else {
+    dims = computeDims(v.shape, rawArea, aspect);
+  }
+
+  const wallHeight = clamp(v.wallHeight, LIMITS.wallHeightMin, LIMITS.wallHeightMax);
+  const wallLen = (wall: WallId) => {
+    if (v.shape === 'circle') return dims.perimeter;
+    if (v.shape === 'polygon' && polygonPoints) {
+      const idx = edgeIndex(wall);
+      const n = polygonPoints.length;
+      if (idx >= 0 && idx < n) {
+        const a = polygonPoints[idx];
+        const b = polygonPoints[(idx + 1) % n];
+        return Math.hypot(b.x - a.x, b.z - a.z);
+      }
+      return dims.perimeter;
+    }
+    return wall === 'n' || wall === 's' ? dims.width : dims.depth;
+  };
+
+  const validWalls =
+    v.shape === 'polygon' && polygonPoints
+      ? polygonPoints.map((_, i) => edgeWallId(i))
+      : getWallIdsForShape(v.shape);
   const raw = extractRawDoors(v);
   const doors = raw
     .slice(0, LIMITS.maxDoors)
-    .map((d) => sanitizeOneDoor(d, v.shape, wallLen, wallHeight));
-  if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, v.shape, wallLen, wallHeight));
+    .map((d) => sanitizeOneDoor(d, v.shape, wallLen, wallHeight, validWalls));
+  if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, v.shape, wallLen, wallHeight, validWalls));
 
-  const validWalls = getWallIdsForShape(v.shape);
   const hiddenWalls = (Array.isArray(v.hiddenWalls) ? v.hiddenWalls : []).filter(
     (w, i, arr) => validWalls.includes(w) && arr.indexOf(w) === i
   );
@@ -189,6 +364,8 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
     area,
     aspect,
     perimeter: dims.perimeter,
+    ...(polygonPoints ? { polygonPoints } : {}),
+    ...(v.shape === 'polygon' ? { polygonSides } : {}),
     doors,
     door: doors[0],
     floor: v.floor,
@@ -199,6 +376,16 @@ export function resolveVenue(v: VenueSpec): ResolvedVenue {
 
 export function getWallLength(rv: ResolvedVenue, wall: WallId): number {
   if (wall === 'circle' || rv.shape === 'circle') return rv.perimeter;
+  if (rv.shape === 'polygon' && rv.polygonPoints) {
+    const pts = rv.polygonPoints;
+    const idx = edgeIndex(wall);
+    if (idx >= 0 && idx < pts.length) {
+      const a = pts[idx];
+      const b = pts[(idx + 1) % pts.length];
+      return Math.hypot(b.x - a.x, b.z - a.z);
+    }
+    return rv.perimeter / Math.max(1, pts.length);
+  }
   if (wall === 'n' || wall === 's') return rv.width;
   return rv.depth;
 }
@@ -211,6 +398,34 @@ export function getWallLength(rv: ResolvedVenue, wall: WallId): number {
 export function getWallFrame(rv: ResolvedVenue, wall: WallId): WallFrame {
   const hw = rv.width / 2;
   const hd = rv.depth / 2;
+
+  if (rv.shape === 'polygon' && rv.polygonPoints) {
+    const pts = rv.polygonPoints;
+    let idx = edgeIndex(wall);
+    if (idx < 0 || idx >= pts.length) idx = 0;
+    const a = pts[idx];
+    const b = pts[(idx + 1) % pts.length];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const length = Math.max(0.001, Math.hypot(dx, dz));
+    const tangent: [number, number] = [dx / length, dz / length];
+    const inward: [number, number] = [-tangent[1], tangent[0]];
+    const origin: [number, number] = [a.x, a.z];
+    const rotationY = Math.atan2(-tangent[1], tangent[0]);
+    const center: [number, number] = [
+      origin[0] + tangent[0] * (length / 2),
+      origin[1] + tangent[1] * (length / 2)
+    ];
+    return {
+      wall: edgeWallId(idx),
+      length,
+      origin,
+      tangent,
+      inward,
+      rotationY,
+      center
+    };
+  }
 
   if (wall === 'circle') {
     return {
@@ -299,7 +514,8 @@ export function getDoorPlacement(rv: ResolvedVenue, door: DoorSpec = rv.door): D
     };
   }
 
-  const wall: WallId = door.wall === 'circle' ? 's' : door.wall;
+  const wall: WallId =
+    door.wall === 'circle' ? (rv.shape === 'polygon' ? edgeWallId(0) : 's') : door.wall;
   const frame = getWallFrame(rv, wall);
   const margin = 0.12;
   const w = Math.min(door.width, Math.max(0.1, frame.length - 0.02));
@@ -326,7 +542,8 @@ export function getDoorPlacements(rv: ResolvedVenue): DoorPlacement[] {
 /** Plage valide de l'offset (0..1) pour que la porte reste dans le mur. */
 export function getDoorOffsetRange(rv: ResolvedVenue, door: DoorSpec): { min: number; max: number } {
   if (rv.shape === 'circle') return { min: 0, max: 1 };
-  const wall: WallId = door.wall === 'circle' ? 's' : door.wall;
+  const wall: WallId =
+    door.wall === 'circle' ? (rv.shape === 'polygon' ? edgeWallId(0) : 's') : door.wall;
   const length = getWallLength(rv, wall);
   const margin = 0.12;
   const half = Math.min(length / 2, door.width / 2 + margin);
@@ -477,6 +694,31 @@ export function getRoomBounds(rv: ResolvedVenue): RoomBounds {
       inradius: rv.radius,
     };
   }
+  if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
+    const pts = rv.polygonPoints;
+    const xs = pts.map((p) => p.x);
+    const zs = pts.map((p) => p.z);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    let inradius = Infinity;
+    for (let i = 0; i < pts.length; i += 1) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 1e-6) continue;
+      const dist = Math.abs(a.x * b.z - b.x * a.z) / len;
+      inradius = Math.min(inradius, dist);
+    }
+    return {
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      inradius: Number.isFinite(inradius) ? Math.max(0.1, inradius) : rv.radius
+    };
+  }
   return {
     minX: -rv.width / 2,
     maxX: rv.width / 2,
@@ -486,9 +728,40 @@ export function getRoomBounds(rv: ResolvedVenue): RoomBounds {
   };
 }
 
+function pointInPolygon(pts: PolygonPoint[], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x;
+    const zi = pts[i].z;
+    const xj = pts[j].x;
+    const zj = pts[j].z;
+    const intersect = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 export function isInsideRoom(rv: ResolvedVenue, x: number, z: number, inset = 0): boolean {
   if (rv.shape === 'circle') {
     return Math.hypot(x, z) <= Math.max(0, rv.radius - inset);
+  }
+  if (rv.shape === 'polygon' && rv.polygonPoints) {
+    if (pointInPolygon(rv.polygonPoints, x, z)) {
+      if (inset <= 0) return true;
+      // Vérifie aussi la distance minimale aux arêtes
+      const pts = rv.polygonPoints;
+      for (let i = 0; i < pts.length; i += 1) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.max(1e-6, Math.hypot(dx, dz));
+        const d = Math.abs((x - a.x) * dz - (z - a.z) * dx) / len;
+        if (d < inset) return false;
+      }
+      return true;
+    }
+    return false;
   }
   const b = getRoomBounds(rv);
   return x >= b.minX + inset && x <= b.maxX - inset && z >= b.minZ + inset && z <= b.maxZ - inset;
@@ -501,6 +774,46 @@ export function clampToRoom(rv: ResolvedVenue, x: number, z: number, inset = 0):
     if (d <= maxR || d < 1e-6) return [x, z];
     const k = maxR / d;
     return [x * k, z * k];
+  }
+  if (rv.shape === 'polygon' && rv.polygonPoints) {
+    if (isInsideRoom(rv, x, z, inset)) return [x, z];
+    const pts = rv.polygonPoints;
+    let bestX = x;
+    let bestZ = z;
+    let bestD = Infinity;
+    for (let i = 0; i < pts.length; i += 1) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len2 = Math.max(1e-9, dx * dx + dz * dz);
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / len2));
+      const px = a.x + dx * t;
+      const pz = a.z + dz * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bestD) {
+        bestD = d;
+        const len = Math.sqrt(len2);
+        // décale légèrement vers l'intérieur de l'arête
+        const inwardX = -dz / len;
+        const inwardZ = dx / len;
+        const push = Math.min(0.05, inset + 0.001);
+        bestX = px + inwardX * push;
+        bestZ = pz + inwardZ * push;
+      }
+    }
+    // Si le point projeté est près d'un sommet, il peut rester hors du polygone :
+    // on rapproche doucement du centre (toujours intérieur pour un polygone convexe).
+    if (isInsideRoom(rv, bestX, bestZ, Math.min(0.05, inset))) return [bestX, bestZ];
+    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+    const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+    for (let k = 1; k <= 40; k += 1) {
+      const f = k / 40;
+      const nx = bestX + (cx - bestX) * f;
+      const nz = bestZ + (cz - bestZ) * f;
+      if (isInsideRoom(rv, nx, nz, Math.min(0.05, inset))) return [nx, nz];
+    }
+    return [cx, cz];
   }
   const b = getRoomBounds(rv);
   return [
@@ -538,25 +851,62 @@ export function getDoorWorld(
  */
 export function sanitizeVenue(input: VenueSpec): VenueSpec {
   const shape = input.shape;
-  const area = clamp(round(input.area, 2), LIMITS.areaMin, LIMITS.areaMax);
+  const inputArea = clamp(round(input.area, 2), LIMITS.areaMin, LIMITS.areaMax);
   let aspect = clamp(input.aspect > 0 ? input.aspect : 1.6, LIMITS.aspectMin, LIMITS.aspectMax);
   if (shape === 'square') aspect = 1;
   const wallHeight = clamp(round(input.wallHeight, 2), LIMITS.wallHeightMin, LIMITS.wallHeightMax);
-  const dims = computeDims(shape, area, aspect);
-  const wallLen = (wall: WallId) =>
-    shape === 'circle'
-      ? dims.perimeter
-      : wall === 'n' || wall === 's'
-        ? dims.width
-        : dims.depth;
+
+  let area = inputArea;
+  let polygonSides: number | undefined;
+  let polygonPoints: PolygonPoint[] | undefined;
+  let validWalls: WallId[];
+  let wallLen: (wall: WallId) => number;
+
+  if (shape === 'polygon') {
+    const sides = clampPolygonSides(input.polygonSides);
+    const resolved = resolvePolygonPoints(shape, sides, input.polygonPoints, inputArea);
+    polygonSides = resolved.sides;
+    if (resolved.custom) {
+      polygonPoints = resolved.points;
+      area = clamp(round(polygonArea(resolved.points), 2), 0.1, LIMITS.areaMax * 4);
+    } else {
+      polygonPoints = undefined;
+      area = inputArea;
+    }
+    const pts = resolved.points;
+    const xs = pts.map((p) => p.x);
+    const zs = pts.map((p) => p.z);
+    const width = Math.max(0.2, Math.max(...xs) - Math.min(...xs));
+    const depth = Math.max(0.2, Math.max(...zs) - Math.min(...zs));
+    validWalls = pts.map((_, i) => edgeWallId(i));
+    wallLen = (wall) => {
+      const idx = edgeIndex(wall);
+      if (idx >= 0 && idx < pts.length) {
+        const a = pts[idx];
+        const b = pts[(idx + 1) % pts.length];
+        return Math.hypot(b.x - a.x, b.z - a.z);
+      }
+      return polygonPerimeter(pts);
+    };
+    void width;
+    void depth;
+  } else {
+    const dims = computeDims(shape, area, aspect);
+    validWalls = getWallIdsForShape(shape);
+    wallLen = (wall) =>
+      shape === 'circle'
+        ? dims.perimeter
+        : wall === 'n' || wall === 's'
+          ? dims.width
+          : dims.depth;
+  }
 
   const raw = extractRawDoors(input);
   const doors = raw
     .slice(0, LIMITS.maxDoors)
-    .map((d) => sanitizeOneDoor(d, shape, wallLen, wallHeight));
-  if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, shape, wallLen, wallHeight));
+    .map((d) => sanitizeOneDoor(d, shape, wallLen, wallHeight, validWalls));
+  if (doors.length === 0) doors.push(sanitizeOneDoor(DEFAULT_DOOR, shape, wallLen, wallHeight, validWalls));
 
-  const validWalls = getWallIdsForShape(shape);
   const hiddenWalls = (Array.isArray(input.hiddenWalls) ? input.hiddenWalls : []).filter(
     (w, i, arr) => validWalls.includes(w) && arr.indexOf(w) === i
   );
@@ -569,7 +919,9 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
     doors,
     floor: input.floor,
     walls: input.walls,
-    hiddenWalls
+    hiddenWalls,
+    ...(shape === 'polygon' && polygonSides !== undefined ? { polygonSides } : {}),
+    ...(shape === 'polygon' && polygonPoints ? { polygonPoints } : {})
   };
 
   const rv = resolveVenue(draft);

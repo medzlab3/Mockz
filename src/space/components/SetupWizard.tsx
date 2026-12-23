@@ -3,6 +3,7 @@ import {
   Circle as CircleIcon,
   RectangleHorizontal,
   Square as SquareIcon,
+  Pentagon,
   RotateCcw,
   Sun,
   Sunrise,
@@ -19,6 +20,7 @@ import {
   DEFAULT_VENUE,
   DoorDesign,
   DoorSpec,
+  PolygonPoint,
   SpaceShape,
   VenueSpec,
   WallId
@@ -26,17 +28,20 @@ import {
 import {
   clamp,
   DoorPlacement,
+  edgeWallId,
   getCirclePoint,
   getDoorOffsetRange,
   getDoorPlacement,
+  getVenueWallIds,
   getWallFrame,
   getWallLength,
   LIMITS,
-  resolveVenue
+  resolveVenue,
+  ResolvedVenue
 } from '../geometry/room';
 import { DOOR_DESIGNS } from '../panelMaterials';
 import { NumberField, fmtNumber as fmt } from './NumberField';
-import { CHECKER_STYLE } from './uiStyles';
+import { CHECKER_STYLE, getWallLabel } from './uiStyles';
 import { Collapsible } from './Collapsible';
 import { ColorField } from './ColorField';
 import { AssetPickerModal } from './AssetPickerModal';
@@ -140,6 +145,28 @@ const DoorPlanPicker: React.FC<{
       return;
     }
 
+    if (rv.polygonPoints) {
+      let bestWall: WallId = edgeWallId(0);
+      let bestOffset = 0.5;
+      let bestDist = Infinity;
+      for (const wall of getVenueWallIds(rv)) {
+        const frame = getWallFrame(rv, wall);
+        const sWorld =
+          (wx - frame.origin[0]) * frame.tangent[0] + (wz - frame.origin[1]) * frame.tangent[1];
+        const clampedS = clamp(sWorld, 0, frame.length);
+        const px = frame.origin[0] + frame.tangent[0] * clampedS;
+        const pz = frame.origin[1] + frame.tangent[1] * clampedS;
+        const d = Math.hypot(wx - px, wz - pz);
+        if (d < bestDist) {
+          bestDist = d;
+          bestWall = wall;
+          bestOffset = frame.length > 1e-6 ? clamp(sWorld / frame.length, 0, 1) : 0.5;
+        }
+      }
+      onDoor({ wall: bestWall, offset: bestOffset });
+      return;
+    }
+
     const candidates: Array<{ wall: WallId; d: number }> = [
       { wall: 'n', d: Math.abs(wz + rv.depth / 2) },
       { wall: 's', d: Math.abs(wz - rv.depth / 2) },
@@ -224,6 +251,19 @@ const DoorPlanPicker: React.FC<{
           stroke="#52452f"
           strokeWidth={2.5}
         />
+      ) : rv.shape === 'polygon' && rv.polygonPoints ? (
+        <polygon
+          points={rv.polygonPoints
+            .map((p) => {
+              const s = toSvg(p.x, p.z);
+              return `${s[0]},${s[1]}`;
+            })
+            .join(' ')}
+          fill="rgba(255,195,0,0.035)"
+          stroke="#52452f"
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+        />
       ) : (
         <rect
           x={PLAN_W / 2 - (rv.width / 2) * scale}
@@ -274,6 +314,229 @@ const DoorPlanPicker: React.FC<{
   );
 };
 
+// ── Éditeur de polygone (polygone régulier ou sommets personnalisés) ──
+
+const POLY_W = 230;
+const POLY_H = 150;
+const POLY_PAD = 24;
+
+const PolygonVertexEditor: React.FC<{
+  rv: ResolvedVenue;
+  custom: boolean;
+  onPoints: (points: PolygonPoint[]) => void;
+  onReset: () => void;
+}> = ({ rv, custom, onPoints, onReset }) => {
+  const points = rv.polygonPoints ?? [];
+  const [draft, setDraft] = useState<PolygonPoint[] | null>(null);
+  const draftRef = useRef<PolygonPoint[] | null>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const current = draft ?? points;
+  const maxAbsX = Math.max(0.1, ...current.map((p) => Math.abs(p.x)));
+  const maxAbsZ = Math.max(0.1, ...current.map((p) => Math.abs(p.z)));
+  const scale = Math.min(
+    (POLY_W - POLY_PAD * 2) / (2 * maxAbsX),
+    (POLY_H - POLY_PAD * 2) / (2 * maxAbsZ)
+  );
+  const toSvg = (p: PolygonPoint): [number, number] => [
+    POLY_W / 2 + p.x * scale,
+    POLY_H / 2 + p.z * scale
+  ];
+  const toWorld = (e: React.PointerEvent): PolygonPoint => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || !rect.width || !rect.height) return { x: 0, z: 0 };
+    const sx = ((e.clientX - rect.left) / rect.width) * POLY_W;
+    const sy = ((e.clientY - rect.top) / rect.height) * POLY_H;
+    return {
+      x: clamp(Math.round(((sx - POLY_W / 2) / scale) * 100) / 100, -120, 120),
+      z: clamp(Math.round(((sy - POLY_H / 2) / scale) * 100) / 100, -120, 120)
+    };
+  };
+
+  const startDrag = (e: React.PointerEvent, idx: number) => {
+    e.stopPropagation();
+    setSelected(idx);
+    if (!custom) {
+      const copy = points.map((p) => ({ ...p }));
+      draftRef.current = copy;
+      setDraft(copy);
+    }
+    setDragIndex(idx);
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const moveDrag = (e: React.PointerEvent) => {
+    if (dragIndex === null) return;
+    const base = draftRef.current ?? points;
+    const world = toWorld(e);
+    const next = base.map((p, i) => (i === dragIndex ? world : p));
+    draftRef.current = next;
+    setDraft(next);
+  };
+
+  const endDrag = (e: React.PointerEvent) => {
+    if (dragIndex === null) return;
+    const finalDraft = draftRef.current;
+    setDragIndex(null);
+    draftRef.current = null;
+    setDraft(null);
+    try {
+      svgRef.current?.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (finalDraft) onPoints(finalDraft);
+  };
+
+  const addVertex = () => {
+    if (points.length >= 12) return;
+    let best = 0;
+    let bestLen = -1;
+    for (let i = 0; i < points.length; i += 1) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len > bestLen) {
+        bestLen = len;
+        best = i;
+      }
+    }
+    const a = points[best];
+    const b = points[(best + 1) % points.length];
+    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    const next = [...points];
+    next.splice(best + 1, 0, mid);
+    setSelected(best + 1);
+    onPoints(next);
+  };
+
+  const removeVertex = () => {
+    if (!custom || selected === null || points.length <= 3) return;
+    const next = points.filter((_, i) => i !== selected);
+    setSelected(null);
+    onPoints(next);
+  };
+
+  const sideLengths = points.map((p, i) => {
+    const q = points[(i + 1) % points.length];
+    return Math.hypot(q.x - p.x, q.z - p.z);
+  });
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold text-dark-400">
+          {custom ? 'Polygone personnalisé' : 'Polygone régulier'} · {points.length} côtés
+        </span>
+        <span className="text-[10px] text-dark-400">Touchez un sommet pour le déplacer</span>
+      </div>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${POLY_W} ${POLY_H}`}
+        preserveAspectRatio="none"
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        role="img"
+        aria-label="Éditeur des sommets du polygone"
+        className="mt-1.5 block w-full touch-none select-none rounded-xl border border-dark-700/60 bg-dark-950/70"
+        style={{ aspectRatio: `${POLY_W} / ${POLY_H}`, cursor: dragIndex !== null ? 'grabbing' : 'default' }}
+      >
+        <polygon
+          points={current.map((p) => toSvg(p).join(',')).join(' ')}
+          fill="rgba(255,195,0,0.05)"
+          stroke="#8a7a5c"
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        {current.map((p, i) => {
+          const s = toSvg(p);
+          const active = selected === i;
+          return (
+            <g key={i}>
+              <circle
+                cx={s[0]}
+                cy={s[1]}
+                r={active ? 6.5 : 5}
+                fill={active ? '#ffc300' : '#241f18'}
+                stroke={active ? '#fff3c9' : '#ffc300'}
+                strokeWidth={1.5}
+                style={{ cursor: 'grab' }}
+                onPointerDown={(e) => startDrag(e, i)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelected(i);
+                }}
+              />
+              <text
+                x={s[0]}
+                y={s[1] - 9}
+                textAnchor="middle"
+                fontSize="8"
+                fontWeight="700"
+                fill={active ? '#ffc300' : '#b8ab93'}
+                style={{ pointerEvents: 'none' }}
+              >
+                {i + 1}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {!custom ? (
+          <button
+            type="button"
+            onClick={() => onPoints(points.map((p) => ({ ...p })))}
+            className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+          >
+            Personnaliser les sommets
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={addVertex}
+              disabled={points.length >= 12}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-30"
+            >
+              Ajouter un sommet
+            </button>
+            <button
+              type="button"
+              onClick={removeVertex}
+              disabled={selected === null || points.length <= 3}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-red-400/40 hover:text-red-300 disabled:opacity-30"
+            >
+              Retirer le sommet
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelected(null);
+                onReset();
+              }}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-400 transition-colors hover:border-dark-500 hover:text-dark-100"
+            >
+              Revenir au régulier
+            </button>
+          </>
+        )}
+      </div>
+      <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-dark-400">
+        Côtés : {sideLengths.map((l) => fmt(l, 2)).join(' · ')} m
+      </p>
+    </div>
+  );
+};
+
 // ── Formulaire principal ───────────────────────────────────
 
 const SHAPES: Array<{
@@ -283,14 +546,8 @@ const SHAPES: Array<{
 }> = [
   { id: 'rect', label: 'Rectangle', icon: RectangleHorizontal },
   { id: 'square', label: 'Carré', icon: SquareIcon },
-  { id: 'circle', label: 'Cercle', icon: CircleIcon }
-];
-
-const WALL_OPTIONS: Array<{ wall: WallId; label: string }> = [
-  { wall: 'n', label: 'Fond' },
-  { wall: 's', label: 'Façade' },
-  { wall: 'w', label: 'Gauche' },
-  { wall: 'e', label: 'Droite' }
+  { id: 'circle', label: 'Cercle', icon: CircleIcon },
+  { id: 'polygon', label: 'Polygone', icon: Pentagon }
 ];
 
 const AMBIENCES: Array<{
@@ -349,7 +606,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const addDoor = () => {
     if (venue.doors.length >= LIMITS.maxDoors) return;
     const wall: WallId =
-      venue.shape === 'circle' ? 'circle' : door.wall === 'circle' ? 's' : door.wall;
+      venue.shape === 'circle'
+        ? 'circle'
+        : venue.shape === 'polygon'
+          ? edgeWallId(0)
+          : door.wall === 'circle'
+            ? 's'
+            : door.wall;
     const next: DoorSpec = {
       ...DEFAULT_DOOR,
       wall,
@@ -412,7 +675,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const offsetRatio = (door.offset - range.min) / Math.max(0.0001, range.max - range.min);
 
   const setShape = (shape: SpaceShape) => {
-    onVenue({ shape, ...(shape === 'square' ? { aspect: 1 } : {}) });
+    if (shape === venue.shape) return;
+    onVenue({
+      shape,
+      ...(shape === 'square' ? { aspect: 1 } : {}),
+      ...(shape === 'polygon' ? { polygonSides: venue.polygonSides ?? 5 } : {})
+    });
   };
 
   const setWidth = (w: number) => {
@@ -428,12 +696,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     onVenue({ area: round2(Math.PI * (dia / 2) * (dia / 2)) });
 
   const isCircle = venue.shape === 'circle';
+  const isPolygon = venue.shape === 'polygon';
+  const isPolygonCustom = isPolygon && !!(venue.polygonPoints && venue.polygonPoints.length >= 3);
+  const polygonSides = Math.max(3, Math.min(12, Math.round(venue.polygonSides ?? 5)));
   const signAsset = door.signAssetId
     ? assets.find((a) => a.id === door.signAssetId) ?? null
     : null;
   const signAssetData = door.signAssetId ? assetData[door.signAssetId] : undefined;
 
-  const doorWall: WallId = isCircle ? 'circle' : door.wall === 'circle' ? 's' : door.wall;
+  const doorWall: WallId = isCircle
+    ? 'circle'
+    : getVenueWallIds(rv).includes(door.wall)
+      ? door.wall
+      : isPolygon
+        ? edgeWallId(0)
+        : 's';
   const maxDoorWidth = isCircle
     ? Math.max(0.4, rv.perimeter * 0.8)
     : Math.max(0.4, Math.min(LIMITS.doorWidthMax, getWallLength(rv, doorWall) - 0.24));
@@ -443,7 +720,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       ? `${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m`
       : venue.shape === 'square'
         ? `${fmt(rv.width, 2)} m de côté`
-        : `Ø ${fmt(rv.radius * 2, 2)} m`;
+        : venue.shape === 'polygon'
+          ? `${isPolygonCustom ? 'Personnalisé' : 'Régulier'} · ${rv.polygonSides ?? 5} côtés · ${fmt(rv.width, 1)} × ${fmt(rv.depth, 1)} m`
+          : `Ø ${fmt(rv.radius * 2, 2)} m`;
   const doorsSummary = `${venue.doors.length} entrée${venue.doors.length > 1 ? 's' : ''} · ${designLabel}`;
 
   return (
@@ -478,7 +757,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           open={openSection === 'space'}
           onToggle={sectionToggle('space')}
         >
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-1.5">
             {SHAPES.map((shape) => {
               const Icon = shape.icon;
               const active = venue.shape === shape.id;
@@ -488,29 +767,39 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   type="button"
                   onClick={() => setShape(shape.id)}
                   aria-pressed={active}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-2.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-2 text-[10px] font-semibold transition-all active:scale-95 ${
                     active
                       ? 'border-gold-400/60 bg-gold-400/10 text-gold-400 shadow-lg shadow-gold-500/10'
                       : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
                   }`}
                 >
-                  <Icon className="h-5 w-5" />
-                  {shape.label}
+                  <Icon className="h-4 w-4" />
+                  <span className="truncate">{shape.label}</span>
                 </button>
               );
             })}
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2.5">
-            <NumberField
-              label="Surface au sol"
-              value={venue.area}
-              onChange={(v) => onVenue({ area: v })}
-              min={LIMITS.areaMin}
-              max={LIMITS.areaMax}
-              unit="m²"
-              decimals={1}
-            />
+            {venue.shape === 'polygon' && isPolygonCustom ? (
+              <div>
+                <span className="text-[11px] font-semibold text-dark-400">Surface au sol</span>
+                <div className="mt-1 flex h-[38px] items-center justify-between rounded-xl border border-dark-800 bg-dark-950/50 px-3 font-mono text-sm font-bold text-dark-100">
+                  <span>{fmt(rv.area, 1)}</span>
+                  <span className="text-[10px] font-normal text-dark-400">m² calculés</span>
+                </div>
+              </div>
+            ) : (
+              <NumberField
+                label="Surface au sol"
+                value={venue.area}
+                onChange={(v) => onVenue({ area: v })}
+                min={LIMITS.areaMin}
+                max={LIMITS.areaMax}
+                unit="m²"
+                decimals={1}
+              />
+            )}
             <NumberField
               label="Hauteur des murs"
               value={venue.wallHeight}
@@ -571,14 +860,45 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 />
               </div>
             )}
+            {venue.shape === 'polygon' && !isPolygonCustom && (
+              <div className="col-span-2">
+                <NumberField
+                  label="Nombre de côtés"
+                  value={polygonSides}
+                  onChange={(v) =>
+                    onVenue({
+                      polygonSides: Math.max(3, Math.min(12, Math.round(v))),
+                      polygonPoints: undefined
+                    })
+                  }
+                  min={3}
+                  max={12}
+                  unit=""
+                  decimals={0}
+                />
+              </div>
+            )}
           </div>
+
+          {venue.shape === 'polygon' && (
+            <PolygonVertexEditor
+              rv={rv}
+              custom={isPolygonCustom}
+              onPoints={(points) =>
+                onVenue({ polygonPoints: points, polygonSides: points.length })
+              }
+              onReset={() => onVenue({ polygonPoints: undefined, polygonSides })}
+            />
+          )}
 
           <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
             {venue.shape === 'rect'
               ? `Emprise ${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m · ratio ${fmt(rv.width / rv.depth, 2)} · périmètre ${fmt(rv.perimeter, 1)} m`
               : venue.shape === 'square'
                 ? `Emprise ${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m · périmètre ${fmt(rv.perimeter, 1)} m`
-                : `Rayon ${fmt(rv.radius, 2)} m · périmètre ${fmt(rv.perimeter, 1)} m`}
+                : venue.shape === 'polygon'
+                  ? `Emprise ${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m · périmètre ${fmt(rv.perimeter, 1)} m · ${rv.polygonSides ?? 5} côtés${isPolygonCustom ? ' (sommets personnalisés)' : ''}`
+                  : `Rayon ${fmt(rv.radius, 2)} m · périmètre ${fmt(rv.perimeter, 1)} m`}
           </p>
         </Collapsible>
 
@@ -651,21 +971,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
           {!isCircle && (
             <div className="mt-3 grid grid-cols-4 gap-1.5">
-              {WALL_OPTIONS.map((opt) => {
-                const active = door.wall === opt.wall;
+              {getVenueWallIds(rv).map((wallId) => {
+                const active = door.wall === wallId;
                 return (
                   <button
-                    key={opt.wall}
+                    key={wallId}
                     type="button"
-                    onClick={() => onDoor({ wall: opt.wall })}
+                    onClick={() => onDoor({ wall: wallId })}
                     aria-pressed={active}
-                    className={`rounded-lg border px-1.5 py-1.5 text-[10px] font-semibold transition-colors ${
+                    className={`min-w-0 rounded-lg border px-1.5 py-1.5 text-[10px] font-semibold transition-colors ${
                       active
                         ? 'border-gold-400/50 bg-gold-400/15 text-gold-400'
                         : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
                     }`}
                   >
-                    {opt.label}
+                    <span className="block truncate">{getWallLabel(wallId)}</span>
                   </button>
                 );
               })}

@@ -2,6 +2,7 @@ import { Panel, PanelRun, PanelVisual, VenueSpec, WallId } from '../types';
 import {
   getCirclePoint,
   getFreeSpans,
+  getVenueWallIds,
   getWallFrame,
   LIMITS,
   ResolvedVenue
@@ -791,9 +792,26 @@ export function normalizeRunsForVenue(runs: PanelRun[], venue: VenueSpec): Panel
     return [{ ...runs[0], wall: 'circle', panels }];
   }
 
+  if (venue.shape === 'polygon') {
+    const allowed = getVenueWallIds(venue);
+    const valid = runs.filter((r) => allowed.includes(r.wall));
+    const loose = runs.filter((r) => !allowed.includes(r.wall));
+    if (loose.length === 0) return valid;
+    const used = new Set(valid.map((r) => r.wall));
+    const free = allowed.filter((w) => !used.has(w));
+    const mapped = [...valid];
+    for (let i = 0; i < loose.length; i += 1) {
+      const target = free.shift() ?? allowed[i % Math.max(1, allowed.length)];
+      mapped.push({ ...loose[i], wall: target });
+    }
+    return mapped;
+  }
+
   const allowed: WallId[] = ['n', 'e', 's', 'w'];
   const circleRun = runs.find((r) => r.wall === 'circle');
-  let next = runs.filter((r) => r.wall !== 'circle');
+  let next = runs.filter((r) => allowed.includes(r.wall) || r.wall.startsWith('edge-'));
+  // Retour d'un polygone vers un rectangle/carré : les murs en trop sont ignorés
+  next = next.filter((r) => allowed.includes(r.wall));
   if (circleRun && !next.some((r) => r.wall === 's')) {
     next = [...next, { ...circleRun, wall: 's' }];
   }
