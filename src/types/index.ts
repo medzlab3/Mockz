@@ -74,6 +74,9 @@ export interface BATApproval {
 
 export interface ProjectData {
   id: string;
+  name?: string;
+  clientName?: string;
+  createdAt?: string;
   settings: BookSettings;
   pages: PageSlot[];
   comments: ClientComment[];

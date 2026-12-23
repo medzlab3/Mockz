@@ -167,16 +167,22 @@ export async function saveProjectToCloud(
     // Optimize images adaptively before saving
     const optimizedPages = await optimizePagesForFirestore(project.pages);
 
-    const payload = {
-      fields: {
-        projectId: { stringValue: projectId },
-        updatedAt: { stringValue: new Date().toISOString() },
-        settings: toFirestore(project.settings),
-        pages: toFirestore(optimizedPages),
-        comments: toFirestore(project.comments || []),
-        batApproval: toFirestore(project.batApproval || null),
-      },
+    const payloadFields: Record<string, unknown> = {
+      projectId: { stringValue: projectId },
+      updatedAt: { stringValue: new Date().toISOString() },
+      settings: toFirestore(project.settings),
+      pages: toFirestore(optimizedPages),
+      comments: toFirestore(project.comments || []),
+      batApproval: toFirestore(project.batApproval || null),
     };
+    if (project.name !== undefined) payloadFields.name = { stringValue: project.name };
+    if (project.clientName !== undefined) {
+      payloadFields.clientName = { stringValue: project.clientName };
+    }
+    if (project.createdAt !== undefined) {
+      payloadFields.createdAt = { stringValue: project.createdAt };
+    }
+    const payload = { fields: payloadFields };
 
     const bodyString = JSON.stringify(payload);
 
@@ -242,6 +248,13 @@ export async function loadProjectFromCloud(
 
     return {
       id: projectId,
+      ...(typeof fields.name?.stringValue === 'string' ? { name: fields.name.stringValue } : {}),
+      ...(typeof fields.clientName?.stringValue === 'string'
+        ? { clientName: fields.clientName.stringValue }
+        : {}),
+      ...(typeof fields.createdAt?.stringValue === 'string'
+        ? { createdAt: fields.createdAt.stringValue }
+        : {}),
       settings,
       pages,
       comments,

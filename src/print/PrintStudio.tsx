@@ -22,6 +22,13 @@ import {
 } from '../types';
 import { generateSampleInvitationPages } from '../utils/sampleData';
 import { saveProjectToCloud, loadProjectFromCloud } from '../utils/cloudSync';
+import {
+  loadPrintMeta,
+  summarizePrintProject,
+  touchPrintProject,
+  PrintProjectMeta
+} from './state/printProjects';
+import { pushPrintProjectSummaryToCloud } from '../space/cloud/workspace';
 
 const DEFAULT_SETTINGS: BookSettings = {
   format: 'a5',
@@ -113,6 +120,11 @@ export function PrintStudio() {
   }, [projectId, isClientMode, urlParams]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Nom du projet & client (multi-projets / Mes projets)
+  const [projectMeta, setProjectMeta] = useState<PrintProjectMeta>(() =>
+    loadPrintMeta(projectId)
+  );
 
   // Settings: default openAngle 0 and currentSpread 0 (closed on front cover)
   const [settings, setSettings] = useState<BookSettings>(() => {
@@ -224,6 +236,12 @@ export function PrintStudio() {
           if (cloudProject.pages && cloudProject.pages.length > 0) setPages(cloudProject.pages);
           if (cloudProject.comments) setComments(cloudProject.comments);
           if (cloudProject.batApproval) setBatApproval(cloudProject.batApproval);
+          setProjectMeta((prev) => ({
+            ...prev,
+            ...(cloudProject.name ? { name: cloudProject.name } : {}),
+            ...(cloudProject.clientName ? { clientName: cloudProject.clientName } : {}),
+            ...(cloudProject.createdAt ? { createdAt: cloudProject.createdAt } : {})
+          }));
         }
         setIsLoadingCloud(false);
       })
@@ -237,7 +255,7 @@ export function PrintStudio() {
     };
   }, [projectId]);
 
-  // Sync to local project storage
+  // Sync to local project storage (+ index multi-projets / méta)
   useEffect(() => {
     try {
       localStorage.setItem(`mockz_settings_${projectId}`, JSON.stringify(settings));
@@ -246,8 +264,32 @@ export function PrintStudio() {
       if (batApproval) {
         localStorage.setItem(`mockz_bat_${projectId}`, JSON.stringify(batApproval));
       }
-    } catch { /* ignore */ }
-  }, [projectId, settings, pages, comments, batApproval]);
+      if (!isClientMode) {
+        touchPrintProject({
+          id: projectId,
+          name: projectMeta.name,
+          clientName: projectMeta.clientName,
+          createdAt: projectMeta.createdAt,
+          settings,
+          pages,
+          comments,
+          batApproval
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [
+    projectId,
+    settings,
+    pages,
+    comments,
+    batApproval,
+    projectMeta.name,
+    projectMeta.clientName,
+    projectMeta.createdAt,
+    isClientMode
+  ]);
 
   // Debounced auto-save to Cloud Firestore
   useEffect(() => {
@@ -255,22 +297,49 @@ export function PrintStudio() {
       isInitialMount.current = false;
       return;
     }
+    if (isClientMode) return;
 
     const timer = setTimeout(async () => {
       setIsSavingCloud(true);
-      await saveProjectToCloud(projectId, {
+      const now = new Date().toISOString();
+      const saved = await saveProjectToCloud(projectId, {
         id: projectId,
+        name: projectMeta.name,
+        clientName: projectMeta.clientName || '',
+        createdAt: projectMeta.createdAt,
         settings,
         pages,
         comments,
         batApproval,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       });
+      if (saved) {
+        const meta = loadPrintMeta(projectId);
+        const summary = summarizePrintProject(meta, {
+          id: projectId,
+          settings,
+          pages,
+          comments,
+          batApproval,
+          updatedAt: now
+        });
+        void pushPrintProjectSummaryToCloud(summary);
+      }
       setIsSavingCloud(false);
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [projectId, settings, pages, comments, batApproval]);
+  }, [
+    projectId,
+    settings,
+    pages,
+    comments,
+    batApproval,
+    projectMeta.name,
+    projectMeta.clientName,
+    projectMeta.createdAt,
+    isClientMode
+  ]);
 
   // Manual refresh from Cloud (for client when designer made edits)
   const handleRefreshFromCloud = useCallback(async () => {
@@ -299,6 +368,9 @@ export function PrintStudio() {
     setIsSavingCloud(true);
     await saveProjectToCloud(projectId, {
       id: projectId,
+      name: projectMeta.name,
+      clientName: projectMeta.clientName || '',
+      createdAt: projectMeta.createdAt,
       settings,
       pages,
       comments,
@@ -306,7 +378,7 @@ export function PrintStudio() {
       updatedAt: new Date().toISOString(),
     });
     setIsSavingCloud(false);
-  }, [projectId, settings, pages, comments, batApproval]);
+  }, [projectId, settings, pages, comments, batApproval, projectMeta]);
 
   const updateSettings = useCallback((patch: Partial<BookSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -577,6 +649,8 @@ export function PrintStudio() {
           ) : (
             <Header
               settings={settings}
+              projectName={projectMeta.name}
+              clientName={projectMeta.clientName}
               commentsCount={activeCommentsCount}
               batApproval={batApproval}
               isSavingCloud={isSavingCloud}
@@ -591,6 +665,9 @@ export function PrintStudio() {
               onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
               onGoHome={() => {
                 window.location.href = window.location.pathname;
+              }}
+              onGoProjects={() => {
+                window.location.href = `${window.location.pathname}?app=print`;
               }}
             />
           )}

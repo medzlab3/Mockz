@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (111 tests / 8 fichiers)
+npx vitest run              # tests unitaires purs (115 tests / 9 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -20,10 +20,12 @@ Routes utiles :
 | URL | Usage |
 |---|---|
 | `http://localhost:5173/` | Accueil : choix Mockz Print / Mockz Espace |
-| `?app=space` | **Mes projets** (tableau de bord local + cloud) |
+| `?app=space` | **Mes projets** Mockz Espace (tableau de bord local + cloud) |
 | `?app=space&p=<projectId>` | Studio Mockz Espace (brouillon local) |
 | `?app=space&view=client&preview=<projectId>` | Aperçu client local d’un brouillon |
 | `?app=space&view=client&s=<shareId>` | Lien client publié (Firestore, lecture seule + commentaires/BAT) |
+| `?app=print` | **Mes projets Print** (tableau de bord local + cloud) |
+| `?app=print&p=<projectId>` | Éditeur Mockz Print |
 
 Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index multi-projets (`mockz_space_projects_index_v1`), images pleine résolution dans **IndexedDB** (`mockz-space`), publication dans **Firestore** (`spaceShares/<shareId>` + `spaceAssets/<hash>`), comptes légers / synchro multi-appareils dans `spaceWorkspaces/<clé>` + `spaceProjects/<clé>_<projectId>`. Aucun stockage payant. Détail complet : [`docs/SPACE.md`](./docs/SPACE.md).
 
@@ -35,7 +37,9 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - Import PDF multi-pages côté client (`pdfjs-dist`) et images par page, formats visibles en 3D.
 - Simulateur papier & finitions : grammages 120/250/350 g, couchés mat/brillant, kraft, texturé, dorure, vernis.
 - Vues caméra, rotation auto, export PNG, partage client avec BAT.
-- Code : `src/App.tsx` (aiguilleur) + composants Print existants, `src/utils/cloudSync.ts`.
+- **Mes projets Print** (`?app=print`) : tableau de bord multi-clients (nom + client, format, pages, BAT, retours), création, renommage, duplication, suppression, export/import `.json` avec pages et visuels ; nom/client visibles dans l’en-tête de l’éditeur et enregistrés dans le document cloud `projects/<id>`.
+- **Espace de travail cloud partagé** avec Mockz Espace (même clé) : la synchro récupère/envoie aussi les projets Print entre appareils.
+- Code : `src/App.tsx` (aiguilleur) + `src/print/PrintStudio.tsx`, `src/print/state/printProjects.ts`, `src/print/state/printFiles.ts`, `src/print/components/PrintProjectsDashboard.tsx`, `src/utils/cloudSync.ts`.
 
 ---
 
@@ -83,9 +87,9 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 
 ### 3.7 Mes projets & compte cloud léger
 
-- **Tableau de bord `?app=space`** : grille de cartes (aperçu plan SVG, forme, surface, dimensions, nb panneaux/éléments, client, date), recherche, création (nom + client), renommage, duplication, suppression confirmée, **export / import `.json`** avec visuels inclus.
+- **Tableau de bord `?app=space`** : grille de cartes (aperçu plan SVG, forme, surface, dimensions, nb panneaux/éléments, client, date), recherche, création (nom + client), renommage, duplication, suppression confirmée, **export / import `.json`** avec visuels inclus. Lien direct vers **Projets Print**.
 - **Sauvegarde locale automatique** par projet + flush sur fermeture de page : on peut quitter un client, ouvrir un autre projet et revenir sans perte. Aucun compte n’est nécessaire pour cet usage.
-- **Espace de travail cloud gratuit** (optionnel) : clé secrète de 20 caractères (formatée `ABCD-EFGH-…`) créée ou saisie pour retrouver les projets sur un autre appareil ; sync bidirectionnelle (projet + assets référencés), envoi automatique différé dans l’éditeur (« Cloud à jour / Synchro cloud… / Cloud en attente »), tombstones pour propager les suppressions, déconnexion sans perte. Pas de mot de passe ni d’email transactionnel : zéro coût, zéro backend d’auth.
+- **Espace de travail cloud gratuit** (optionnel) : clé secrète de 20 caractères (formatée `ABCD-EFGH-…`) créée ou saisie pour retrouver les projets sur un autre appareil ; sync bidirectionnelle (projets + assets référencés) **pour Mockz Espace et Mockz Print avec la même clé** ; envoi automatique différé dans l’éditeur Espace (« Cloud à jour / Synchro cloud… / Cloud en attente »), fiche Print poussée après chaque auto-save ; tombstones pour propager les suppressions, déconnexion sans perte. Pas de mot de passe ni d’email transactionnel : zéro coût, zéro backend d’auth.
 
 ### 3.8 UI / UX — règles appliquées
 - Dark chaud, or `#ffc300`, icônes Lucide, aucun emoji, textes français, micro-labels ≥ 10 px, focus visibles.
@@ -132,7 +136,10 @@ state/projectStore.ts                    état, undo/redo par transactions, brou
 state/projectFiles.ts                    bundles .json autonomes (projet + visuels) export/import
 state/assetsStore.ts                     IndexedDB images
 state/useWorkspaceSync.ts                envoi cloud automatique différé dans l’éditeur
-tests/ (Vitest)                          8 fichiers / 111 tests : panneaux, piliers, formes, placement, polygones, snapshot/publication, projets/bundles/clés
+print/state/printProjects.ts             méta + index multi-projets Print, lecture/écriture des clés historiques
+print/state/printFiles.ts                bundles .json Mockz Print (pages + visuels)
+print/components/PrintProjectsDashboard.tsx  Mes projets Print (cartes, CRUD, import/export, compte cloud partagé)
+tests/ (Vitest)                          9 fichiers / 115 tests : panneaux, piliers, formes, placement, polygones, snapshot/publication, projets/bundles/clés, projets Print
 ```
 
 Points techniques à ne pas régresser :
@@ -151,12 +158,11 @@ Points techniques à ne pas régresser :
 
 ## 5. Phases & reste à faire
 
-- **Phases 0 → 6 du plan livrées** : moteur de pièce & vues, panneaux & visuels, stands & branding, vues/plan/parcours, lien client/commentaires/BAT, finitions (ambiances, export PNG nommé, accessibilité/focus/reduced-motion, états vides/erreurs, docs `docs/SPACE.md` + ce document, tests 111, build). S’y ajoutent les lots demandés : polygones réguliers & personnalisés, paillote 3 formes, mobilier/déco (18 types), kakémonos & logos suspendus, marquages par face, barrière 0,3 m, ColorField natif, accordéons exclusifs, **Mes projets** et **espace de travail cloud par clé**.
+- **Phases 0 → 6 du plan livrées** : moteur de pièce & vues, panneaux & visuels, stands & branding, vues/plan/parcours, lien client/commentaires/BAT, finitions (ambiances, export PNG nommé, accessibilité/focus/reduced-motion, états vides/erreurs, docs `docs/SPACE.md` + ce document, tests 115, build). S’y ajoutent les lots demandés : polygones réguliers & personnalisés, paillote 3 formes, mobilier/déco (18 types), kakémonos & logos suspendus, marquages par face, barrière 0,3 m, ColorField natif, accordéons exclusifs, **Mes projets Espace + Print** et **espace de travail cloud par clé partagé entre les deux studios**.
 - **Reste / pistes** :
-  - Étendre « Mes projets » et la synchro cloud à **Mockz Print** (persistance historique `mockz_settings_<id>` conservée pour l’instant).
   - Récupération de clé d’espace (email/mot de passe) si un backend d’auth gratuit est ajouté plus tard ; aujourd’hui la clé est un bearer secret et l’export `.json` sert de sauvegarde de secours.
-  - Nettoyage serveur des `spaceProjects` supprimés (documents orphelins, `delete` interdit côté client).
+  - Nettoyage serveur des documents supprimés (projets Espace/Print orphelins, `delete` interdit côté client).
 
 ---
 
-*Document tenu à jour à chaque lot livré. Dernier lot : polygones réguliers/personnalisés, paillote 3 formes, éléments déco & suspension, Mes projets multi-clients, espace de travail cloud par clé, règles Firestore déployées, docs techniques (111 tests).*
+*Document tenu à jour à chaque lot livré. Dernier lot : polygones réguliers/personnalisés, paillote 3 formes, éléments déco & suspension, Mes projets Espace + Print, espace de travail cloud partagé par clé, règles Firestore déployées, docs techniques (115 tests).*

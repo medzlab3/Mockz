@@ -9,12 +9,15 @@ import {
   MessageSquare,
   FileCheck,
   Cloud,
-  Focus
+  Focus,
+  FolderOpen
 } from 'lucide-react';
 import { BookSettings, PageFormat, FORMAT_DIMENSIONS, BATApproval } from '../types';
 
 interface HeaderProps {
   settings: BookSettings;
+  projectName?: string;
+  clientName?: string;
   commentsCount: number;
   batApproval: BATApproval | null;
   isSavingCloud?: boolean;
@@ -28,10 +31,13 @@ interface HeaderProps {
   onOpenShareModal: () => void;
   onToggleSidebar: () => void;
   onGoHome?: () => void;
+  onGoProjects?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   settings,
+  projectName,
+  clientName,
   commentsCount,
   batApproval,
   isSavingCloud = false,
@@ -45,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenShareModal,
   onToggleSidebar,
   onGoHome,
+  onGoProjects,
 }) => {
   const coverWeight = settings.coverPaperWeight || settings.paperWeight || 350;
   const coverFinish = settings.coverPaperFinish || settings.paperFinish || 'matte';
@@ -103,7 +110,10 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
           </div>
-          <p className="text-[11px] text-dark-400 hidden md:block">Mockup interactif &amp; simulation d'impression</p>
+          <p className="text-[11px] text-dark-400 hidden md:block">
+            <span className="font-semibold text-dark-200">{projectName || 'Nouveau projet'}</span>
+            {clientName ? ` · ${clientName}` : ''} · Maquette 3D
+          </p>
         </div>
       </div>
 
@@ -172,6 +182,16 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right Actions */}
       <div className="flex items-center gap-2 sm:gap-2.5">
+        {onGoProjects && (
+          <button
+            onClick={onGoProjects}
+            className="hidden sm:flex items-center justify-center w-9 h-9 rounded-xl bg-dark-800/90 hover:bg-dark-750 text-dark-300 hover:text-gold-400 border border-dark-750 hover:border-gold-400/40 transition-all shadow-sm"
+            title="Mes projets — changer de client"
+            aria-label="Mes projets"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+          </button>
+        )}
         {/* Retours Client */}
         <button
           onClick={onOpenCommentsModal}

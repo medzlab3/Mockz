@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { HomeChooser } from './components/HomeChooser';
 
 const PrintStudio = lazy(() => import('./print/PrintStudio'));
+const PrintProjectsDashboard = lazy(() => import('./print/components/PrintProjectsDashboard'));
 const SpaceStudio = lazy(() => import('./space/SpaceStudio'));
 const ProjectsDashboard = lazy(() => import('./space/components/ProjectsDashboard'));
 const ClientSpaceApp = lazy(() => import('./space/ClientSpaceApp'));
@@ -48,6 +49,22 @@ export function App() {
     return (
       <Suspense fallback={<StudioLoading label="Chargement de Mockz Espace…" />}>
         <SpaceStudio />
+      </Suspense>
+    );
+  }
+
+  // Mockz Print : tableau de bord « Mes projets » quand aucun projet ni spec n'est demandé
+  const PRINT_SPEC_KEYS = ['format', 'pages', 'weight', 'finish', 'angle', 'spread'];
+  const wantsPrintDashboard =
+    app === 'print' &&
+    !params.get('p') &&
+    !params.get('project') &&
+    params.get('view') !== 'client' &&
+    !PRINT_SPEC_KEYS.some((key) => params.has(key));
+  if (wantsPrintDashboard) {
+    return (
+      <Suspense fallback={<StudioLoading label="Chargement de vos projets Print…" />}>
+        <PrintProjectsDashboard />
       </Suspense>
     );
   }

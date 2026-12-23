@@ -452,6 +452,12 @@ export const ProjectsDashboard: React.FC = () => {
 
           <div className="flex flex-shrink-0 items-center gap-2">
             <a
+              href={`${homeHref}?app=print`}
+              className="hidden h-9 items-center gap-1.5 rounded-xl border border-dark-800 bg-dark-900/60 px-3 text-[11px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 md:flex"
+            >
+              Projets Print
+            </a>
+            <a
               href={homeHref}
               className="hidden h-9 items-center gap-1.5 rounded-xl border border-dark-800 bg-dark-900/60 px-3 text-[11px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:flex"
             >

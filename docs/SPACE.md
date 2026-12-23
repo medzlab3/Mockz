@@ -9,11 +9,12 @@ Configurateur 3D d'espaces, panneaux, stands et parcours client. Unité : **1 un
 | URL | Rôle |
 |---|---|
 | `/` | Accueil : choix Mockz Print / Mockz Espace |
-| `?app=space` | **Mes projets** (tableau de bord, local + cloud) |
+| `?app=space` | **Mes projets** Mockz Espace (tableau de bord, local + cloud) |
 | `?app=space&p=<projectId>` | Éditeur Mockz Espace |
 | `?app=space&view=client&preview=<projectId>` | Aperçu client d'un brouillon local (lecture seule) |
 | `?app=space&view=client&s=<shareId>` | Lien client publié (Firestore, commentaires + BAT) |
-| `?app=print` (ou `?p=`) | Mockz Print historique |
+| `?app=print` | **Mes projets Print** (tableau de bord, local + cloud) |
+| `?app=print&p=<projectId>` | Éditeur Mockz Print (les specs `format/pages/…` ouvrent toujours l'éditeur) |
 
 La racine `?app=space` sans `p` affiche le tableau de bord ; l'ancien comportement « dernier projet actif » est remplacé par une liste explicite (le projet actif reste mémorisé dans `mockz_space_active_project_id`).
 
@@ -31,6 +32,9 @@ La racine `?app=space` sans `p` affiche le tableau de bord ; l'ancien comporteme
 | `mockz_space_workspace_v1` | Profil cloud : `{ key, name, email?, createdAt, lastSyncAt? }` |
 | `mockz_space_uploaded_assets_v1` | Cache des ids d'assets déjà envoyés dans `spaceAssets` |
 | `mockz_space_deleted_ids_v1` | Tombstones de projets supprimés à propager au cloud |
+| `mockz_print_meta_<printId>` | Méta d'un projet Print : `{ id, name, clientName?, createdAt, updatedAt }` |
+| `mockz_print_projects_index_v1` | Index multi-projets Print (nom, client, format, pages, BAT, retours) |
+| `mockz_settings_<printId>` / `_pages_` / `_comments_` / `_bat_` | Données historiques d'un projet Print (inchangées) |
 
 - **IndexedDB `mockz-space` / store `assets`** : images pleine résolution `{ id, meta, dataUrl }` (id = hash SHA-256 tronqué du contenu normalisé, max 2048 px).
 - Sauvegarde différée (250 ms) + flush sur `pagehide`, `beforeunload` et `visibilitychange: hidden` : la dernière modification ne se perd pas en changeant de projet/page.
@@ -52,7 +56,8 @@ La racine `?app=space` sans `p` affiche le tableau de bord ; l'ancien comporteme
 }
 ```
 
-L'export inclut les visuels **référencés** (`referencedAssetIds`) : visuels de panneaux (2 faces), panneaux libres, enseignes, portails SVG, marquages cube/pilier, visuels de kakémonos/logo suspendu. L'import valide le format, génère un nouvel id, restaure les visuels dans IndexedDB et enregistre le projet. `projectFiles.ts` porte cette logique (`buildProjectBundle`, `importProjectBundle`, `previewImportedProject`).
+- L'export inclut les visuels **référencés** (`referencedAssetIds`) : visuels de panneaux (2 faces), panneaux libres, enseignes, portails SVG, marquages cube/pilier, visuels de kakémonos/logo suspendu. L'import valide le format, génère un nouvel id, restaure les visuels dans IndexedDB et enregistre le projet. `projectFiles.ts` porte cette logique (`buildProjectBundle`, `importProjectBundle`, `previewImportedProject`).
+- **Mockz Print** a son propre tableau de bord (`?app=print` → `PrintProjectsDashboard`) et son store local (`print/state/printProjects.ts`) : mêmes actions (créer, ouvrir, renommer/client, dupliquer, supprimer, exporter/importer). Le bundle Print (`mockz-print-bundle`, `printFiles.ts`) embarque le projet complet, pages et images dataURL incluses. Le nom et le client sont aussi écrits dans le document cloud `projects/<printId>` existant (`name`, `clientName`, `createdAt`).
 
 ---
 
@@ -69,12 +74,13 @@ L'export inclut les visuels **référencés** (`referencedAssetIds`) : visuels d
 
 | Collection | Document | Contenu |
 |---|---|---|
-| `spaceWorkspaces` | `<workspaceKey>` | `{ name, email?, createdAt, updatedAt, projects: SpaceProjectSummary[] }` |
+| `spaceWorkspaces` | `<workspaceKey>` | `{ name, email?, createdAt, updatedAt, projects: SpaceProjectSummary[], printProjects: PrintProjectSummary[] }` |
 | `spaceProjects` | `<workspaceKey>_<projectId>` | `{ workspaceKey, projectId, updatedAt, payload: SpaceProject }` |
 | `spaceShares` | `<shareId>` | Snapshot client immuable + commentaires + BAT (inchangé) |
 | `spaceAssets` | `<assetId>` | `{ dataUrl (WebP alpha-safe ≤ 620 Ko), uploadedAt }` immuable, 409 = déjà présent |
+| `projects` | `<printId>` | Projets Mockz Print (collection historique) : `ProjectData` + `name`, `clientName`, `createdAt` |
 
-La publication client et la synchro cloud partagent `spaceAssets/<id>` : les ids étant des hash de contenu, un même visuel n'est stocké qu'une fois.
+**Le même espace de travail (même clé) couvre Mockz Espace et Mockz Print.** Les fiches Print sont référencées dans `spaceWorkspaces.printProjects` ; le contenu complet d'un projet Print reste dans `projects/<printId>` (déjà écrit en continu par l'éditeur Print), ce qui évite tout doublon de stockage. La publication client et la synchro cloud partagent `spaceAssets/<id>` : les ids étant des hash de contenu, un même visuel n'est stocké qu'une fois.
 
 ### Algorithme de synchronisation (`cloud/workspace.ts`)
 
@@ -85,7 +91,9 @@ La publication client et la synchro cloud partagent `spaceAssets/<id>` : les ids
 3. Pour chaque projet local absent du cloud ou plus récent : envoie les assets référencés non encore envoyés (cache `uploaded_assets`), crée/met à jour `spaceProjects`, prépare l'index.
 4. Réécrit l'index `projects` de `spaceWorkspaces/<key>`, purge les tombstones propagés, met à jour `lastSyncAt`.
 
-Dans l'éditeur, `useWorkspaceCloudSync(project)` envoie automatiquement le projet 2,6 s après la dernière modification quand un espace est connecté ; l'indicateur de la barre du haut affiche « Cloud à jour / Synchro cloud… / Cloud en attente » (clic = relancer). Les suppressions sont protégées par tombstones contre toute résurrection au prochain sync.
+**Étape Print** : pour chaque fiche `printProjects` distante, lit `projects/<printId>` ; si distant plus récent ou absent localement, réécrit `mockz_settings_/pages_/comments_/bat_` + méta locale ; sinon envoie les projets Print locaux plus récents (métadonnées dans `printProjects`, contenu via `saveProjectToCloud`). Dans l'éditeur Print, chaque sauvegarde cloud pousse aussi la fiche résumée dans l'index de l'espace (`pushPrintProjectSummaryToCloud`).
+
+Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement le projet 2,6 s après la dernière modification quand un espace est connecté ; l'indicateur de la barre du haut affiche « Cloud à jour / Synchro cloud… / Cloud en attente » (clic = relancer). Les suppressions sont protégées par tombstones contre toute résurrection au prochain sync.
 
 ### Règles Firestore (`firestore.rules`)
 
@@ -154,7 +162,7 @@ Dans l'éditeur, `useWorkspaceCloudSync(project)` envoie automatiquement le proj
 
 ```bash
 npx tsc --noEmit        # 0 erreur
-npx vitest run          # 8 fichiers, 111 tests
+npx vitest run          # 9 fichiers, 115 tests
 npm run build           # build production Vite
 ```
 
@@ -162,15 +170,16 @@ npm run build           # build production Vite
 - `tests/panelShapes.test.ts` : profils de panneaux, placement, tapis, paillote, nouveaux éléments déco.
 - `tests/polygon.test.ts` : polygones réguliers (3–12), sommets personnalisés, murs `edge-N`, portes, panneaux, clamp, vues, nettoyage au changement de forme.
 - `tests/publish.test.ts` : snapshot, références d'assets (visuels, logos faces de pilier, visuels de kakémonos/logos suspendus), BAT.
-- `tests/projects.test.ts` : multi-projets locaux (CRUD, copie, découverte d'anciens brouillons), bundles `.json` export/import, clés d'espace.
+- `tests/projects.test.ts` : multi-projets Espace (CRUD, copie, découverte d'anciens brouillons), bundles `.json` export/import, clés d'espace.
+- `tests/printProjects.test.ts` : multi-projets Print (CRUD, copie sans BAT/retours, découverte d'anciens projets), bundles Print export/import, validation des fichiers.
 
-QA navigateur effectuée : tableau de bord (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeur (polygone + déco + paillote, header projet, statut cloud), aperçu client, et scénario « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets + visuels restaurés depuis Firestore).
+QA navigateur effectuée : tableaux de bord Espace et Print (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeurs (polygone + déco + paillote, header projet, statut cloud ; Print avec nom/client), aperçu client, et scénarios « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets Espace **et** Print + visuels restaurés depuis Firestore).
 
 ---
 
 ## 9. Limites connues / suite
 
-- **Mockz Print** n'est pas encore listé dans « Mes projets » ni synchronisé avec l'espace de travail cloud : il conserve sa persistance historique par `?p=` (`mockz_settings_<id>`, etc.).
-- La clé d'espace n'a pas de récupération (pas d'email/mot de passe) : c'est le prix du zéro coût et de l'absence de backend d'authentification. L'export `.json` par projet sert de sauvegarde de secours.
-- `spaceProjects` n'est pas supprimé côté client (règles `delete` interdites) : une suppression retire le projet de l'index de l'espace et pose un tombstone local ; le document projet reste orphelin dans Firestore.
-- Export vidéo : MediaRecorder + canvas 2D, l'onglet doit rester visible ; MP4 navigateur non fiable (WebM uniquement).
+- La clé d'espace n'a pas de récupération (pas d'email/mot de passe) : c'est le prix du zéro coût et de l'absence de backend d'authentification. L'export `.json` par projet (Espace ou Print) sert de sauvegarde de secours.
+- `spaceProjects` et les contenus Print supprimés ne sont pas supprimés côté client (règles `delete` interdites) : une suppression retire la fiche de l'index de l'espace et pose un tombstone local ; les documents restent orphelins dans Firestore.
+- L'auto-save cloud Print continue d'écrire dans `projects/<printId>` même sans espace de travail (comportement historique de partage client) ; l'espace de travail n'ajoute que l'index multi-projets et la synchro inter-appareils.
+- Export vidéo Espace : MediaRecorder + canvas 2D, l'onglet doit rester visible ; MP4 navigateur non fiable (WebM uniquement).
