@@ -164,6 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside
         className={`
+          print-side
           fixed inset-y-0 left-0 z-50 w-80 sm:w-96
           lg:relative lg:inset-auto lg:z-10
           border-r border-dark-700/60 bg-dark-900/98 backdrop-blur-2xl

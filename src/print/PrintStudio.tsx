@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { Header } from '../components/Header';
 import { ClientHeader } from '../components/ClientHeader';
+import '../styles/space-shell.css';
 import { Sidebar } from '../components/Sidebar';
 import { ControlsOverlay } from '../components/ControlsOverlay';
 import { ThreeCanvas, ThreeCanvasHandle } from '../components/ThreeCanvas';
@@ -614,7 +615,7 @@ export function PrintStudio() {
   const activeCommentsCount = comments.filter((c) => !c.resolved).length;
 
   return (
-    <div className="flex flex-col h-full w-full bg-dark-950 text-dark-50 overflow-hidden font-sans">
+    <div className="print-shell flex flex-col h-full w-full overflow-hidden font-sans">
       {exportMessage && (
         <div className="fixed top-20 right-4 lg:right-6 z-50 bg-emerald-500/95 text-white px-4 py-2.5 rounded-xl shadow-xl border border-emerald-400 text-xs font-semibold flex items-center gap-2 animate-bounce">
           <span>{exportMessage}</span>
@@ -712,7 +713,7 @@ export function PrintStudio() {
               <button
                 type="button"
                 onClick={() => setIsCommentsModalOpen((prev) => !prev)}
-                className={`absolute bottom-20 sm:bottom-6 right-3 sm:right-6 z-40 p-2.5 sm:px-4 sm:py-3 rounded-2xl shadow-2xl flex items-center gap-2 font-bold text-xs transition-all active:scale-95 border ${
+                className={`print-comments-fab absolute bottom-20 sm:bottom-6 right-3 sm:right-6 z-40 p-2.5 sm:px-4 sm:py-3 rounded-2xl shadow-2xl flex items-center gap-2 font-bold text-xs transition-all active:scale-95 border ${
                   isCommentsModalOpen
                     ? 'bg-dark-800 text-gold-400 border-gold-400/40 shadow-black'
                     : 'bg-gold-400 hover:bg-gold-300 text-dark-950 border-gold-300 shadow-gold-500/20 hover:scale-105'

@@ -33,7 +33,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
   onCenterInView,
 }) => {
   return (
-    <div className="absolute bottom-3 sm:bottom-6 inset-x-0 pointer-events-none flex flex-col items-center gap-1.5 px-2 sm:px-4 z-30 select-none">
+    <div className="print-controls absolute bottom-3 sm:bottom-6 inset-x-0 pointer-events-none flex flex-col items-center gap-1.5 px-2 sm:px-4 z-30 select-none">
       {/* Desktop interaction hint */}
       <div className="hidden xl:flex items-center gap-2 px-3.5 py-1 rounded-full bg-dark-900/80 border border-dark-700/50 text-[11px] text-dark-400 backdrop-blur-md shadow-sm pointer-events-auto">
         <HelpCircle className="w-3.5 h-3.5 text-gold-400 flex-shrink-0" />
@@ -42,7 +42,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
 
       {/* Main Single-line Responsive Floating Capsule - Always Centered, Never Crops */}
       <div className="pointer-events-auto w-auto max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-2rem)] flex justify-center">
-        <div className="bg-dark-900/95 backdrop-blur-2xl border border-dark-600/40 rounded-2xl shadow-2xl shadow-black/90 p-1 sm:p-2 flex items-center gap-1.5 sm:gap-2.5 flex-nowrap">
+        <div className="print-controls-capsule bg-dark-900/95 backdrop-blur-2xl border border-dark-600/40 rounded-2xl shadow-2xl shadow-black/90 p-1 sm:p-2 flex items-center gap-1.5 sm:gap-2.5 flex-nowrap">
           
           {/* Section 1: Page Navigation */}
           <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
@@ -59,7 +59,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
               <ChevronLeft className="w-4 h-4" />
             </button>
 
-            <div className="px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl bg-dark-800/90 border border-dark-700/60 text-center min-w-[62px] sm:min-w-[88px]">
+            <div className="print-ctl-page px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl bg-dark-800/90 border border-dark-700/60 text-center min-w-[62px] sm:min-w-[88px]">
               <span className="text-[8px] sm:text-[9px] text-dark-400 uppercase font-semibold tracking-wider block leading-tight hidden xs:block">
                 Feuillet
               </span>
@@ -105,7 +105,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
             </div>
 
             {/* Presets: Compact on mobile, labeled on desktop */}
-            <div className="flex items-center bg-dark-800/90 p-0.5 rounded-lg sm:rounded-xl border border-dark-700/60">
+            <div className="print-ctl-presets flex items-center bg-dark-800/90 p-0.5 rounded-lg sm:rounded-xl border border-dark-700/60">
               <button
                 onClick={() => onUpdateSettings({ openAngle: 0 })}
                 className={`px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-[11px] rounded-md sm:rounded-lg transition-all ${
@@ -148,7 +148,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
           <button
             type="button"
             onClick={onCenterInView}
-            className="p-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl text-dark-300 hover:text-gold-400 hover:bg-dark-800 transition-all flex items-center gap-1.5 text-xs font-semibold flex-shrink-0"
+            className="print-ctl-recenter p-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl text-dark-300 hover:text-gold-400 hover:bg-dark-800 transition-all flex items-center gap-1.5 text-xs font-semibold flex-shrink-0"
             title="Recentrer le livre dans le viewport (Center in View)"
           >
             <Focus className="w-3.5 h-3.5 text-gold-400" />
@@ -159,7 +159,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
           <button
             type="button"
             onClick={() => onUpdateSettings({ autoRotate: !settings.autoRotate })}
-            className={`p-1 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-xl transition-all flex items-center gap-1 text-xs font-semibold flex-shrink-0 ${
+            className={`print-ctl-rotate p-1 sm:px-2 sm:py-1.5 rounded-lg sm:rounded-xl transition-all flex items-center gap-1 text-xs font-semibold flex-shrink-0 ${
               settings.autoRotate
                 ? 'bg-gold-400/20 text-gold-400 border border-gold-400/40 shadow-sm'
                 : 'text-dark-400 hover:text-dark-200 hover:bg-dark-800'

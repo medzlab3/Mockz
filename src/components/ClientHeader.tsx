@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
 import {
-  BookOpen,
-  Sparkles,
   CheckCircle2,
-  Maximize,
-  Minimize,
-  MessageSquare,
   FileCheck,
+  Focus,
+  Maximize,
+  MessageSquare,
+  Minimize,
   RefreshCw,
-  Focus
+  Sparkles
 } from 'lucide-react';
 import { BookSettings, FORMAT_DIMENSIONS, BATApproval } from '../types';
 
@@ -33,15 +32,21 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
   onOpenBATModal,
   onRefresh,
   onCenterInView,
-  isRefreshing = false,
+  isRefreshing = false
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+      document.documentElement
+        .requestFullscreen()
+        .then(() => setIsFullscreen(true))
+        .catch(() => {});
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      document
+        .exitFullscreen()
+        .then(() => setIsFullscreen(false))
+        .catch(() => {});
     }
   };
 
@@ -52,139 +57,161 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
 
   const finishShort = (finish: string) => {
     switch (finish) {
-      case 'matte': return 'Couché Mat';
-      case 'glossy': return 'Couché Brillant';
-      case 'kraft': return 'Kraft';
-      case 'textured': return 'Vergé';
-      default: return finish;
+      case 'matte':
+        return 'Couché Mat';
+      case 'glossy':
+        return 'Couché Brillant';
+      case 'kraft':
+        return 'Kraft';
+      case 'textured':
+        return 'Vergé';
+      default:
+        return finish;
     }
   };
 
+  const approved = Boolean(batApproval?.approved);
+
   return (
-    <header className="h-14 sm:h-16 border-b border-dark-700/60 bg-dark-900/95 backdrop-blur-xl px-3 sm:px-6 flex items-center justify-between z-20 select-none">
-      {/* Brand & Project Info */}
-      <div className="flex items-center gap-2.5 sm:gap-3">
-        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-gold-500 to-gold-400 flex items-center justify-center shadow-lg shadow-gold-500/20 text-dark-950 font-black">
-          <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-dark-950" />
-        </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-base sm:text-lg tracking-tight text-dark-50">Mockz</span>
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-              Aperçu Client • BAT
-            </span>
+    <>
+      <header className="cs-head pc-head">
+        <div className="cs-brand">
+          <span className="cs-logo" aria-hidden="true">
+            M
+          </span>
+          <div className="cs-title-block">
+            <span className="cs-eyebrow">{approved ? 'BAT validé' : 'Aperçu client'}</span>
+            <h1 className="cs-title">Mockz Print</h1>
+            <p className="cs-sub">Maquette 3D · validation avant impression</p>
           </div>
-          <p className="text-[11px] text-dark-400 hidden md:block">
-            Présentation interactive 3D &amp; validation avant impression
-          </p>
         </div>
-      </div>
 
-      {/* Center Print Specs for the Client (Desktop) */}
-      <div className="hidden xl:flex items-center gap-2 bg-dark-800/90 px-3.5 py-1.5 rounded-xl border border-dark-700/60 shadow-inner">
-        <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-        <span className="text-xs text-dark-300 font-medium">Spécifications :</span>
-        <span className="text-xs font-bold text-dark-100">
-          {(FORMAT_DIMENSIONS[settings.format] || FORMAT_DIMENSIONS.a5).label.split('(')[0].trim()}
-        </span>
-        <span className="text-dark-600">•</span>
-        <span className="text-xs text-dark-200">
-          Couv: <strong className="text-gold-400 font-mono">{coverWeight}g</strong> {finishShort(coverFinish)}
-        </span>
-        {settings.pageCount > 4 && (
-          <>
-            <span className="text-dark-600">•</span>
-            <span className="text-xs text-dark-200">
-              Int.: <strong className="text-gold-400 font-mono">{insideWeight}g</strong> {finishShort(insideFinish)}
-            </span>
-          </>
-        )}
-        <span className="text-dark-600">•</span>
-        <span className="text-xs font-mono text-dark-300">
-          {settings.pageCount} volets
-        </span>
-      </div>
+        <div className="pc-specs">
+          <Sparkles aria-hidden="true" />
+          <span className="pc-specs-strong">
+            {(FORMAT_DIMENSIONS[settings.format] || FORMAT_DIMENSIONS.a5).label
+              .split('(')[0]
+              .trim()}
+          </span>
+          <span className="pc-specs-sep">·</span>
+          <span>
+            Couv. <b>{coverWeight}g</b> {finishShort(coverFinish)}
+          </span>
+          {settings.pageCount > 4 && (
+            <>
+              <span className="pc-specs-sep">·</span>
+              <span>
+                Int. <b>{insideWeight}g</b> {finishShort(insideFinish)}
+              </span>
+            </>
+          )}
+          <span className="pc-specs-sep">·</span>
+          <span>{settings.pageCount} volets</span>
+        </div>
 
-      {/* Right Actions: Refresh, Paper finishes, Comments, BAT Validation, Fullscreen */}
-      <div className="flex items-center gap-2 sm:gap-2.5">
-        {/* Actualiser la maquette (pour charger les modifs directes du studio) */}
+        <div className="cs-head-actions">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="cs-icon"
+            title="Actualiser pour charger les dernières modifications"
+            aria-label="Actualiser la maquette"
+          >
+            <RefreshCw className={isRefreshing ? 'animate-spin' : undefined} aria-hidden="true" />
+          </button>
+
+          {onCenterInView && (
+            <button
+              type="button"
+              onClick={onCenterInView}
+              className="cs-icon cs-hide-sm"
+              title="Recentrer le livre dans l’écran"
+              aria-label="Recentrer la vue"
+            >
+              <Focus aria-hidden="true" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenFinishesModal}
+            className="cs-pill cs-hide-sm"
+            title="Tester les finitions et choisir le papier"
+          >
+            <Sparkles aria-hidden="true" />
+            Papiers &amp; finitions
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCommentsModal}
+            className="cs-pill cs-hide-sm"
+            title="Laisser un commentaire ou une remarque"
+            aria-label={`Commentaires${commentsCount > 0 ? `, ${commentsCount}` : ''}`}
+          >
+            <MessageSquare aria-hidden="true" />
+            Commenter
+            {commentsCount > 0 && <b className="cs-count">{commentsCount}</b>}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenBATModal}
+            className={approved ? 'cs-pill is-ok cs-hide-sm' : 'cs-primary cs-hide-sm'}
+            title="Valider le bon à tirer"
+          >
+            {approved ? <FileCheck aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+            {approved ? 'BAT validé' : 'Valider le BAT'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="cs-icon"
+            title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+            aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+          >
+            {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Actions mobile avec libellés visibles */}
+      <div className="pc-mobile-bar" role="group" aria-label="Actions de validation">
         <button
+          type="button"
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-dark-800 hover:bg-dark-750 text-dark-200 hover:text-gold-400 border border-dark-750 hover:border-gold-400/40 transition-all shadow-sm active:scale-95 disabled:opacity-50"
-          title="Actualiser pour charger les dernières modifications apportées par le studio"
+          className="pc-mobile-btn"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-gold-400' : ''}`} />
-          <span className="hidden sm:inline">Actualiser</span>
+          <RefreshCw className={isRefreshing ? 'animate-spin' : undefined} aria-hidden="true" />
+          Actualiser
         </button>
-
-        {/* Recentrer la vue (Center in View) */}
         {onCenterInView && (
-          <button
-            onClick={onCenterInView}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-dark-800 hover:bg-dark-750 text-dark-200 hover:text-gold-400 border border-dark-750 hover:border-gold-400/40 transition-all shadow-sm active:scale-95"
-            title="Recentrer le livre dans l'écran (Center in View)"
-          >
-            <Focus className="w-3.5 h-3.5 text-gold-400" />
-            <span className="hidden md:inline">Recentrer</span>
+          <button type="button" onClick={onCenterInView} className="pc-mobile-btn">
+            <Focus aria-hidden="true" />
+            Recentrer
           </button>
         )}
-
-        {/* Choix Papier & Finitions pour le client */}
-        <button
-          onClick={onOpenFinishesModal}
-          className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-dark-800 hover:bg-dark-750 text-gold-400 border border-gold-400/30 transition-all shadow-sm active:scale-95"
-          title="Tester les finitions et choisir le papier"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-          <span className="hidden sm:inline">Papiers &amp; Finitions</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-gold-400/15 text-gold-400 font-mono hidden md:inline">
-            {coverWeight}g
-          </span>
+        <button type="button" onClick={onOpenFinishesModal} className="pc-mobile-btn">
+          <Sparkles aria-hidden="true" />
+          Finitions
         </button>
-
-        {/* Commentaires / Retours */}
-        <button
-          onClick={onOpenCommentsModal}
-          className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-dark-800 hover:bg-dark-750 text-dark-200 hover:text-gold-400 border border-dark-750 hover:border-gold-400/40 transition-all shadow-sm active:scale-95"
-          title="Laisser un commentaire ou une remarque"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Commentaires</span>
-          {commentsCount > 0 && (
-            <span className="w-4 h-4 rounded-full bg-gold-400 text-dark-950 font-mono text-[9px] font-bold flex items-center justify-center">
-              {commentsCount}
-            </span>
-          )}
+        <button type="button" onClick={onOpenCommentsModal} className="pc-mobile-btn">
+          <MessageSquare aria-hidden="true" />
+          Commenter
+          {commentsCount > 0 && <b className="cs-count">{commentsCount}</b>}
         </button>
-
-        {/* Validation BAT */}
         <button
+          type="button"
           onClick={onOpenBATModal}
-          className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 ${
-            batApproval?.approved
-              ? 'bg-emerald-600 text-white shadow-emerald-600/30 ring-2 ring-emerald-400/50'
-              : 'bg-emerald-500 hover:bg-emerald-400 text-dark-950 shadow-emerald-500/20'
-          }`}
-          title="Valider le Bon À Tirer (BAT)"
+          className={`pc-mobile-btn ${approved ? 'is-ok' : 'is-main'}`}
         >
-          {batApproval?.approved ? (
-            <FileCheck className="w-4 h-4" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4" />
-          )}
-          <span>{batApproval?.approved ? 'BAT Validé ✓' : 'Valider le BAT'}</span>
-        </button>
-
-        {/* Fullscreen Toggle */}
-        <button
-          onClick={toggleFullscreen}
-          className="p-2 rounded-xl text-dark-400 hover:text-dark-100 bg-dark-800 hover:bg-dark-750 transition-colors border border-dark-700/60"
-          title="Plein écran"
-        >
-          {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+          {approved ? <FileCheck aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+          {approved ? 'BAT validé' : 'Valider le BAT'}
         </button>
       </div>
-    </header>
+    </>
   );
 };
