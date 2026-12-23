@@ -31,6 +31,8 @@ interface TourPanelProps {
   onStopTour: () => void;
   tourActive: boolean;
   onApplyView: (view: SavedView) => void;
+  /** Intégré dans Présenter : masque l'en-tête Visite pour éviter le doublon. */
+  bare?: boolean;
 }
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -41,7 +43,8 @@ export const TourPanel: React.FC<TourPanelProps> = ({
   onStartTour,
   onStopTour,
   tourActive,
-  onApplyView
+  onApplyView,
+  bare = false
 }) => {
   const rv = resolveVenue(project.venue);
   const waypoints = project.tour.waypoints;
@@ -232,24 +235,26 @@ export const TourPanel: React.FC<TourPanelProps> = ({
 
   return (
     <div className="flex flex-col">
-      <SidebarHeader
-        eyebrow="Visite"
-        title="Vues & parcours"
-        description="Tracez un parcours POV sur le plan, puis prévisualisez-le comme un client."
-        action={
-          waypoints.length > 0 ? (
-            <button
-              type="button"
-              onClick={clearTour}
-              title="Effacer tous les points du parcours"
-              className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-red-500/40 hover:text-red-400"
-            >
-              <Trash2 className="h-3 w-3" />
-              Effacer
-            </button>
-          ) : undefined
-        }
-      />
+      {!bare && (
+        <SidebarHeader
+          eyebrow="Présenter"
+          title="Vues & parcours"
+          description="Tracez un parcours POV sur le plan, puis prévisualisez-le comme un client."
+          action={
+            waypoints.length > 0 ? (
+              <button
+                type="button"
+                onClick={clearTour}
+                title="Effacer tous les points du parcours"
+                className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-red-500/40 hover:text-red-400"
+              >
+                <Trash2 className="h-3 w-3" />
+                Effacer
+              </button>
+            ) : undefined
+          }
+        />
+      )}
 
       <div className="space-y-3 px-4 pb-4 pt-4">
         {/* Plan du parcours */}

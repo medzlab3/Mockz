@@ -45,6 +45,7 @@ import { CHECKER_STYLE, getWallLabel } from './uiStyles';
 import { Collapsible } from './Collapsible';
 import { ColorField } from './ColorField';
 import { AssetPickerModal } from './AssetPickerModal';
+import { ConfirmDialog } from './ConfirmDialog';
 import { SidebarHeader } from './SidebarHeader';
 
 // ─────────────────────────────────────────────────────────────
@@ -587,6 +588,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const svgInputRef = useRef<HTMLInputElement>(null);
   const [svgBusy, setSvgBusy] = useState(false);
   const [logoPickerOpen, setLogoPickerOpen] = useState(false);
+  const [resetConfirm, setResetConfirm] = useState(false);
   // Accordéon exclusif : une seule section ouverte dans l'onglet Espace
   const [openSection, setOpenSection] = useState<'space' | 'doors' | 'finish' | null>('space');
   const sectionToggle = (id: 'space' | 'doors' | 'finish') => () =>
@@ -734,12 +736,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         action={
           <button
             type="button"
-            onClick={() =>
-              onReplaceVenue({
-                ...DEFAULT_VENUE,
-                doors: DEFAULT_VENUE.doors.map((d) => ({ ...d }))
-              })
-            }
+            onClick={() => setResetConfirm(true)}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
             title="Réinitialiser l'espace"
           >
@@ -1332,6 +1329,20 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         </Collapsible>
       </div>
 
+      <ConfirmDialog
+        open={resetConfirm}
+        title="Réinitialiser l’espace ?"
+        description="La forme, les dimensions et les entrées reviennent aux valeurs de départ. Les panneaux existants sont réajustés sur la nouvelle forme. Vous pourrez annuler avec ⌘Z."
+        cancelLabel="Garder mon espace"
+        confirmLabel="Réinitialiser"
+        onConfirm={() =>
+          onReplaceVenue({
+            ...DEFAULT_VENUE,
+            doors: DEFAULT_VENUE.doors.map((d) => ({ ...d }))
+          })
+        }
+        onClose={() => setResetConfirm(false)}
+      />
       <AssetPickerModal
         open={logoPickerOpen}
         assets={assets}

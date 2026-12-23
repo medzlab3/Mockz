@@ -1,26 +1,30 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Box,
   Check,
   Cloud,
-  Download,
   Eye,
-  Film,
   FolderOpen,
+  Images,
   Loader2,
   Redo2,
   Share2,
-  Undo2
+  Undo2,
+  X
 } from 'lucide-react';
+import '../styles/space-shell.css';
 import { useSpaceProject } from './state/projectStore';
 import { useSpaceAssets } from './state/assetsStore';
 import { useWorkspaceCloudSync } from './state/useWorkspaceSync';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
-import { SpaceSidebar, SidebarTab } from './components/SpaceSidebar';
+import { SetupWizard } from './components/SetupWizard';
+import { PanelsPanel } from './components/PanelsPanel';
+import { ElementsPanel, SelectedElement } from './components/ElementsPanel';
+import { AssetsPanel } from './components/AssetsPanel';
+import { PresentPanel } from './components/PresentPanel';
 import { ViewsBar } from './components/ViewsBar';
 import { TourHud } from './components/TourHud';
 import { TourLiveState } from './scene/TourController';
-import { getViewLabel, StudioView, ViewKind } from './geometry/views';
+import { StudioView, ViewKind } from './geometry/views';
 import { resolveVenue } from './geometry/room';
 import {
   SceneEntity,
@@ -30,7 +34,6 @@ import {
   SavedView
 } from './types';
 import { SpaceShareModal } from './components/SpaceShareModal';
-import { SelectedElement } from './components/ElementsPanel';
 import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
@@ -38,6 +41,15 @@ import {
   findPanelInRuns,
   totalPanelCount
 } from './geometry/panels';
+
+type StudioStep = 'espace' | 'habiller' | 'amenager' | 'presenter';
+
+const STUDIO_STEPS: Array<{ id: StudioStep; num: string; label: string }> = [
+  { id: 'espace', num: '01', label: 'Espace' },
+  { id: 'habiller', num: '02', label: 'Habiller' },
+  { id: 'amenager', num: '03', label: 'Aménager' },
+  { id: 'presenter', num: '04', label: 'Présenter' }
+];
 
 const fmt = (value: number, decimals = 2) =>
   value.toLocaleString('fr-FR', {
@@ -74,7 +86,8 @@ export const SpaceStudio: React.FC = () => {
 
   const canvasRef = useRef<SpaceCanvasHandle>(null);
   const [viewKind, setViewKind] = useState<StudioView>('perspective');
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('space');
+  const [step, setStep] = useState<StudioStep>('espace');
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
   const [tourState, setTourState] = useState<TourLiveState | null>(null);
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
@@ -118,6 +131,16 @@ export const SpaceStudio: React.FC = () => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, []);
+
+  // Fermer la bibliothèque avec Échap
+  useEffect(() => {
+    if (!libraryOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLibraryOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [libraryOpen]);
 
   // Si le panneau sélectionné disparaît (suppression, undo, changement de forme)
   useEffect(() => {
@@ -216,7 +239,7 @@ export const SpaceStudio: React.FC = () => {
   // ── Parcours POV ──────────────────────────────────────────
   const handleStartTour = useCallback(() => {
     if (project.tour.waypoints.length === 0) {
-      setSidebarTab('tour');
+      setStep('presenter');
       showToast('Ajoutez au moins un point au parcours');
       return;
     }
@@ -279,7 +302,7 @@ export const SpaceStudio: React.FC = () => {
     setSelectedPanelId(id);
     if (id) {
       setSelectedElement(null);
-      setSidebarTab('panels');
+      setStep('habiller');
     }
   }, []);
 
@@ -287,7 +310,7 @@ export const SpaceStudio: React.FC = () => {
     setSelectedElement(el);
     if (el) {
       setSelectedPanelId(null);
-      setSidebarTab('elements');
+      setStep('amenager');
     }
   }, []);
 
@@ -300,11 +323,11 @@ export const SpaceStudio: React.FC = () => {
     if (ent.type === 'panel') {
       setSelectedPanelId(ent.id);
       setSelectedElement(null);
-      setSidebarTab('panels');
+      setStep('habiller');
     } else {
       setSelectedElement({ type: ent.type, id: ent.id });
       setSelectedPanelId(null);
-      setSidebarTab('elements');
+      setStep('amenager');
     }
   }, []);
 
@@ -406,7 +429,7 @@ export const SpaceStudio: React.FC = () => {
           runs: assignAssetsFromPanel(prev.runs, panelId, ids, face)
         }));
         setSelectedPanelId(panelId);
-        setSidebarTab('panels');
+        setStep('habiller');
         showToast(
           metas.length > 1
             ? `${metas.length} visuels déposés à partir de ce panneau`
@@ -415,7 +438,7 @@ export const SpaceStudio: React.FC = () => {
               : 'Visuel déposé sur la face intérieure'
         );
       } else {
-        setSidebarTab('assets');
+        setLibraryOpen(true);
         showToast(
           metas.length > 1
             ? `${metas.length} visuels importés dans la bibliothèque`
@@ -432,93 +455,79 @@ export const SpaceStudio: React.FC = () => {
       : `${fmt(rv.width, 2)} × ${fmt(rv.depth, 2)} m`;
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-dark-950 font-sans text-dark-50">
+    <div className="space-shell flex h-full w-full flex-col overflow-hidden">
       {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed left-1/2 top-[68px] z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gold-400/25 bg-dark-850/95 px-3.5 py-2 text-[11px] font-semibold text-dark-100 shadow-2xl shadow-black/50 backdrop-blur-xl"
-        >
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-gold-400 text-dark-950">
-            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+        <div role="status" aria-live="polite" className="mz-toast">
+          <span className="mz-toast-dot" aria-hidden="true">
+            <Check strokeWidth={3} />
           </span>
           {toast}
         </div>
       )}
 
-      {/* Header */}
-      <header className="z-20 flex h-14 flex-shrink-0 select-none items-center justify-between gap-3 border-b border-dark-800/80 bg-dark-900/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              window.location.href = homeHref;
-            }}
-            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-gold-500 to-gold-400 text-dark-950 shadow-lg shadow-gold-500/20 transition-transform hover:scale-105 active:scale-95"
-            title="Retour à l'accueil — changer de studio"
-            aria-label="Retour à l'accueil Mockz"
-          >
-            <Box className="h-4 w-4 text-dark-950" />
-          </button>
-          <a
-            href={`${homeHref}?app=space`}
-            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-dark-800 bg-dark-900/60 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:hidden"
-            title="Mes projets — changer de client"
-            aria-label="Mes projets"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-          </a>
-          <div className="min-w-0" title={project.clientName ? `${project.name} · ${project.clientName}` : project.name}>
-            <div className="flex items-baseline gap-2">
-              <span className="truncate text-[17px] font-black leading-tight tracking-tight text-dark-50">
-                Mockz Espace
-              </span>
-              <span className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-dark-400 sm:inline">
-                Studio 3D
-              </span>
-            </div>
-            <p className="mt-0.5 hidden truncate text-[11px] leading-tight text-dark-400 sm:block">
-              <span className="font-semibold text-dark-200">{project.name}</span>
-              {project.clientName ? ` · ${project.clientName}` : ''} ·{' '}
-              {tourState ? 'Parcours POV' : getViewLabel(viewKind)} · {fmt(rv.area, 1)} m² ·{' '}
-              {dimsLabel}
-              {panelCount > 0 ? ` · ${panelCount} panneaux` : ''}
-            </p>
-          </div>
+      {/* Barre supérieure */}
+      <header className="mz-topbar">
+        <button
+          type="button"
+          onClick={() => {
+            window.location.href = homeHref;
+          }}
+          className="mz-logo"
+          title="Retour à l'accueil, changer de studio"
+          aria-label="Retour à l'accueil Mockz"
+        >
+          <span aria-hidden="true">M</span>
+        </button>
+        <div className="mz-brand">
+          <span className="mz-wordmark">Mockz</span>
+          <span className="mz-product">Espace</span>
+        </div>
+        <div
+          className="mz-proj"
+          title={project.clientName ? `${project.name} · ${project.clientName}` : project.name}
+        >
+          <span className="mz-proj-name">{project.name}</span>
+          <span className="mz-proj-meta">
+            {project.clientName ? `${project.clientName} · ` : ''}
+            {fmt(rv.area, 1)} m² · {dimsLabel}
+            {panelCount > 0 ? ` · ${panelCount} panneaux` : ''}
+          </span>
         </div>
 
-        <div className="flex flex-shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="mz-top-actions">
           <a
             href={`${homeHref}?app=space`}
-            title="Mes projets — changer de client"
+            className="mz-project-link"
+            title="Mes projets, changer de client"
             aria-label="Mes projets"
-            className="hidden h-9 items-center gap-1.5 rounded-xl border border-dark-800 bg-dark-900/60 px-2.5 text-xs font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:flex"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Mes projets</span>
+            <FolderOpen aria-hidden="true" />
+            <span>Mes projets</span>
           </a>
-          <div className="hidden items-center gap-0.5 rounded-xl border border-dark-800 bg-dark-900/60 p-0.5 sm:flex">
+
+          <div className="mz-hist">
             <button
               type="button"
               onClick={undo}
               disabled={!canUndo}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-dark-300 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-dark-300"
+              className="mz-icon-btn"
               title="Annuler (⌘Z)"
               aria-label="Annuler"
             >
-              <Undo2 className="h-3.5 w-3.5" />
+              <Undo2 aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={redo}
               disabled={!canRedo}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-dark-300 transition-colors hover:bg-dark-800 hover:text-gold-400 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-dark-300"
+              className="mz-icon-btn"
               title="Rétablir (⇧⌘Z)"
               aria-label="Rétablir"
             >
-              <Redo2 className="h-3.5 w-3.5" />
+              <Redo2 aria-hidden="true" />
             </button>
           </div>
+
           {cloudSync.profile ? (
             <button
               type="button"
@@ -527,20 +536,16 @@ export const SpaceStudio: React.FC = () => {
               }}
               title={
                 cloudSync.error ||
-                `Espace cloud « ${cloudSync.profile.name} » — cliquer pour synchroniser`
+                `Espace cloud « ${cloudSync.profile.name} », cliquer pour synchroniser`
               }
-              className={`hidden items-center gap-1.5 px-1 text-[10px] font-medium transition-colors xl:flex ${
-                cloudSync.status === 'error'
-                  ? 'text-amber-300 hover:text-amber-200'
-                  : 'text-dark-400 hover:text-gold-400'
-              }`}
+              className="mz-cloud"
             >
               {cloudSync.status === 'syncing' ? (
-                <Loader2 className="h-3 w-3 animate-spin text-gold-400" />
+                <Loader2 className="animate-spin" aria-hidden="true" />
               ) : cloudSync.status === 'error' ? (
-                <Cloud className="h-3 w-3" />
+                <Cloud aria-hidden="true" />
               ) : (
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
+                <span className="mz-cloud-dot" aria-hidden="true" />
               )}
               {cloudSync.status === 'syncing'
                 ? 'Synchro cloud…'
@@ -550,81 +555,66 @@ export const SpaceStudio: React.FC = () => {
             </button>
           ) : (
             <span
-              className="hidden items-center gap-1.5 px-1 text-[10px] font-medium text-dark-400 xl:flex"
+              className="mz-cloud"
               title="Le brouillon est enregistré automatiquement sur cet appareil"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
+              <span className="mz-cloud-dot" aria-hidden="true" />
               Enregistré
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => setLibraryOpen(true)}
+            className="mz-icon-btn mz-hide-sm"
+            title="Bibliothèque de visuels"
+            aria-label="Bibliothèque de visuels"
+          >
+            <Images aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={handlePreviewClient}
-            title="Aperçu client (brouillon local, sans publier)"
+            title="Aperçu client du brouillon, sans publier"
             aria-label="Aperçu client du brouillon"
-            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-dark-800 bg-dark-900/60 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 sm:flex"
+            className="mz-icon-btn mz-hide-sm"
           >
-            <Eye className="h-3.5 w-3.5" />
+            <Eye aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => setVideoOpen(true)}
-            title="Exporter une vidéo (plusieurs vues)"
-            aria-label="Exporter une vidéo"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-dark-800 bg-dark-900/60 text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-          >
-            <Film className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleExport}
-            title="Exporter la vue en PNG"
-            aria-label="Exporter PNG"
-            className="flex h-9 items-center gap-1.5 rounded-xl border border-dark-800 bg-dark-900/60 px-2.5 text-xs font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400 md:px-3"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Exporter PNG</span>
-          </button>
+
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            title="Publier & partager le lien client"
-            className="flex h-9 items-center gap-1.5 rounded-xl bg-gold-400 px-2.5 text-xs font-bold text-dark-950 shadow-lg shadow-gold-500/20 transition-all hover:bg-gold-300 active:scale-95 sm:px-4"
+            title="Publier et partager le lien client"
+            className="mz-primary"
           >
-            <Share2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Partager</span>
+            <Share2 aria-hidden="true" />
+            Partager
           </button>
         </div>
       </header>
 
-      {/* Body */}
-      <div className="flex min-h-0 flex-1 flex-col-reverse overflow-hidden lg:flex-row">
-        {/* Sidebar */}
-        <aside className="custom-scrollbar max-h-[46vh] w-full flex-shrink-0 overflow-y-auto border-t border-dark-800/80 bg-dark-900/70 lg:h-full lg:max-h-none lg:w-[372px] lg:border-r lg:border-t-0">
-          <SpaceSidebar
-            tab={sidebarTab}
-            onTabChange={setSidebarTab}
-            project={project}
-            updateVenue={updateVenue}
-            replaceVenue={replaceVenue}
-            updateProject={updateProject}
-            mutateProject={mutateProject}
-            assetData={assetData}
-            importFiles={importFiles}
-            removeAsset={removeAsset}
-            selectedPanelId={selectedPanelId}
-            onSelectPanel={handleSelectPanel}
-            selectedElement={selectedElement}
-            onSelectElement={handleSelectElement}
-            onStartTour={handleStartTour}
-            onStopTour={handleStopTour}
-            tourActive={!!tourState}
-            onApplyView={handleApplySavedView}
-          />
-        </aside>
+      {/* Coque : rail des temps, scène, inspecteur */}
+      <div className="mz-shell-body">
+        <nav className="mz-rail" aria-label="Étapes du studio">
+          {STUDIO_STEPS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="mz-step"
+              aria-current={step === item.id ? 'step' : undefined}
+              aria-label={`Étape ${Number(item.num)} sur 4, ${item.label}`}
+              onClick={() => setStep(item.id)}
+            >
+              <span className="mz-step-num" aria-hidden="true">
+                {item.num}
+              </span>
+              <span className="mz-step-label">{item.label}</span>
+            </button>
+          ))}
+        </nav>
 
-        {/* Canvas 3D */}
-        <main className="relative min-h-0 flex-1">
+        <main className="mz-stage" aria-label="Scène 3D">
           <SpaceCanvas
             ref={canvasRef}
             venue={venue}
@@ -650,20 +640,18 @@ export const SpaceStudio: React.FC = () => {
             onTourState={setTourState}
           />
 
-          {/* Dimensions badge */}
           {!tourState && (
-            <div className="pointer-events-none absolute left-3 top-3 z-10 hidden items-center gap-2 rounded-xl border border-dark-800/80 bg-dark-900/80 px-2.5 py-1.5 text-[10px] font-medium text-dark-300 shadow-lg backdrop-blur-xl sm:left-4 sm:top-4 sm:flex">
-              <span className="font-mono font-bold text-gold-400">{fmt(rv.area, 1)} m²</span>
-              <span className="h-3 w-px bg-dark-700" />
-              <span className="font-mono text-dark-200">{dimsLabel}</span>
-              <span className="h-3 w-px bg-dark-700" />
-              <span className="font-mono text-dark-400">H {fmt(rv.wallHeight, 2)} m</span>
+            <div className="mz-dims">
+              <span className="mz-dims-area">{fmt(rv.area, 1)} m²</span>
+              <span className="mz-dims-sep" aria-hidden="true" />
+              <span>{dimsLabel}</span>
+              <span className="mz-dims-sep" aria-hidden="true" />
+              <span>H {fmt(rv.wallHeight, 2)} m</span>
             </div>
           )}
 
-          {/* Vues */}
           {!tourState && (
-            <div className="absolute right-3 top-3 z-10 sm:right-4 sm:top-4">
+            <div className="mz-viewswrap">
               <ViewsBar
                 active={viewKind}
                 activeSavedId={activeSavedId}
@@ -676,7 +664,6 @@ export const SpaceStudio: React.FC = () => {
             </div>
           )}
 
-          {/* HUD Parcours POV */}
           {tourState && (
             <TourHud
               state={tourState}
@@ -691,23 +678,106 @@ export const SpaceStudio: React.FC = () => {
             />
           )}
 
-          {/* Hint */}
           {!tourState && (
-            <>
-              <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden items-center gap-1.5 rounded-full border border-dark-800/70 bg-dark-900/75 px-3 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:flex">
-                <span className="font-semibold text-dark-300">Clic</span> sélectionner
-                <span className="text-dark-600">·</span>
-                <span className="font-semibold text-dark-300">Glisser</span> orbiter
-                <span className="text-dark-600">·</span>
-                <span className="font-semibold text-dark-300">Molette</span> zoomer
-              </div>
-              <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full border border-dark-800/70 bg-dark-900/75 px-3 py-1.5 text-[10px] text-dark-400 backdrop-blur-md sm:hidden">
-                Glissez pour explorer
-              </div>
-            </>
+            <div className="mz-hint">
+              <b>Clic</b> sélectionner
+              <span className="mz-hint-sep">·</span>
+              <b>Glisser</b> orbiter
+              <span className="mz-hint-sep">·</span>
+              <b>Molette</b> zoomer
+            </div>
           )}
         </main>
+
+        <aside className="mz-inspector" aria-label="Inspecteur de l'étape en cours">
+          <div className="mz-inspector-scroll custom-scrollbar">
+            <div className="mz-inspector-inner" key={step}>
+              {step === 'espace' && (
+                <SetupWizard
+                  venue={project.venue}
+                  ambience={project.ambience}
+                  assets={project.assets}
+                  assetData={assetData}
+                  importFiles={importFiles}
+                  onVenue={updateVenue}
+                  onReplaceVenue={replaceVenue}
+                  onAmbience={(ambience) => updateProject({ ambience })}
+                />
+              )}
+              {step === 'habiller' && (
+                <PanelsPanel
+                  project={project}
+                  mutateProject={mutateProject}
+                  assetData={assetData}
+                  importFiles={importFiles}
+                  selectedPanelId={selectedPanelId}
+                  onSelectPanel={handleSelectPanel}
+                />
+              )}
+              {step === 'amenager' && (
+                <ElementsPanel
+                  project={project}
+                  mutateProject={mutateProject}
+                  assetData={assetData}
+                  importFiles={importFiles}
+                  selectedElement={selectedElement}
+                  onSelectElement={handleSelectElement}
+                />
+              )}
+              {step === 'presenter' && (
+                <PresentPanel
+                  project={project}
+                  mutateProject={mutateProject}
+                  onStartTour={handleStartTour}
+                  onStopTour={handleStopTour}
+                  tourActive={!!tourState}
+                  onApplyView={handleApplySavedView}
+                  onShare={() => setShareOpen(true)}
+                  onPreview={handlePreviewClient}
+                  onExportPng={handleExport}
+                  onExportVideo={() => setVideoOpen(true)}
+                  onOpenLibrary={() => setLibraryOpen(true)}
+                />
+              )}
+            </div>
+          </div>
+        </aside>
       </div>
+
+      {libraryOpen && (
+        <div
+          className="mz-modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setLibraryOpen(false);
+          }}
+        >
+          <div
+            className="mz-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bibliothèque de visuels"
+          >
+            <button
+              type="button"
+              className="mz-icon-btn mz-modal-close"
+              aria-label="Fermer la bibliothèque"
+              onClick={() => setLibraryOpen(false)}
+            >
+              <X aria-hidden="true" />
+            </button>
+            <div className="mz-modal-body">
+              <AssetsPanel
+                project={project}
+                mutateProject={mutateProject}
+                assetData={assetData}
+                importFiles={importFiles}
+                removeAsset={removeAsset}
+                selectedPanelId={selectedPanelId}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <SpaceShareModal
         open={shareOpen}

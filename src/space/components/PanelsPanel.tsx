@@ -58,6 +58,7 @@ import { DEMO_VENUE, buildDemoVisuals } from '../demo';
 import { NumberField, fmtNumber } from './NumberField';
 import { CHECKER_STYLE, getWallLabel, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 
@@ -93,6 +94,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
   const [pickerFace, setPickerFace] = useState<PanelFace>('inner');
   const [importing, setImporting] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [demoConfirm, setDemoConfirm] = useState(false);
   const [sizeScope, setSizeScope] = useState<'wall' | 'all'>('wall');
   // Accordéon exclusif : une seule section ouverte sous la bande de panneaux
   const [openSection, setOpenSection] = useState<
@@ -465,7 +467,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         action={
           <button
             type="button"
-            onClick={loadDemo}
+            onClick={() => setDemoConfirm(true)}
             disabled={demoBusy}
             title="Charger un exemple visuel complet"
             className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
@@ -1233,6 +1235,17 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         onPick={assignAssetToPickerFace}
         onClose={() => setPickerOpen(false)}
         onImport={handlePickerImport}
+      />
+      <ConfirmDialog
+        open={demoConfirm}
+        title="Remplacer l’espace par la démo ?"
+        description="La forme, les entrées, les panneaux et l’ambiance actuels seront remplacés par la démo visuelle. Vous pourrez annuler avec ⌘Z si besoin."
+        cancelLabel="Garder mon espace"
+        confirmLabel="Charger la démo"
+        onConfirm={() => {
+          void loadDemo();
+        }}
+        onClose={() => setDemoConfirm(false)}
       />
       {importing && (
         <div className="pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-dark-700 bg-dark-900/95 px-4 py-2 text-xs font-semibold text-gold-400 shadow-2xl">

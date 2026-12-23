@@ -48,7 +48,7 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
 }) => {
   return (
     <div
-      className="custom-scrollbar pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]"
+      className="custom-scrollbar mz-views pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]"
       role="toolbar"
       aria-label="Vues de la pièce"
     >

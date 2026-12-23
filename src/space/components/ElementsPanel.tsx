@@ -451,12 +451,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         type="button"
         title={spec.hint}
         onClick={() => addFurniture(kind)}
-        className="group flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-950/60 px-2.5 py-2 text-left transition-colors hover:border-gold-400/40 hover:bg-dark-900"
+        className="mz-lib-tile group"
       >
-        <Icon className="h-3.5 w-3.5 flex-shrink-0 text-gold-400" />
-        <span className="truncate text-[10px] font-semibold text-dark-200 group-hover:text-dark-50">
-          {spec.label}
+        <span className="mz-lib-art" aria-hidden="true">
+          <Icon />
         </span>
+        <span className="mz-lib-label">{spec.label}</span>
       </button>
     );
   };
@@ -561,21 +561,21 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           onToggle={() => toggleSection('library')}
         >
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">Mobilier</p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="mz-lib-grid">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'mobilier').map(renderKindCard)}
           </div>
 
           <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Scène &amp; figuration
           </p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="mz-lib-grid">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'scene').map(renderKindCard)}
           </div>
 
           <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Déco &amp; suspension
           </p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="mz-lib-grid">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'decor').map(
               renderKindCard
             )}
@@ -584,7 +584,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Circulation &amp; sol
           </p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="mz-lib-grid">
             {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'circulation').map(
               renderKindCard
             )}
@@ -593,17 +593,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
             Stand
           </p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="mz-lib-grid">
             <button
               type="button"
               title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
               onClick={addFreePanel}
-              className="group flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-950/60 px-2.5 py-2 text-left transition-colors hover:border-gold-400/40 hover:bg-dark-900"
+              className="mz-lib-tile group"
             >
-              <PanelsTopLeft className="h-3.5 w-3.5 flex-shrink-0 text-gold-400" />
-              <span className="truncate text-[10px] font-semibold text-dark-200 group-hover:text-dark-50">
-                Panneau libre
+              <span className="mz-lib-art" aria-hidden="true">
+                <PanelsTopLeft />
               </span>
+              <span className="mz-lib-label">Panneau libre</span>
             </button>
           </div>
           <p className="mt-2 text-[10px] leading-relaxed text-dark-400">

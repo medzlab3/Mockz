@@ -91,17 +91,19 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - **Sauvegarde locale automatique** par projet + flush sur fermeture de page : on peut quitter un client, ouvrir un autre projet et revenir sans perte. Aucun compte n’est nécessaire pour cet usage.
 - **Espace de travail cloud gratuit** (optionnel) : clé secrète de 20 caractères (formatée `ABCD-EFGH-…`) créée ou saisie pour retrouver les projets sur un autre appareil ; sync bidirectionnelle (projets + assets référencés) **pour Mockz Espace et Mockz Print avec la même clé** ; envoi automatique différé dans l’éditeur Espace (« Cloud à jour / Synchro cloud… / Cloud en attente »), fiche Print poussée après chaque auto-save ; tombstones pour propager les suppressions, déconnexion sans perte. Pas de mot de passe ni d’email transactionnel : zéro coût, zéro backend d’auth.
 
-### 3.8 UI / UX — règles appliquées
-- Dark chaud, or `#ffc300`, icônes Lucide, aucun emoji, textes français, micro-labels ≥ 10 px, focus visibles.
-- **Onglets latéraux (5)** : Espace · Panneaux · Éléments · Visuels · Visite (grille 5 colonnes sans badges, compteurs dans les en-têtes).
-- **Accordéons exclusifs partout où le contenu est long** : un seul volet ouvert à la fois ; ouverts = carte bordée or + en-tête or + barre latérale + chevron retourné ; fermés = titre + résumé d’une ligne. Sections :
-  - **Espace** : Espace / Entrées / Finitions.
-  - **Panneaux** : Taille des panneaux / Options du mur / Panneau N · Taille & forme / Matériau & bords / Visuel (sélectionner un panneau ouvre directement « Taille & forme » ; barre d’actions du panneau toujours visible au-dessus).
-  - **Éléments** : Ajouter un élément / Éléments placés / Options & marquage / Taille & position / Couleurs (sélectionner un élément ouvre directement options ou taille ; barre d’actions de l’élément au-dessus ; panneau libre : Taille & position / Forme, matière & visuels).
-  - **Visuels** : Bibliothèque repliable.
-  - **Visite** : Réglages du parcours / Vues enregistrées (exclusifs).
-- **ColorField unique partout** (Éléments Couleur principale/Accent, Espace Couleur de marque/texte) : **Noir**, **Blanc**, puis **pipette qui ouvre directement le sélecteur natif** (sur macOS/Chrome : nuancier + pipette + champ **HEX** intégré). Aucun panneau intermédiaire, aucun champ hex inline qui se coupe, aucune palette supplémentaire par appel.
-- Responsive audité à 1440 / 1024 / 390 / 360 px : `aside.scrollWidth === clientWidth`, `tablist.scrollWidth === clientWidth`, `documentElement.scrollWidth === innerWidth`.
+### 3.8 UI / UX — coque quatre temps et design system (étape 3)
+
+- **Direction visuelle retenue** : A · Atelier avec les courbes de C · Terrain. Brun noir chaud, or `#ffc300` parcimonieux, titres serif de caractère, interface sans, valeurs en monospace, cartes et boutons courbes. Tokens et composants dans `src/styles/space-shell.css` ; détail dans `docs/design/etape-3/DESIGN-SYSTEM.md`.
+- **Coque du studio** (`SpaceStudio.tsx`) : barre supérieure (logo M serif, projet + client, Mes projets, Annuler / Rétablir, état cloud, bibliothèque de visuels, aperçu local, Partager) ; rail vertical des temps à gauche ; scène 3D majoritaire avec cotes, vues en pilule et aide caméra ; inspecteur en carte flottante courbe à droite (28 px, défilement interne).
+- **Quatre temps libres** : `01 Espace`, `02 Habiller`, `03 Aménager`, `04 Présenter`. L'ancienne barre latérale à cinq onglets n'est plus montée (`SpaceSidebar.tsx` conservé pour référence, remplacé par `SetupWizard`, `PanelsPanel`, `ElementsPanel` et le nouveau `PresentPanel`).
+  - **Espace** : `SetupWizard` complet (forme, dimensions, murs, entrées designer, finitions, ambiance), restylé ; réinitialisation avec confirmation.
+  - **Habiller** : `PanelsPanel` complet, restylé ; sélection d'un panneau ou d'un mur, pose automatique, piliers, tailles, matériaux, formes, visuels double-face, import et dépôt direct. Le sélecteur de visuels reste contextuel (`AssetPickerModal`) ; la bibliothèque complète s'ouvre en modale depuis la barre ou depuis Présenter.
+  - **Aménager** : `ElementsPanel` complet ; la bibliothèque est maintenant une grille de **tuiles visuelles** en trois colonnes (icône agrandie, libellé, catégories), en plus des contrôles existants (éléments placés, options, marquage, taille et position, couleurs).
+  - **Présenter** : `PresentPanel` regroupe `Envoyer un lien`, `Exporter une image`, `Exporter une vidéo`, `Aperçu local`, `Bibliothèque de visuels`, puis les vues et le parcours POV (`TourPanel` intégré sans en-tête redondant). Les modales de partage et d'export vidéo existantes sont ouvertes depuis ce hub.
+- **Sélection contextuelle conservée** : cliquer un panneau dans la scène ouvre Habiller ; cliquer un meuble ou un panneau libre ouvre Aménager. Les accordéons exclusifs restent utilisés à l'intérieur des panneaux ; ils sont restylés en cartes courbes 20 px, chevron en pastille, état ouvert or doux.
+- **Actions destructives protégées** : « Démo » et « Réinitialiser » ouvrent une confirmation courbe (`ConfirmDialog.tsx`, rôle dialogue, focus sur confirmer, Échap) et rappellent que ⌘Z reste disponible.
+- **ColorField unique** conservé : **Noir**, **Blanc**, puis **pipette qui ouvre directement le sélecteur natif** (nuancier + pipette + champ HEX intégré), sans panneau intermédiaire.
+- **Responsive vérifié** à 1440, 1024 et 390 px : à 1024 px, rail 80 px, inspecteur 352 px, scène 592 px, barre compactée ; à 390 px, scène en haut (42 vh), rail horizontal de pilules, inspecteur en feuille, barre sans débordement. `documentElement.scrollWidth === innerWidth`, `inspector.scrollWidth === clientWidth`. `prefers-reduced-motion` respecté.
 
 ---
 
