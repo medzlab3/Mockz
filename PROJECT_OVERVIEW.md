@@ -113,6 +113,13 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - **Print aligné** : en-tête éditeur (`Header.tsx`) avec logo M, projet/client, format et vues en pilules, actions libellées et `Exporter HD` en or ; en-tête client (`ClientHeader.tsx`) flottant avec spécifications et barre d’actions mobile scrollable où `Valider le BAT` est prioritaire ; sidebar et capsule de contrôles harmonisées, FAB commentaires remonté pour ne plus masquer les contrôles ; capsule de contrôles sans recadrage à 390 et 360 px.
 - **Contrastes** : tokens vérifiés ; `--mz-faint` ajusté à `#8f7e6a` pour dépasser 4,5:1 sur fond et panneau (4,83:1 et 5,00:1). Focus clavier visible (contour or 2 px) sur boutons, liens et rôles interactifs ; champs avec bordure or au focus. Détail du contrôle final : `docs/design/etape-5/CONTROLE-FINAL.md`.
 
+### 3.10 Plan 2D et éléments scénographiques (projet Maggi Ramadan 2027)
+
+- **Plan 2D** (`Plan2DModal.tsx`, bouton dans l’en-tête Éléments de l’étape Aménager) : vue de dessus de l’enceinte, grille à pas réglable (10 cm, 25 cm, 50 cm, 1 m ou libre), **aimant** d’alignement sur le centre, les murs et les centres des autres éléments, **aimant de rotation** sur les axes et les angles parallèles, poignée de rotation, champs X / Z / Angle, retrait d’un élément, repères or pendant le glissement. Les modifications sont appliquées à la scène 3D au relâchement.
+- **Générateur de grille** : type d’élément (10 préréglages dont Table ronde sans chaises), colonnes, rangées, écarts X / Z, angle, centrage dans l’espace ou départ du coin gauche, 120 éléments maximum, refus si la grille dépasse le local.
+- **Cinq nouveaux éléments** : `Buffet` (comptoir long à nappe), `Barrière avec visuels` (barrière basse imprimée double face), `Lettrage lumineux` (texte lumineux modifiable), `Arche d’entrée` (portique oriental à arche brisée et lettrage MAGGI par défaut), `Étoile lumineuse` (étoile émissive au sol ou sur mât). Le `Tapis` accepte maintenant une forme **Rond**.
+- **Reproduction du plan** : correspondance complète et mode opératoire dans `docs/PLAN-MAGGI-RAMADAN-2027.md`. Limites assumées : le PDF ne donne pas de cotes ; les panneaux libres ne s’élèvent pas encore en hauteur et restent des surfaces à visuels importés.
+
 ---
 
 ## 4. Architecture du code (`src/space/`)
@@ -129,7 +136,7 @@ geometry/
   stands.ts, views.ts, tourMath.ts       stands, caméras, parcours
 scene/
   SceneBuilder.ts                        construit la scène depuis le projet (murs, portes, panneaux, éléments, vues)
-  furniture.ts                           géométrie procédurale des 18 types d’éléments + marquage cube/pilier + paillote 3 formes + déco
+  furniture.ts                           géométrie procédurale des 23 types d’éléments + marquage cube/pilier + paillote 3 formes + déco
   textures.ts                            bake canvas des visuels panneaux, kakémonos, enseignes, logos cubes/piliers, badges
   materials.ts, TourController.ts        matériaux, lecture parcours POV
 components/
@@ -168,7 +175,7 @@ Points techniques à ne pas régresser :
 
 ## 5. Phases & reste à faire
 
-- **Phases 0 → 6 du plan livrées** : moteur de pièce & vues, panneaux & visuels, stands & branding, vues/plan/parcours, lien client/commentaires/BAT, finitions (ambiances, export PNG nommé, accessibilité/focus/reduced-motion, états vides/erreurs, docs `docs/SPACE.md` + ce document, tests 115, build). S’y ajoutent les lots demandés : polygones réguliers & personnalisés, paillote 3 formes, mobilier/déco (18 types), kakémonos & logos suspendus, marquages par face, barrière 0,3 m, ColorField natif, accordéons exclusifs, **Mes projets Espace + Print** et **espace de travail cloud par clé partagé entre les deux studios**.
+- **Phases 0 → 6 du plan livrées** : moteur de pièce & vues, panneaux & visuels, stands & branding, vues/plan/parcours, lien client/commentaires/BAT, finitions (ambiances, export PNG nommé, accessibilité/focus/reduced-motion, états vides/erreurs, docs `docs/SPACE.md` + ce document, tests 115, build). S’y ajoutent les lots demandés : polygones réguliers & personnalisés, paillote 3 formes, mobilier/déco (23 types avec Buffet, Barrière avec visuels, Lettrage lumineux, Arche d’entrée et Étoile lumineuse), kakémonos & logos suspendus, marquages par face, barrière 0,3 m, ColorField natif, accordéons exclusifs, **Mes projets Espace + Print**, **espace de travail cloud par clé partagé entre les deux studios** et **Plan 2D avec aimant, parallèles et générateur de grille**.
 - **Refonte UI/UX (branche `design/refonte-ui-ux`) livrée en 5 étapes** : audit, maquette 3 directions (A · Atelier + courbes de C · Terrain), design system et studio Espace à quatre temps, puis tableau de bord unifié, modales courbes, vue client mobile et Print aligné. Le contrôle final vérifie 1440 / 1024 / 390 / 360 px, le clavier, les contrastes et la fluidité de la scène ; détail dans `docs/design/etape-5/CONTROLE-FINAL.md`.
 - **Reste / pistes** :
   - Récupération de clé d’espace (email/mot de passe) si un backend d’auth gratuit est ajouté plus tard ; aujourd’hui la clé est un bearer secret et l’export `.json` sert de sauvegarde de secours.
@@ -178,4 +185,4 @@ Points techniques à ne pas régresser :
 
 ---
 
-*Document tenu à jour à chaque lot livré. Dernier lot : refonte UI/UX complète en 5 étapes (design system Atelier + courbes, studio Espace à quatre temps, tableau de bord unifié, hub Présenter/Partager et modale Vidéo, vue client mobile et BAT, Print aligné), 115 tests, build vérifié.*
+*Document tenu à jour à chaque lot livré. Dernier lot : refonte UI/UX complète en 5 étapes (design system Atelier + courbes, studio Espace à quatre temps, tableau de bord unifié, hub Présenter/Partager et modale Vidéo, vue client mobile et BAT, Print aligné), puis Plan 2D avec aimant, parallèles et générateur de grille et cinq nouveaux éléments scénographiques pour le plan Maggi Ramadan 2027.*

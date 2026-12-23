@@ -5,6 +5,7 @@ import {
   Box,
   Columns3,
   Copy,
+  DoorOpen,
   Fence,
   Flag,
   Flower2,
@@ -13,21 +14,27 @@ import {
   Image as ImageIcon,
   Lamp,
   Layers,
+  LayoutGrid,
   PanelsTopLeft,
+  RectangleHorizontal,
   RotateCcw,
   RotateCw,
   Sparkles,
   SquareDashed,
+  Star,
   Store,
   Table2,
   Trash2,
   TreePalm,
+  Type,
   Users,
+  UtensilsCrossed,
   X
 } from 'lucide-react';
 import {
   AssetMeta,
   BrandMode,
+  CarpetShape,
   FreePanelItem,
   FurnitureItem,
   FurnitureKind,
@@ -63,6 +70,7 @@ import { ColorField } from './ColorField';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 import { AssetPickerModal } from './AssetPickerModal';
+import { Plan2DModal } from './Plan2DModal';
 import { CHECKER_STYLE } from './uiStyles';
 import { makeId } from '../utils/format';
 
@@ -98,7 +106,12 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   kakemono: GalleryVerticalEnd,
   banner: Flag,
   carpet: SquareDashed,
-  stanchion: Fence
+  stanchion: Fence,
+  buffet: UtensilsCrossed,
+  barrier: RectangleHorizontal,
+  sign: Type,
+  arche: DoorOpen,
+  star: Star
 };
 
 function round2(v: number): number {
@@ -224,6 +237,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     'inner' | 'outer' | 'brand' | 'decor' | null
   >(null);
   const [importing, setImporting] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
   const [pillarFace, setPillarFace] = useState(0);
   const [openSection, setOpenSection] = useState<
     'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | null
@@ -276,7 +290,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         'lamp',
         'garland',
         'kakemono',
-        'banner'
+        'banner',
+        'carpet',
+        'barrier',
+        'sign',
+        'arche'
       ].includes(item.kind);
     setOpenSection(hasOpts ? 'opts' : 'dims');
   }, [selectedElement?.id]);
@@ -476,14 +494,26 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       'lamp',
       'garland',
       'kakemono',
-      'banner'
+      'banner',
+      'carpet',
+      'barrier',
+      'sign',
+      'arche'
     ].includes(selectedFurniture.kind);
   const primaryLabel =
     selectedFurniture?.kind === 'kakemono'
       ? 'Fond de la toile'
       : selectedFurniture?.kind === 'banner'
         ? 'Fond de la bannière'
-        : 'Couleur principale';
+        : selectedFurniture?.kind === 'sign'
+          ? 'Couleur du lettrage'
+          : selectedFurniture?.kind === 'barrier'
+            ? 'Fond de la barrière'
+            : selectedFurniture?.kind === 'buffet'
+              ? 'Couleur de la nappe'
+              : selectedFurniture?.kind === 'star'
+                ? 'Couleur de l’étoile'
+                : 'Couleur principale';
   const dimLabels =
     selectedFurniture?.kind === 'garland'
       ? { w: 'Portée', d: 'Flèche', h: 'Hauteur d’accroche' }
@@ -511,7 +541,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 ? 'Accent (ampoules, fanions, fleurs)'
                 : selectedFurniture?.kind === 'kakemono' || selectedFurniture?.kind === 'banner'
                   ? 'Accent (structure, cordes)'
-                  : 'Accent (chaises, pieds, motifs)';
+                  : selectedFurniture?.kind === 'buffet'
+                    ? 'Accent (liseré, chemin de table)'
+                    : selectedFurniture?.kind === 'barrier'
+                      ? 'Accent (armature, pieds)'
+                      : selectedFurniture?.kind === 'sign'
+                        ? 'Accent (mâts, embases)'
+                        : selectedFurniture?.kind === 'arche'
+                          ? 'Accent (dorures, lettrage)'
+                          : selectedFurniture?.kind === 'star'
+                            ? 'Accent (mât, socle)'
+                            : 'Accent (chaises, pieds, motifs)';
   const optionsSummary = !selectedFurniture
     ? ''
     : selectedFurniture.kind === 'paillote'
@@ -541,7 +581,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               ? 'Kakémono sur pied'
               : selectedFurniture.kind === 'banner'
                 ? 'Logo suspendu'
-                : FURNITURE_SPECS[selectedFurniture.kind].label;
+                : selectedFurniture.kind === 'carpet'
+                  ? `Tapis ${selectedFurniture.carpetShape === 'round' ? 'rond' : 'rectangulaire'}`
+                  : selectedFurniture.kind === 'barrier'
+                    ? 'Barrière avec visuels'
+                    : selectedFurniture.kind === 'sign' || selectedFurniture.kind === 'arche'
+                      ? `Lettrage « ${selectedFurniture.brandText || 'MAGGI'} »`
+                      : FURNITURE_SPECS[selectedFurniture.kind].label;
 
   return (
     <div className="pb-6">
@@ -550,6 +596,17 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         title="Éléments"
         meta={`${total}`}
         description="Meublez et composez vos stands : mobilier, paillote, figurations et panneaux libres à déplacer dans la vue 3D."
+        action={
+          <button
+            type="button"
+            onClick={() => setPlanOpen(true)}
+            className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-gold-400/40 bg-gold-400/10 px-2.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+            title="Ouvrir le plan 2D pour disposer les éléments au mètre près"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            Plan 2D
+          </button>
+        }
       />
 
       <div className="space-y-2 px-3.5 pt-3">
@@ -691,7 +748,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     >
                       <Icon className="h-3 w-3 flex-shrink-0 text-gold-400" />
                       <span className="truncate text-[10px] font-semibold text-dark-200">
-                        {spec.label}
+                        {item.kind === 'table'
+                          ? item.tableShape === 'round'
+                            ? 'Table ronde'
+                            : item.tableShape === 'oval'
+                              ? 'Table ovale'
+                              : 'Table & chaises'
+                          : spec.label}
                         {item.kind === 'table' && (item.chairs ?? 0) > 0
                           ? ` · ${item.chairs} ch.`
                           : ''}
@@ -786,6 +849,48 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             open={openSection === 'opts'}
             onToggle={() => toggleSection('opts')}
           >
+            {selectedFurniture.kind === 'carpet' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Forme du tapis</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'rect', label: 'Rectangulaire' },
+                      { id: 'round', label: 'Rond' }
+                    ]}
+                    value={selectedFurniture.carpetShape ?? 'rect'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { carpetShape: id as CarpetShape })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Le tapis rond garde son diamètre sur le plus petit côté et s’affiche avec ses
+                  cercles en bordure. Le tapis rectangulaire démarre au seuil de l’entrée.
+                </p>
+              </div>
+            )}
+
+            {(selectedFurniture.kind === 'sign' || selectedFurniture.kind === 'arche') && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Texte lumineux</span>
+                <input
+                  type="text"
+                  value={selectedFurniture.brandText ?? 'MAGGI'}
+                  maxLength={24}
+                  onChange={(e) =>
+                    updateFurniture(selectedFurniture.id, { brandText: e.target.value })
+                  }
+                  placeholder="MAGGI"
+                  className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-dark-50 outline-none transition-colors placeholder:text-dark-500 focus:border-gold-400/60"
+                />
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Le texte s’affiche en lettres lumineuses sur les deux faces, dans la couleur
+                  choisie pour le lettrage (ou l’accent de l’arche).
+                </p>
+              </div>
+            )}
+
             {selectedFurniture.kind === 'flowerpot' && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">Forme du pot</span>
@@ -856,7 +961,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
-            {(selectedFurniture.kind === 'kakemono' || selectedFurniture.kind === 'banner') && (
+            {(selectedFurniture.kind === 'kakemono' ||
+              selectedFurniture.kind === 'banner' ||
+              selectedFurniture.kind === 'barrier') && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">
                   Visuel ou logo imprimé
@@ -1687,6 +1794,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         onClose={() => setPickerTarget(null)}
         onImport={handlePickerImport}
       />
+      {planOpen && (
+        <Plan2DModal
+          project={project}
+          mutateProject={mutateProject}
+          onClose={() => setPlanOpen(false)}
+        />
+      )}
       {importing && (
         <div className="pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-dark-700 bg-dark-900/95 px-4 py-2 text-xs font-semibold text-gold-400 shadow-2xl">
           Import du visuel…

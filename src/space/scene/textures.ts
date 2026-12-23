@@ -211,6 +211,68 @@ export function getSignTexture(
   return tex;
 }
 
+// ── Lettrage lumineux (texte sur fond transparent) ───────────
+
+const luminousTexCache = new Map<string, THREE.CanvasTexture>();
+
+/** Texte lumineux sur fond transparent, pour enseignes et lettrages 3D. */
+export function getLuminousTextTexture(text: string, color = '#ffc300'): THREE.CanvasTexture {
+  const clean = (text.trim() || 'MAGGI').toUpperCase().slice(0, 32);
+  const key = `${clean}|${color}`;
+  const cached = luminousTexCache.get(key);
+  if (cached) return cached;
+
+  const W = 1024;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, W, H);
+  const family = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  let fontSize = 172;
+  for (let i = 0; i < 12; i++) {
+    ctx.font = `900 ${fontSize}px ${family}`;
+    const w = ctx.measureText(clean).width;
+    if (w <= W * 0.9) break;
+    fontSize = Math.floor(fontSize * Math.min(0.94, (W * 0.88) / w));
+  }
+  ctx.font = `900 ${fontSize}px ${family}`;
+
+  // Halo lumineux
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 38;
+  ctx.fillStyle = color;
+  ctx.fillText(clean, W / 2, H / 2);
+  ctx.shadowBlur = 18;
+  ctx.fillText(clean, W / 2, H / 2);
+  ctx.restore();
+
+  // Cœur clair du lettrage
+  ctx.save();
+  ctx.fillStyle = '#fff7dd';
+  ctx.globalAlpha = 0.72;
+  ctx.fillText(clean, W / 2, H / 2);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  if (luminousTexCache.size > 30) {
+    const firstKey = luminousTexCache.keys().next().value;
+    if (firstKey) {
+      luminousTexCache.get(firstKey)?.dispose();
+      luminousTexCache.delete(firstKey);
+    }
+  }
+  luminousTexCache.set(key, tex);
+  return tex;
+}
+
 // ── Enseigne logo (image/SVG) sur bandeau coloré ────────────
 
 const logoTexCache = new Map<string, THREE.CanvasTexture>();

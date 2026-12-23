@@ -147,11 +147,17 @@ export type FurnitureKind =
   | 'lamp'
   | 'garland'
   | 'kakemono'
-  | 'banner';
+  | 'banner'
+  | 'buffet'
+  | 'barrier'
+  | 'sign'
+  | 'arche'
+  | 'star';
 
 export type DecorStyle = 'round' | 'square' | 'long' | 'floor' | 'spot' | 'lights' | 'flags' | 'foliage';
 
 export type TableShape = 'rect' | 'round' | 'oval';
+export type CarpetShape = 'rect' | 'round';
 export type FigureVariant = 'woman' | 'man' | 'child';
 export type PailloteShape = 'round' | 'square' | 'rect';
 export type BrandMode = 'none' | 'letter' | 'logo';
@@ -198,6 +204,8 @@ export interface FurnitureItem {
    * Le dessus et le dessous gardent la couleur principale.
    */
   faceBrands?: PillarFaceBrand[];
+  /** Tapis : rectangle ou rond (frange et bordure adaptées). */
+  carpetShape?: CarpetShape;
   /** Barrière à cordes : nombre de piliers (2..8), corde tendue entre chacun. */
   posts?: number;
   label?: string;

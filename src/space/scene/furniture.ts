@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { FurnitureItem } from '../types';
 import { pillarFaceBrands } from '../furniture';
-import { getCubeBrandTexture, getPanelFrontTexture } from './textures';
+import { getCubeBrandTexture, getPanelFrontTexture, getLuminousTextTexture } from './textures';
 
 export interface SceneBuildHelpers {
   geo: <T extends THREE.BufferGeometry>(g: T) => T;
@@ -167,6 +167,38 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     back.rotation.y = Math.PI;
     back.castShadow = true;
     back.receiveShadow = true;
+    parent.add(back);
+  };
+
+  /** Lettrage lumineux lisible recto/verso, devant ou derrière un support. */
+  const addLuminousText = (
+    parent: THREE.Object3D,
+    text: string | undefined,
+    color: string,
+    w: number,
+    h: number,
+    y: number,
+    z = 0
+  ): void => {
+    const tex = getLuminousTextTexture(text || 'MAGGI', color);
+    const mat = helpers.mat(
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false
+      })
+    );
+    const geo = helpers.geo(new THREE.PlaneGeometry(w, h));
+    const front = new THREE.Mesh(geo, mat);
+    front.position.set(0, y, z + 0.012);
+    front.renderOrder = 4;
+    parent.add(front);
+    const back = new THREE.Mesh(geo, mat);
+    back.position.set(0, y, z - 0.012);
+    back.rotation.y = Math.PI;
+    back.renderOrder = 4;
     parent.add(back);
   };
 
@@ -584,6 +616,38 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const w = Math.max(0.1, item.width);
       const d = Math.max(0.1, item.depth);
       const h = Math.max(0.005, item.height);
+      if (item.carpetShape === 'round') {
+        const r = Math.max(0.1, Math.min(w, d) / 2);
+        const matMesh = add(content, new THREE.CylinderGeometry(r, r, h, 56), main, 0, h / 2, 0);
+        matMesh.castShadow = false;
+        matMesh.receiveShadow = true;
+        const border = Math.max(0.03, Math.min(0.14, r * 0.1));
+        add(
+          content,
+          new THREE.TorusGeometry(Math.max(0.05, r - border), 0.012, 8, 72),
+          acc,
+          0,
+          h + 0.004,
+          0,
+          Math.PI / 2,
+          0,
+          0,
+          false
+        );
+        add(
+          content,
+          new THREE.TorusGeometry(Math.max(0.04, r * 0.62), 0.008, 8, 64),
+          acc,
+          0,
+          h + 0.003,
+          0,
+          Math.PI / 2,
+          0,
+          0,
+          false
+        );
+        break;
+      }
       const matMesh = new THREE.Mesh(
         helpers.geo(new THREE.BoxGeometry(w, h, d)),
         main
@@ -1109,6 +1173,133 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
             }
           }
         }
+      }
+      break;
+    }
+
+    case 'buffet': {
+      const w = Math.max(1, item.width);
+      const d = Math.max(0.4, item.depth);
+      const h = Math.max(0.6, item.height);
+      // Nappe tombante, plateau, liseré et chemin de table
+      box(content, w, h - 0.03, d, 0, (h - 0.03) / 2, 0, main);
+      box(content, w + 0.05, 0.04, d + 0.05, 0, h - 0.02, 0, main);
+      box(content, w + 0.02, 0.07, d + 0.02, 0, 0.06, 0, acc);
+      box(content, w * 0.32, 0.014, d + 0.07, 0, h + 0.007, 0, acc);
+      break;
+    }
+
+    case 'barrier': {
+      const w = Math.max(0.8, item.width);
+      const d = Math.max(0.2, item.depth);
+      const h = Math.max(0.45, item.height);
+      const bottom = 0.1;
+      const bh = Math.max(0.3, h - bottom - 0.05);
+      const centerY = bottom + bh / 2;
+      for (const sx of [-1, 1]) {
+        box(content, 0.34, 0.04, d, sx * w * 0.32, 0.02, 0, acc);
+        box(content, 0.05, h, 0.05, sx * w * 0.32, h / 2, 0, acc);
+      }
+      box(content, w + 0.06, 0.05, 0.055, 0, h - 0.025, 0, acc);
+      box(content, w + 0.06, 0.05, 0.055, 0, bottom - 0.025, 0, acc);
+      box(content, w, bh, 0.022, 0, centerY, 0, main);
+      addFabricImage(content, item.decorAssetId, w, bh, centerY, item.color);
+      break;
+    }
+
+    case 'sign': {
+      const w = Math.max(0.6, item.width);
+      const h = Math.max(0.7, item.height);
+      const letterH = Math.max(0.28, Math.min(h * 0.46, w * 0.3, 0.78));
+      const letterY = h - letterH / 2 - 0.02;
+      const poleH = Math.max(0.02, h - letterH - 0.04);
+      for (const sx of [-1, 1]) {
+        const px = sx * w * 0.34;
+        cyl(content, 0.16, 0.19, 0.04, px, 0.02, 0, acc, 18);
+        box(content, 0.045, poleH, 0.045, px, poleH / 2, 0, acc);
+      }
+      box(content, w * 0.82, 0.04, 0.045, 0, poleH, 0, acc);
+      addLuminousText(content, item.brandText, item.color, w, letterH, letterY, 0);
+      break;
+    }
+
+    case 'arche': {
+      const w = Math.max(1.4, item.width);
+      const d = Math.max(0.25, item.depth);
+      const h = Math.max(2, item.height);
+      const colT = Math.min(0.3, Math.max(0.14, w * 0.085));
+      const inner = w - colT * 2;
+      const colH = h * 0.56;
+      const archBaseY = colH + 0.12;
+      const apexY = h * 0.82;
+      for (const sx of [-1, 1]) {
+        const x = sx * (w / 2 - colT / 2);
+        box(content, colT * 1.4, 0.16, d * 0.95, x, 0.08, 0, acc);
+        box(content, colT, colH, d * 0.72, x, colH / 2, 0, main);
+        box(content, colT * 1.22, 0.12, d * 0.84, x, colH + 0.06, 0, acc);
+      }
+      const beam = (ax: number, ay: number, bx: number, by: number) => {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy);
+        add(
+          content,
+          new THREE.BoxGeometry(len, colT * 0.66, d * 0.55),
+          main,
+          (ax + bx) / 2,
+          (ay + by) / 2,
+          0,
+          0,
+          0,
+          Math.atan2(dy, dx)
+        );
+      };
+      beam(-inner / 2, archBaseY, 0, apexY);
+      beam(inner / 2, archBaseY, 0, apexY);
+      add(content, new THREE.SphereGeometry(colT * 0.42, 16, 12), acc, 0, apexY + colT * 0.18, 0);
+      const letterH = Math.max(0.24, Math.min(h * 0.13, 0.46));
+      const letterY = h - letterH / 2 - 0.02;
+      addLuminousText(content, item.brandText, item.accent, w * 0.72, letterH, letterY, d * 0.42);
+      break;
+    }
+
+    case 'star': {
+      const w = Math.max(0.3, item.width);
+      const h = Math.max(0.35, item.height);
+      const depth = Math.max(0.045, Math.min(0.4, item.depth));
+      const outer = Math.max(0.2, Math.min(w, h) / 2);
+      const inner = outer * 0.46;
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 10; i += 1) {
+        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rr = i % 2 === 0 ? outer : inner;
+        const px = Math.cos(ang) * rr;
+        const py = Math.sin(ang) * rr;
+        if (i === 0) shape.moveTo(px, py);
+        else shape.lineTo(px, py);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
+      geo.translate(0, 0, -depth / 2);
+      const color = safeColor(item.color, '#ffc300');
+      const glowMat = helpers.mat(
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: new THREE.Color(color),
+          emissiveIntensity: 0.85,
+          roughness: 0.35,
+          metalness: 0.16
+        })
+      );
+      const centerY = Math.max(outer, h / 2);
+      const starMesh = new THREE.Mesh(helpers.geo(geo), glowMat);
+      starMesh.position.set(0, centerY, 0);
+      starMesh.castShadow = true;
+      content.add(starMesh);
+      const poleH = Math.max(0, centerY - outer);
+      if (poleH > 0.04) {
+        cyl(content, 0.035, 0.045, poleH, 0, poleH / 2, 0, acc, 12);
+        cyl(content, outer * 0.24, outer * 0.28, 0.035, 0, 0.0175, 0, acc, 24);
       }
       break;
     }

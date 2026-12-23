@@ -203,6 +203,71 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
       accent: '#2b241d'
     }
   },
+  buffet: {
+    kind: 'buffet',
+    label: 'Buffet',
+    hint: 'Comptoir long habillé d’une nappe, pour le service et la restauration',
+    group: 'mobilier',
+    defaults: {
+      width: 3.2,
+      depth: 0.75,
+      height: 0.95,
+      color: '#c8102e',
+      accent: '#ffc300'
+    }
+  },
+  barrier: {
+    kind: 'barrier',
+    label: 'Barrière avec visuels',
+    hint: 'Barrière basse imprimée sur ses deux faces, pour guider le public',
+    group: 'circulation',
+    defaults: {
+      width: 3.2,
+      depth: 0.28,
+      height: 0.95,
+      color: '#ffc300',
+      accent: '#17130c'
+    }
+  },
+  sign: {
+    kind: 'sign',
+    label: 'Lettrage lumineux',
+    hint: 'Lettres lumineuses sur mâts fins, texte et couleur réglables',
+    group: 'decor',
+    defaults: {
+      width: 2.4,
+      depth: 0.14,
+      height: 2.6,
+      color: '#ffc300',
+      accent: '#17130c'
+    }
+  },
+  arche: {
+    kind: 'arche',
+    label: 'Arche d’entrée',
+    hint: 'Portique oriental à colonnes, arche brisée et lettrage lumineux',
+    group: 'scene',
+    defaults: {
+      width: 3,
+      depth: 0.55,
+      height: 3.3,
+      color: '#17130c',
+      accent: '#ffc300'
+    }
+  },
+  star: {
+    kind: 'star',
+    label: 'Étoile lumineuse',
+    hint: 'Étoile décorative lumineuse, au sol ou sur mât',
+    group: 'decor',
+    defaults: {
+      width: 1.4,
+      depth: 0.18,
+      height: 2.0,
+      color: '#ffc300',
+      accent: '#fff3c4'
+    }
+  },
   carpet: {
     kind: 'carpet',
     label: 'Tapis',
@@ -244,7 +309,12 @@ export const FURNITURE_ORDER: FurnitureKind[] = [
   'kakemono',
   'banner',
   'carpet',
-  'stanchion'
+  'stanchion',
+  'buffet',
+  'barrier',
+  'sign',
+  'arche',
+  'star'
 ];
 
 export const PILLAR_FACE_LABELS = ['Avant', 'Droite', 'Arrière', 'Gauche'] as const;
@@ -306,7 +376,10 @@ export function createFurnitureItem(
     ...(d.variant ? { variant: d.variant } : {}),
     ...(d.pailloteShape ? { pailloteShape: d.pailloteShape } : {}),
     ...(d.decorStyle ? { decorStyle: d.decorStyle } : {}),
-    ...(kind === 'kakemono' || kind === 'banner' ? { decorAssetId: null } : {}),
+    ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier'
+      ? { decorAssetId: null }
+      : {}),
+    ...(kind === 'sign' || kind === 'arche' ? { brandText: 'MAGGI' } : {}),
     ...(d.posts !== undefined ? { posts: d.posts } : {}),
     ...(kind === 'cube' || kind === 'pillar'
       ? { brandMode: 'none' as const, brandText: kind === 'pillar' ? 'A' : 'M', brandAssetId: null }
@@ -368,6 +441,16 @@ export function furnitureLimits(kind: FurnitureKind): {
       return { minW: 0.4, maxW: 8, minD: 0.3, maxD: 20, minH: 0.005, maxH: 0.05 };
     case 'stanchion':
       return { minW: 0.8, maxW: 8, minD: 0.2, maxD: 1, minH: 0.3, maxH: 1.4 };
+    case 'buffet':
+      return { minW: 1.2, maxW: 8, minD: 0.45, maxD: 1.2, minH: 0.7, maxH: 1.2 };
+    case 'barrier':
+      return { minW: 1, maxW: 6, minD: 0.2, maxD: 0.9, minH: 0.6, maxH: 1.4 };
+    case 'sign':
+      return { minW: 0.8, maxW: 8, minD: 0.05, maxD: 0.8, minH: 0.8, maxH: 4.5 };
+    case 'arche':
+      return { minW: 1.6, maxW: 6, minD: 0.25, maxD: 1.5, minH: 2.2, maxH: 6 };
+    case 'star':
+      return { minW: 0.4, maxW: 4, minD: 0.06, maxD: 0.8, minH: 0.4, maxH: 4.5 };
     case 'swing':
       return { minW: 1.4, maxW: 3.6, minD: 0.9, maxD: 2.2, minH: 1.7, maxH: 3 };
     case 'flowerpot':
