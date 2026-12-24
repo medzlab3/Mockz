@@ -231,7 +231,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         floor: a.floor,
         walls: a.walls,
         polygonSides: a.polygonSides,
-        polygonPoints: a.polygonPoints
+        polygonPoints: a.polygonPoints,
+        doors: a.doors ?? []
       }))
     );
     const prevAnnexKeyRef = useRef<string>('');
