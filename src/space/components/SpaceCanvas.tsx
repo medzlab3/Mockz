@@ -250,6 +250,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           ? [selectedEntityId]
           : [];
     const selectedEntityKey = selectedIdsRef.current.join('|');
+    const selectedPanelIdRef = useRef(selectedPanelId ?? null);
+    selectedPanelIdRef.current = selectedPanelId ?? null;
+    const selectedPanelKey = selectedPanelId ?? '';
     const followSelectionRef = useRef(followSelection);
     followSelectionRef.current = followSelection;
     const onEntityDragStartRef = useRef(onEntityDragStart);
@@ -747,6 +750,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         hy: number;
         hz: number;
       }> = [];
+      const panelInfo = selectedPanelIdRef.current
+        ? modelRef.current?.getPanelFocusInfo(selectedPanelIdRef.current) ?? null
+        : null;
       for (const it of furnitureRef.current) {
         if (!ids.has(it.id)) continue;
         boxes.push({
@@ -770,7 +776,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           hz: Math.max(0.12, fp.depth / 2)
         });
       }
-      if (boxes.length === 0) return null;
+      if (boxes.length === 0) return panelInfo;
       const minX = Math.min(...boxes.map((b) => b.x - b.hx));
       const maxX = Math.max(...boxes.map((b) => b.x + b.hx));
       const minY = Math.min(...boxes.map((b) => Math.max(0, b.y - b.hy)));
@@ -1260,7 +1266,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     // l'orbite et le zoom se font autour de lui.
     useEffect(() => {
       if (!followSelectionRef.current) return;
-      if (selectedIdsRef.current.length === 0) return;
+      if (selectedIdsRef.current.length === 0 && !selectedPanelIdRef.current) return;
       const controls = controlsRef.current;
       const camera = cameraRef.current;
       if (!controls || !camera) return;
@@ -1280,7 +1286,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       };
       controls.enabled = false;
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedEntityKey, followSelection]);
+    }, [selectedEntityKey, selectedPanelKey, followSelection]);
 
     // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──
     useEffect(() => {

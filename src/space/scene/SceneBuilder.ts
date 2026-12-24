@@ -170,6 +170,18 @@ export class RoomModel {
     return { face, u, v, world: anchorWorld };
   }
 
+  /** Centre et rayon de la boîte englobante d'un panneau (pour orbite / cadrage). */
+  getPanelFocusInfo(panelId: string): { target: THREE.Vector3; radius: number } | null {
+    const rec = this.panelGroups.get(panelId);
+    if (!rec) return null;
+    rec.group.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(rec.group);
+    if (box.isEmpty()) return null;
+    const target = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    return { target, radius: Math.max(0.35, size.length() / 2) };
+  }
+
   /** Position monde d'une ancre (u,v) sur la face d'un panneau. */
   getPanelAnchorWorld(
     panelId: string,

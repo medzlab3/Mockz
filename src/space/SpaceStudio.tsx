@@ -469,8 +469,9 @@ export const SpaceStudio: React.FC = () => {
       ) {
         return;
       }
-      if (selectedElements.length === 0) return;
+      if (selectedElements.length === 0 && !selectedPanelId) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedElements.length === 0) return;
         e.preventDefault();
         deleteSelectedElements();
         return;
@@ -480,6 +481,7 @@ export const SpaceStudio: React.FC = () => {
         canvasRef.current?.focusSelection(true);
         return;
       }
+      if (selectedElements.length === 0) return;
       const step = e.shiftKey ? 0.5 : 0.1;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -497,7 +499,13 @@ export const SpaceStudio: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedElements, tourState, deleteSelectedElements, nudgeSelectedElements]);
+  }, [
+    selectedElements,
+    selectedPanelId,
+    tourState,
+    deleteSelectedElements,
+    nudgeSelectedElements
+  ]);
 
   // ── Export vidéo (une suite de vues) ──────────────────────
   const videoPlans = useMemo<VideoPlan[]>(() => {
@@ -833,12 +841,12 @@ export const SpaceStudio: React.FC = () => {
                 className={`mz-camtool${followSelection ? ' is-on' : ''}`}
                 aria-pressed={followSelection}
                 onClick={() => setFollowSelection((v) => !v)}
-                title="Orbiter et zoomer autour de l’élément sélectionné. Touche F : cadrer la sélection."
+                title="Orbiter et zoomer autour du panneau ou de l’élément sélectionné. Touche F : cadrer la sélection."
               >
                 <Crosshair aria-hidden="true" />
                 <span>Orbite sélection</span>
               </button>
-              {selectedElements.length > 0 && (
+              {(selectedElements.length > 0 || !!selectedPanelId) && (
                 <button
                   type="button"
                   className="mz-camtool"
@@ -867,6 +875,18 @@ export const SpaceStudio: React.FC = () => {
                   <b>Maj/Ctrl + clic</b> ajouter
                   <span className="mz-hint-sep">·</span>
                   <b>F</b> cadrer
+                </>
+              ) : selectedPanelId ? (
+                <>
+                  <b>Panneau sélectionné</b>
+                  <span className="mz-hint-sep">·</span>
+                  <b>F</b> cadrer
+                  <span className="mz-hint-sep">·</span>
+                  <b>Glisser</b> orbiter autour du panneau
+                  <span className="mz-hint-sep">·</span>
+                  <b>Molette</b> zoomer
+                  <span className="mz-hint-sep">·</span>
+                  <b>Clic droit</b> déplacer la vue
                 </>
               ) : (
                 <>
