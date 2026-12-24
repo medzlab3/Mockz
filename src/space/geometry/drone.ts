@@ -1,4 +1,4 @@
-import { AnnexSpace, VenueSpec } from '../types';
+import { AnnexSpace, DroneFlightSettings, VenueSpec } from '../types';
 import { getDoorWorld, getRoomBounds, ResolvedVenue } from './room';
 import { resolveFocusSpace } from './spaceFocus';
 
@@ -54,6 +54,42 @@ export const DRONE_TOTAL_SECONDS = (
   Object.keys(DRONE_PHASE_DURATIONS) as DronePhaseId[]
 ).reduce((sum, id) => sum + DRONE_PHASE_DURATIONS[id], 0);
 
+export const DRONE_ALTITUDE_OFFSET_DEFAULT = 0.8;
+export const DRONE_DISTANCE_MIN = 0.55;
+export const DRONE_DISTANCE_MAX = 1.8;
+export const DRONE_DURATION_MIN = 10;
+export const DRONE_DURATION_MAX = 120;
+
+export interface NormalizedDroneSettings {
+  altitudeOffset: number;
+  distanceFactor: number;
+  duration: number;
+}
+
+function clampN(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+export function droneFlightSettings(settings?: DroneFlightSettings): NormalizedDroneSettings {
+  const offset =
+    typeof settings?.altitudeOffset === 'number' && Number.isFinite(settings.altitudeOffset)
+      ? settings.altitudeOffset
+      : DRONE_ALTITUDE_OFFSET_DEFAULT;
+  const distance =
+    typeof settings?.distanceFactor === 'number' && Number.isFinite(settings.distanceFactor)
+      ? settings.distanceFactor
+      : 1;
+  const duration =
+    typeof settings?.duration === 'number' && Number.isFinite(settings.duration)
+      ? settings.duration
+      : DRONE_TOTAL_SECONDS;
+  return {
+    altitudeOffset: clampN(offset, -2, 12),
+    distanceFactor: clampN(distance, DRONE_DISTANCE_MIN, DRONE_DISTANCE_MAX),
+    duration: clampN(duration, DRONE_DURATION_MIN, DRONE_DURATION_MAX)
+  };
+}
+
 export interface DronePlanInput {
   centerX: number;
   centerZ: number;
@@ -61,6 +97,9 @@ export interface DronePlanInput {
   halfZ: number;
   wallHeight: number;
   outward: [number, number];
+  altitudeOffset?: number;
+  distanceFactor?: number;
+  duration?: number;
 }
 
 export interface DronePlan {
@@ -116,7 +155,7 @@ function lerpPose(a: DronePose, b: DronePose, k: number): DronePose {
   };
 }
 
-function buildPhases(): DronePhase[] {
+function buildPhases(scale = 1): DronePhase[] {
   const order: DronePhaseId[] = [
     'orbit',
     'entrance',
@@ -129,7 +168,7 @@ function buildPhases(): DronePhase[] {
   let cursor = 0;
   return order.map((id) => {
     const start = cursor;
-    const end = cursor + DRONE_PHASE_DURATIONS[id];
+    const end = cursor + DRONE_PHASE_DURATIONS[id] * scale;
     cursor = end;
     return { id, label: DRONE_PHASE_LABELS[id], start, end };
   });
@@ -147,13 +186,19 @@ export function createDronePlanFromInput(input: DronePlanInput): DronePlan {
   const wallHeight = Math.max(0.5, input.wallHeight);
   const focusY = Math.min(1.25, Math.max(0.25, wallHeight * 0.35));
   const radius = Math.hypot(halfX, halfZ);
-  const orbitR = radius * 2 + 0.8;
-  // Toujours en l'air mais au plus près : on garde juste la ligne de vue
-  // au-dessus du mur d'entrée pour voir le centre du volume.
+  const settings = droneFlightSettings({
+    altitudeOffset: input.altitudeOffset,
+    distanceFactor: input.distanceFactor,
+    duration: input.duration
+  });
+  const orbitR = Math.max(1.2, (radius * 2 + 0.8) * settings.distanceFactor);
+  // Toujours en l'air mais au plus près : on garde la ligne de vue au-dessus
+  // du mur d'entrée, puis l'utilisateur peut relever via l'élévation.
   const rimRatio = orbitR / Math.max(0.6, radius);
   const clearanceAlt =
-    focusY + Math.max(0.4, wallHeight - focusY) * Math.min(2.6, rimRatio) * 1.04;
-  const altitude = Math.max(wallHeight + 0.8, wallHeight * 1.2, clearanceAlt);
+    focusY + Math.max(0.4, wallHeight - focusY) * Math.min(2.8, rimRatio) * 1.04;
+  const baseAlt = Math.max(wallHeight + 0.8, wallHeight * 1.2, clearanceAlt);
+  const altitude = Math.max(wallHeight + 0.6, baseAlt + settings.altitudeOffset);
   const extentAlong = Math.abs(inward[0]) * halfX + Math.abs(inward[1]) * halfZ;
   const extentRight = Math.abs(right[0]) * halfX + Math.abs(right[1]) * halfZ;
   const centerTarget: [number, number, number] = [centerX, focusY, centerZ];
@@ -225,7 +270,7 @@ export function createDronePlanFromInput(input: DronePlanInput): DronePlan {
     target: centerTarget
   };
 
-  const phases = buildPhases();
+  const phases = buildPhases(settings.duration / DRONE_TOTAL_SECONDS);
   const totalSeconds = phases[phases.length - 1].end;
 
   return {
@@ -313,29 +358,41 @@ export function getDronePhaseAt(plan: DronePlan, timeSeconds: number): DronePhas
 export function createSceneDronePlan(
   venue: VenueSpec,
   annexes: AnnexSpace[] = [],
-  spaceId?: string | null
+  spaceId?: string | null,
+  settings?: DroneFlightSettings
 ): DronePlan {
   const space = resolveFocusSpace(venue, annexes, spaceId);
+  const s = droneFlightSettings(settings);
   return createDronePlanFromInput({
     centerX: space.centerX,
     centerZ: space.centerZ,
     halfX: space.halfX,
     halfZ: space.halfZ,
     wallHeight: space.wallHeight,
-    outward: space.door.outward
+    outward: space.door.outward,
+    altitudeOffset: s.altitudeOffset,
+    distanceFactor: s.distanceFactor,
+    duration: s.duration
   });
 }
 
 /** Plan drone d’une pièce résolue seule (vue sans annexes). */
-export function createResolvedDronePlan(rv: ResolvedVenue): DronePlan {
+export function createResolvedDronePlan(
+  rv: ResolvedVenue,
+  settings?: DroneFlightSettings
+): DronePlan {
   const bounds = getRoomBounds(rv);
   const door = getDoorWorld(rv, rv.door);
+  const s = droneFlightSettings(settings);
   return createDronePlanFromInput({
     centerX: (bounds.minX + bounds.maxX) / 2,
     centerZ: (bounds.minZ + bounds.maxZ) / 2,
     halfX: (bounds.maxX - bounds.minX) / 2,
     halfZ: (bounds.maxZ - bounds.minZ) / 2,
     wallHeight: rv.wallHeight,
-    outward: door.outward
+    outward: door.outward,
+    altitudeOffset: s.altitudeOffset,
+    distanceFactor: s.distanceFactor,
+    duration: s.duration
   });
 }

@@ -68,6 +68,43 @@ describe('vue immersion basse (≈ 1,9 m)', () => {
     expect(samples.length).toBeGreaterThan(10);
   });
 
+  it('réglages utilisateur : hauteur, durée, marge et sens du parcours', () => {
+    const base = createImmersionPlan(venue, [], 'main', [], []);
+    const high = createImmersionPlan(venue, [], 'main', [], [], { height: 3.2 });
+    expect(high.height).toBeCloseTo(3.2, 3);
+    expect(high.targetHeight).toBeCloseTo(1.05, 3);
+    const short = createImmersionPlan(venue, [], 'main', [], [], { duration: 9 });
+    expect(short.totalSeconds).toBe(9);
+    expect(short.totalLength).toBeCloseTo(base.totalLength, 2);
+    const rev = createImmersionPlan(venue, [], 'main', [], [], { reverse: true });
+    expect(rev.reverse).toBe(true);
+    const fwdPose = getImmersionPoseAt(base, 4);
+    const revPose = getImmersionPoseAt(rev, rev.totalSeconds - 4);
+    expect(revPose.position[0]).toBeCloseTo(fwdPose.position[0], 2);
+    expect(revPose.position[2]).toBeCloseTo(fwdPose.position[2], 2);
+    // Le regard pointe dans le sens inverse du parcours.
+    const revAt0 = getImmersionPoseAt(rev, 0);
+    const revAtHalf = getImmersionPoseAt(rev, rev.totalSeconds / 2);
+    expect(
+      Math.hypot(revAt0.position[0] - revAtHalf.position[0], revAt0.position[2] - revAtHalf.position[2])
+    ).toBeGreaterThan(1);
+    // Grande marge : le chemin reste loin de l'élément central.
+    const obstacle = {
+      ...createFurnitureItem('shelf', 'shelf-1', 0, 0),
+      width: 0.9,
+      depth: 0.9,
+      height: 2.4
+    };
+    const wide = createImmersionPlan(venue, [], 'main', [obstacle], [], { clearance: 0.8 });
+    let minDist = Infinity;
+    for (const s of wide.samples) {
+      const dx = Math.max(0, Math.abs(s.x - obstacle.x) - obstacle.width / 2);
+      const dz = Math.max(0, Math.abs(s.z - obstacle.z) - obstacle.depth / 2);
+      minDist = Math.min(minDist, Math.hypot(dx, dz));
+    }
+    expect(minDist).toBeGreaterThan(0.5);
+  });
+
   it('se centre sur l’espace sélectionné (annexe) et reste dedans', () => {
     const annex: AnnexSpace = {
       id: 'anx-2',

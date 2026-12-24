@@ -218,7 +218,8 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     front.receiveShadow = true;
     parent.add(front);
     if (!verso) {
-      helpers.registerTextPair?.(front, null);
+      // Recto seul : pas de lettrage retourné, mais le volume extrudé reste
+      // visible de dos, comme un logo 3D réel que l'on voit depuis l'arrière.
       return;
     }
     const back = new THREE.Mesh(assets.geometry, assets.material);

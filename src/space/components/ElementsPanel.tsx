@@ -1057,8 +1057,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     />
                   </div>
                   <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                    Recto-verso : le texte reste lisible des deux côtés. Recto seul : il
-                    disparaît quand on passe derrière.
+                    Recto-verso : le texte reste lisible des deux côtés. Recto seul : pas de
+                    lettrage retourné, mais le volume extrudé reste visible de dos, comme un logo
+                    3D réel que l’on voit depuis l’arrière.
                   </p>
                 </div>
               </div>

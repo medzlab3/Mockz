@@ -1,5 +1,11 @@
-import { AnnexSpace, FreePanelItem, FurnitureItem, VenueSpec } from '../types';
-import { resolveFocusSpace, FocusSpace } from './spaceFocus';
+import {
+  AnnexSpace,
+  FreePanelItem,
+  FurnitureItem,
+  ImmersionFlightSettings,
+  VenueSpec
+} from '../types';
+import { resolveFocusSpace } from './spaceFocus';
 import type { DronePose } from './drone';
 
 // ─────────────────────────────────────────────────────────────
@@ -16,11 +22,63 @@ export interface ImmersionPlan {
   lookAhead: number;
   totalSeconds: number;
   totalLength: number;
+  reverse: boolean;
   samples: Array<{ x: number; z: number; s: number }>;
 }
 
 export const IMMERSION_TOTAL_SECONDS = 18;
-const CLEARANCE = 0.28;
+export const IMMERSION_HEIGHT_DEFAULT = 1.9;
+export const IMMERSION_CLEARANCE_DEFAULT = 0.28;
+export const IMMERSION_LOOKAHEAD_DEFAULT = 1.45;
+export const IMMERSION_HEIGHT_MIN = 0.5;
+export const IMMERSION_HEIGHT_MAX = 4;
+export const IMMERSION_CLEARANCE_MIN = 0.06;
+export const IMMERSION_CLEARANCE_MAX = 1.5;
+export const IMMERSION_LOOKAHEAD_MIN = 0.4;
+export const IMMERSION_LOOKAHEAD_MAX = 3;
+export const IMMERSION_DURATION_MIN = 6;
+export const IMMERSION_DURATION_MAX = 120;
+
+export interface NormalizedImmersionSettings {
+  /** null = hauteur automatique selon les murs. */
+  height: number | null;
+  clearance: number;
+  lookAhead: number;
+  duration: number;
+  reverse: boolean;
+}
+
+export function immersionFlightSettings(
+  settings?: ImmersionFlightSettings
+): NormalizedImmersionSettings {
+  const toNum = (v: unknown, fallback: number, min: number, max: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : fallback;
+  return {
+    height:
+      typeof settings?.height === 'number' && Number.isFinite(settings.height)
+        ? clamp(settings.height, IMMERSION_HEIGHT_MIN, IMMERSION_HEIGHT_MAX)
+        : null,
+    clearance: toNum(
+      settings?.clearance,
+      IMMERSION_CLEARANCE_DEFAULT,
+      IMMERSION_CLEARANCE_MIN,
+      IMMERSION_CLEARANCE_MAX
+    ),
+    lookAhead: toNum(
+      settings?.lookAhead,
+      IMMERSION_LOOKAHEAD_DEFAULT,
+      IMMERSION_LOOKAHEAD_MIN,
+      IMMERSION_LOOKAHEAD_MAX
+    ),
+    duration: toNum(
+      settings?.duration,
+      IMMERSION_TOTAL_SECONDS,
+      IMMERSION_DURATION_MIN,
+      IMMERSION_DURATION_MAX
+    ),
+    reverse: !!settings?.reverse
+  };
+}
 
 interface Obstacle {
   x: number;
@@ -50,12 +108,7 @@ function insideObstacle(p: Pt, o: Obstacle, margin: number): boolean {
   return Math.abs(lx) < o.hw + margin && Math.abs(lz) < o.hd + margin;
 }
 
-function buildData(
-  space: FocusSpace,
-  furniture: FurnitureItem[],
-  freePanels: FreePanelItem[]
-) {
-  const height = Math.max(0.9, Math.min(1.9, space.wallHeight - 0.25));
+function buildData(furniture: FurnitureItem[], freePanels: FreePanelItem[], height: number) {
   const obstacles: Obstacle[] = [];
   for (const f of furniture) {
     if (f.height < height - 0.4) continue;
@@ -87,10 +140,15 @@ export function createImmersionPlan(
   annexes: AnnexSpace[] = [],
   spaceId: string | null = null,
   furniture: FurnitureItem[] = [],
-  freePanels: FreePanelItem[] = []
+  freePanels: FreePanelItem[] = [],
+  settings?: ImmersionFlightSettings
 ): ImmersionPlan {
   const space = resolveFocusSpace(venue, annexes, spaceId);
-  const { height, obstacles } = buildData(space, furniture, freePanels);
+  const norm = immersionFlightSettings(settings);
+  const autoHeight = Math.max(0.9, Math.min(1.9, space.wallHeight - 0.25));
+  const height = norm.height ?? autoHeight;
+  const clearance = norm.clearance;
+  const { obstacles } = buildData(furniture, freePanels, height);
   const b = space.bounds;
   const edge = 0.26;
   const minX = b.minX + edge;
@@ -103,7 +161,7 @@ export function createImmersionPlan(
   const nx = Math.max(2, Math.ceil(width / step));
   const nz = Math.max(2, Math.ceil(depth / step));
 
-  const pointBlocked = (x: number, z: number, margin = CLEARANCE): boolean => {
+  const pointBlocked = (x: number, z: number, margin = clearance): boolean => {
     if (x < minX || x > maxX || z < minZ || z > maxZ) return true;
     const p = { x, z };
     for (const o of obstacles) {
@@ -240,7 +298,13 @@ export function createImmersionPlan(
     const steps = Math.max(2, Math.ceil(dist / 0.12));
     for (let i = 0; i <= steps; i += 1) {
       const t = i / steps;
-      if (pointBlocked(a.x + (b2.x - a.x) * t, a.z + (b2.z - a.z) * t, 0.2)) {
+      if (
+        pointBlocked(
+          a.x + (b2.x - a.x) * t,
+          a.z + (b2.z - a.z) * t,
+          Math.max(0.06, clearance * 0.7)
+        )
+      ) {
         return false;
       }
     }
@@ -335,9 +399,10 @@ export function createImmersionPlan(
     spaceId: space.id,
     height,
     targetHeight: Math.max(0.35, Math.min(1.05, height * 0.5)),
-    lookAhead: 1.45,
-    totalSeconds: IMMERSION_TOTAL_SECONDS,
+    lookAhead: norm.lookAhead,
+    totalSeconds: norm.duration,
     totalLength,
+    reverse: norm.reverse,
     samples
   };
 }
@@ -362,12 +427,14 @@ function sampleAt(plan: ImmersionPlan, s: number): Pt {
 }
 
 export function getImmersionPoseAt(plan: ImmersionPlan, timeSeconds: number): DronePose {
-  const total = plan.totalSeconds;
+  const total = Math.max(0.001, plan.totalSeconds);
   let time = timeSeconds % total;
   if (time < 0) time += total;
-  const s = (time / total) * plan.totalLength;
+  const frac = time / total;
+  const dir = plan.reverse ? -1 : 1;
+  const s = (plan.reverse ? 1 - frac : frac) * plan.totalLength;
   const pos = sampleAt(plan, s);
-  const target = sampleAt(plan, s + plan.lookAhead);
+  const target = sampleAt(plan, s + dir * plan.lookAhead);
   return {
     position: [pos.x, plan.height, pos.z],
     target: [target.x, plan.targetHeight, target.z]

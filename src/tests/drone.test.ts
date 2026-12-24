@@ -166,6 +166,59 @@ describe('vue drone cinématique', () => {
     );
   });
 
+  it('réglages utilisateur : élévation, distance et durée du vol', () => {
+    const base = createDronePlanFromInput({
+      centerX: 0,
+      centerZ: 0,
+      halfX: 3,
+      halfZ: 2,
+      wallHeight: 2.6,
+      outward: [0, 1]
+    });
+    const raised = createDronePlanFromInput({
+      centerX: 0,
+      centerZ: 0,
+      halfX: 3,
+      halfZ: 2,
+      wallHeight: 2.6,
+      outward: [0, 1],
+      altitudeOffset: 4
+    });
+    expect(raised.altitude).toBeGreaterThan(base.altitude + 3);
+    const near = createDronePlanFromInput({
+      centerX: 0,
+      centerZ: 0,
+      halfX: 3,
+      halfZ: 2,
+      wallHeight: 2.6,
+      outward: [0, 1],
+      distanceFactor: 0.6
+    });
+    expect(near.orbitR).toBeLessThan(base.orbitR * 0.65);
+    const short = createDronePlanFromInput({
+      centerX: 0,
+      centerZ: 0,
+      halfX: 3,
+      halfZ: 2,
+      wallHeight: 2.6,
+      outward: [0, 1],
+      duration: 15
+    });
+    expect(short.totalSeconds).toBeCloseTo(15, 2);
+    expect(base.totalSeconds).toBeCloseTo(DRONE_TOTAL_SECONDS, 2);
+    // La hauteur reste toujours au-dessus des murs même avec un décalage négatif.
+    const low = createDronePlanFromInput({
+      centerX: 0,
+      centerZ: 0,
+      halfX: 3,
+      halfZ: 2,
+      wallHeight: 2.6,
+      outward: [0, 1],
+      altitudeOffset: -10
+    });
+    expect(low.altitude).toBeGreaterThan(2.6);
+  });
+
   it('s’adapte aux très grands espaces et aux murs hauts', () => {
     const hall = createDronePlanFromInput({
       centerX: 12,

@@ -6,8 +6,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   Ambience,
   AnnexSpace,
+  DroneFlightSettings,
   FreePanelItem,
   FurnitureItem,
+  ImmersionFlightSettings,
   PanelRun,
   SceneEntity,
   SpaceCommentPin,
@@ -103,6 +105,10 @@ interface SpaceCanvasProps {
   annexes?: AnnexSpace[];
   /** Espace actif à mettre en surbrillance (annexe). */
   activeSpaceId?: string | null;
+  /** Réglages du vol drone (élévation, distance, durée). */
+  droneSettings?: DroneFlightSettings;
+  /** Réglages du vol immersion (hauteur, marge, regard, durée, sens). */
+  immersionSettings?: ImmersionFlightSettings;
   /** Entité sélectionnée (panneau mural, mobilier, panneau libre). */
   selectedEntityId?: string | null;
   /** Sélection multiple de mobilier / panneaux libres. */
@@ -196,6 +202,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       freePanels = [],
       annexes = [],
       activeSpaceId = null,
+      droneSettings,
+      immersionSettings,
       selectedEntityId,
       selectedEntityIds,
       followSelection = true,
@@ -286,6 +294,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const activeSpaceIdRef = useRef<string | null>(activeSpaceId ?? null);
     activeSpaceIdRef.current = activeSpaceId ?? null;
     const spaceKey = activeSpaceId ?? '';
+    const droneSettingsRef = useRef<DroneFlightSettings | undefined>(droneSettings);
+    droneSettingsRef.current = droneSettings;
+    const immersionSettingsRef = useRef<ImmersionFlightSettings | undefined>(immersionSettings);
+    immersionSettingsRef.current = immersionSettings;
+    const flightSettingsKey = JSON.stringify([droneSettings ?? null, immersionSettings ?? null]);
     const followSelectionRef = useRef(followSelection);
     followSelectionRef.current = followSelection;
     const onEntityDragStartRef = useRef(onEntityDragStart);
@@ -321,13 +334,19 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const spaceId = activeSpaceIdRef.current;
         const plan =
           kind === 'drone'
-            ? createSceneDronePlan(venueRef.current, annexesRef.current ?? [], spaceId)
+            ? createSceneDronePlan(
+                venueRef.current,
+                annexesRef.current ?? [],
+                spaceId,
+                droneSettingsRef.current
+              )
             : createImmersionPlan(
                 venueRef.current,
                 annexesRef.current ?? [],
                 spaceId,
                 furnitureRef.current,
-                freePanelsRef.current
+                freePanelsRef.current,
+                immersionSettingsRef.current
               );
         const startPose =
           kind === 'drone'
@@ -727,7 +746,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           ? createSceneDronePlan(
               venueRef.current,
               annexesRef.current ?? [],
-              activeSpaceIdRef.current
+              activeSpaceIdRef.current,
+              droneSettingsRef.current
             )
           : null;
         const immersionPlan = poses.some((p) => p.immersion)
@@ -736,7 +756,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               annexesRef.current ?? [],
               activeSpaceIdRef.current,
               furnitureRef.current,
-              freePanelsRef.current
+              freePanelsRef.current,
+              immersionSettingsRef.current
             )
           : null;
         const segs: ExportSeg[] = poses.map((pose) => {
@@ -1524,6 +1545,48 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       controls.enabled = false;
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedEntityKey, selectedPanelKey, spaceKey, followSelection]);
+
+    // Réglages du vol modifiés en direct : on régénère le plan et on reprend
+    // au même moment du parcours pour voir l'effet immédiatement.
+    useEffect(() => {
+      const active = activeViewRef.current;
+      if (active !== 'drone' && active !== 'immersion') return;
+      const current = droneRef.current;
+      if (!current || current.pending) return;
+      const now = performance.now();
+      const oldDur = Math.max(0.001, playbackDuration(current));
+      const elapsed = Math.max(0, (now - current.startAt) / 1000);
+      const ratio = (elapsed % oldDur) / oldDur;
+      const plan =
+        active === 'drone'
+          ? createSceneDronePlan(
+              venueRef.current,
+              annexesRef.current ?? [],
+              activeSpaceIdRef.current,
+              droneSettingsRef.current
+            )
+          : createImmersionPlan(
+              venueRef.current,
+              annexesRef.current ?? [],
+              activeSpaceIdRef.current,
+              furnitureRef.current,
+              freePanelsRef.current,
+              immersionSettingsRef.current
+            );
+      const next: DronePlayback = { kind: active, plan, startAt: 0, pending: false };
+      const nextDur = playbackDuration(next);
+      next.startAt = now - ratio * nextDur * 1000;
+      droneRef.current = next;
+      const pose = playbackPoseAt(next, ratio * nextDur);
+      const controls = controlsRef.current;
+      const camera = cameraRef.current;
+      if (controls && camera) {
+        camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+        controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
+        camera.lookAt(controls.target);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [flightSettingsKey]);
 
     // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──
     useEffect(() => {

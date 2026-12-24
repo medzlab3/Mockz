@@ -3,6 +3,8 @@ import { ArrowRight, Eye, Film, Image as ImageIcon, Images, Link2 } from 'lucide
 import { SavedView, SpaceProject } from '../types';
 import { SidebarHeader } from './SidebarHeader';
 import { TourPanel } from './TourPanel';
+import { Collapsible } from './Collapsible';
+import { FlightSettings } from './FlightSettings';
 
 interface PresentPanelProps {
   project: SpaceProject;
@@ -114,6 +116,15 @@ export const PresentPanel: React.FC<PresentPanelProps> = ({
           tourActive={tourActive}
           onApplyView={onApplyView}
         />
+      </div>
+
+      <div className="px-4 pb-6">
+        <Collapsible
+          title="Réglages des vols"
+          summary="Vue drone et vue Immersion : élévation, distance, hauteur, parcours"
+        >
+          <FlightSettings project={project} mutateProject={mutateProject} />
+        </Collapsible>
       </div>
     </div>
   );

@@ -357,6 +357,8 @@ export interface SpaceSnapshot {
   assets: AssetMeta[];
   furniture?: FurnitureItem[];
   freePanels?: FreePanelItem[];
+  droneSettings?: DroneFlightSettings;
+  immersionSettings?: ImmersionFlightSettings;
 }
 
 export interface SpaceShare {
@@ -398,6 +400,28 @@ export interface AnnexSpace {
   doors?: DoorSpec[];
 }
 
+export interface DroneFlightSettings {
+  /** Décalage d'élévation en mètres par rapport à la hauteur automatique. */
+  altitudeOffset?: number;
+  /** Facteur de distance : 1 = automatique, moins de 1 = plus près. */
+  distanceFactor?: number;
+  /** Durée d'un tour complet en secondes. */
+  duration?: number;
+}
+
+export interface ImmersionFlightSettings {
+  /** Hauteur de vol au-dessus du sol (m). */
+  height?: number;
+  /** Marge de contournement autour des éléments (m). */
+  clearance?: number;
+  /** Avancée du regard devant la caméra (m). */
+  lookAhead?: number;
+  /** Durée du parcours en secondes. */
+  duration?: number;
+  /** Inverse le sens de parcours de la boucle. */
+  reverse?: boolean;
+}
+
 export interface SpaceProject {
   schemaVersion: 1;
   id: string;
@@ -414,6 +438,8 @@ export interface SpaceProject {
   assets: AssetMeta[];
   furniture: FurnitureItem[];
   freePanels: FreePanelItem[];
+  droneSettings?: DroneFlightSettings;
+  immersionSettings?: ImmersionFlightSettings;
   updatedAt: string;
   /** Dernière publication client (lien + version). */
   share?: SpaceShareRef;

@@ -9,6 +9,7 @@ import {
   Loader2,
   Redo2,
   Share2,
+  SlidersHorizontal,
   Undo2,
   X
 } from 'lucide-react';
@@ -26,8 +27,8 @@ import { ViewsBar } from './components/ViewsBar';
 import { TourHud } from './components/TourHud';
 import { TourLiveState } from './scene/TourController';
 import { StudioView, ViewKind } from './geometry/views';
-import { DRONE_TOTAL_SECONDS } from './geometry/drone';
-import { IMMERSION_TOTAL_SECONDS } from './geometry/immersion';
+import { DRONE_TOTAL_SECONDS, droneFlightSettings } from './geometry/drone';
+import { IMMERSION_TOTAL_SECONDS, immersionFlightSettings } from './geometry/immersion';
 import { resolveVenue } from './geometry/room';
 import { clampPlacement } from './geometry/placement';
 import {
@@ -39,6 +40,7 @@ import {
 } from './types';
 import { SpaceShareModal } from './components/SpaceShareModal';
 import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
+import { FlightSettings } from './components/FlightSettings';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
   assignAssetsFromPanel,
@@ -101,6 +103,7 @@ export const SpaceStudio: React.FC = () => {
   const [feedbackComments, setFeedbackComments] = useState<SpaceComment[]>([]);
   const [selectedElements, setSelectedElements] = useState<SelectedElement[]>([]);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [flightPanelOpen, setFlightPanelOpen] = useState(false);
   const [followSelection, setFollowSelection] = useState(true);
   const [activeSpaceId, setActiveSpaceId] = useState<string>('main');
   const selectedElement = selectedElements.length === 1 ? selectedElements[0] : null;
@@ -126,6 +129,10 @@ export const SpaceStudio: React.FC = () => {
   }, [feedbackComments]);
 
   const homeHref = typeof window !== 'undefined' ? window.location.pathname : '/';
+
+  useEffect(() => {
+    if (viewKind !== 'drone' && viewKind !== 'immersion') setFlightPanelOpen(false);
+  }, [viewKind]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -527,20 +534,28 @@ export const SpaceStudio: React.FC = () => {
       { kind: 'back', label: 'Dos' },
       { kind: 'top', label: 'Vue de haut' }
     ];
+    const droneSec = droneFlightSettings(project.droneSettings);
+    const immersionSec = immersionFlightSettings(project.immersionSettings);
     const out: VideoPlan[] = [
       {
         id: 'preset:drone',
         label: 'Vue drone',
-        detail: 'Vol cinématique : orbite 360°, travelling entrée et côté',
+        detail: `Vol cinématique : orbite 360°, travelling entrée et côté · ${Math.round(
+          droneSec.duration
+        )} s`,
         preset: 'drone',
-        drone: true
+        drone: true,
+        durationSec: droneSec.duration
       },
       {
         id: 'preset:immersion',
         label: 'Vue immersion',
-        detail: 'Vol bas à 1,9 m entre les éléments de l’espace sélectionné',
+        detail: `Vol bas à ${immersionSec.height ?? 1.9} m entre les éléments de l’espace sélectionné · ${Math.round(
+          immersionSec.duration
+        )} s`,
         preset: 'immersion',
-        immersion: true
+        immersion: true,
+        durationSec: immersionSec.duration
       },
       ...presets.map((p) => ({
         id: `preset:${p.kind}`,
@@ -558,7 +573,7 @@ export const SpaceStudio: React.FC = () => {
       });
     }
     return out;
-  }, [project.views]);
+  }, [project.views, project.droneSettings, project.immersionSettings]);
 
   const handleExportVideo = useCallback(
     async (
@@ -581,14 +596,14 @@ export const SpaceStudio: React.FC = () => {
             position: [0, 0, 0],
             target: [0, 0, 0],
             drone: true,
-            duration: DRONE_TOTAL_SECONDS
+            duration: plan.durationSec ?? DRONE_TOTAL_SECONDS
           });
         } else if (plan.immersion) {
           poses.push({
             position: [0, 0, 0],
             target: [0, 0, 0],
             immersion: true,
-            duration: IMMERSION_TOTAL_SECONDS
+            duration: plan.durationSec ?? IMMERSION_TOTAL_SECONDS
           });
         } else if (plan.preset) {
           const pose = handle.getViewPose(plan.preset);
@@ -819,6 +834,8 @@ export const SpaceStudio: React.FC = () => {
             freePanels={project.freePanels}
             annexes={project.annexes}
             activeSpaceId={activeSpaceId}
+            droneSettings={project.droneSettings}
+            immersionSettings={project.immersionSettings}
             tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
@@ -839,6 +856,31 @@ export const SpaceStudio: React.FC = () => {
             }}
             onTourState={setTourState}
           />
+
+          {flightPanelOpen && (viewKind === 'drone' || viewKind === 'immersion') && (
+            <div className="mz-flight-float" role="dialog" aria-label="Réglages du vol">
+              <div className="mz-flight-float-head">
+                <span>
+                  <b>{viewKind === 'drone' ? 'Réglages de la vue drone' : 'Réglages de la vue immersion'}</b>
+                  <small>Appliqués en direct au vol en cours</small>
+                </span>
+                <button
+                  type="button"
+                  className="mz-flight-close"
+                  aria-label="Fermer les réglages du vol"
+                  onClick={() => setFlightPanelOpen(false)}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+              <FlightSettings
+                project={project}
+                mutateProject={mutateProject}
+                compact
+                focus={viewKind}
+              />
+            </div>
+          )}
 
           {!tourState && (
             <div className="mz-dims">
@@ -880,25 +922,41 @@ export const SpaceStudio: React.FC = () => {
 
           {!tourState && (
             <div className="mz-camtools">
-              <button
-                type="button"
-                className={`mz-camtool${followSelection ? ' is-on' : ''}`}
-                aria-pressed={followSelection}
-                onClick={() => setFollowSelection((v) => !v)}
-                title="Orbiter et zoomer autour du panneau ou de l’élément sélectionné. Touche F : cadrer la sélection."
-              >
-                <Crosshair aria-hidden="true" />
-                <span>Orbite sélection</span>
-              </button>
-              {(selectedElements.length > 0 || !!selectedPanelId) && (
+              {(viewKind === 'drone' || viewKind === 'immersion') && (
                 <button
                   type="button"
-                  className="mz-camtool"
-                  onClick={() => canvasRef.current?.focusSelection(true)}
-                  title="Cadrer la sélection (F)"
+                  className={`mz-camtool${flightPanelOpen ? ' is-on' : ''}`}
+                  aria-pressed={flightPanelOpen}
+                  onClick={() => setFlightPanelOpen((v) => !v)}
+                  title="Régler l’élévation, la distance, la hauteur, le parcours et la durée du vol"
                 >
-                  <span>Cadrer</span>
+                  <SlidersHorizontal aria-hidden="true" />
+                  <span>Réglages du vol</span>
                 </button>
+              )}
+              {viewKind !== 'drone' && viewKind !== 'immersion' && (
+                <>
+                  <button
+                    type="button"
+                    className={`mz-camtool${followSelection ? ' is-on' : ''}`}
+                    aria-pressed={followSelection}
+                    onClick={() => setFollowSelection((v) => !v)}
+                    title="Orbiter et zoomer autour du panneau ou de l’élément sélectionné. Touche F : cadrer la sélection."
+                  >
+                    <Crosshair aria-hidden="true" />
+                    <span>Orbite sélection</span>
+                  </button>
+                  {(selectedElements.length > 0 || !!selectedPanelId) && (
+                    <button
+                      type="button"
+                      className="mz-camtool"
+                      onClick={() => canvasRef.current?.focusSelection(true)}
+                      title="Cadrer la sélection (F)"
+                    >
+                      <span>Cadrer</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -907,11 +965,7 @@ export const SpaceStudio: React.FC = () => {
             <div className="mz-hint">
               {viewKind === 'drone' || viewKind === 'immersion' ? (
                 <>
-                  <b>{viewKind === 'drone' ? 'Vue drone' : 'Immersion'}</b>
-                  <span className="mz-hint-sep">·</span>
-                  {viewKind === 'drone'
-                    ? 'orbite 360°, travelling entrée, côté, vue d’ensemble'
-                    : 'vol à 1,9 m entre les éléments de l’espace sélectionné'}
+                  <b>{viewKind === 'drone' ? 'Vue drone' : 'Vue immersion'}</b>
                   <span className="mz-hint-sep">·</span>
                   <b>Glisser</b> sur la scène pour reprendre la main
                 </>

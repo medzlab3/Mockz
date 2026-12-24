@@ -50,7 +50,11 @@ export function buildSnapshot(project: SpaceProject): SpaceSnapshot {
     ambience: project.ambience,
     assets: cloneJson(project.assets),
     furniture: cloneJson(project.furniture ?? []),
-    freePanels: cloneJson(project.freePanels ?? [])
+    freePanels: cloneJson(project.freePanels ?? []),
+    ...(project.droneSettings ? { droneSettings: cloneJson(project.droneSettings) } : {}),
+    ...(project.immersionSettings
+      ? { immersionSettings: cloneJson(project.immersionSettings) }
+      : {})
   };
 }
 

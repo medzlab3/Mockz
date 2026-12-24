@@ -168,6 +168,22 @@ describe('snapshot de publication', () => {
     expect(referencedAssetIds(project)).not.toContain('asset-unused');
   });
 
+  it('buildSnapshot : conserve les réglages des vols drone et immersion', () => {
+    const project = fixtureProject();
+    project.droneSettings = { altitudeOffset: 3.2, distanceFactor: 0.8, duration: 24 };
+    project.immersionSettings = {
+      height: 1.6,
+      clearance: 0.5,
+      lookAhead: 1.1,
+      duration: 14,
+      reverse: true
+    };
+    const snap = buildSnapshot(project);
+    expect(snap.droneSettings).toEqual(project.droneSettings);
+    expect(snap.immersionSettings).toEqual(project.immersionSettings);
+    expect(snap.droneSettings).not.toBe(project.droneSettings);
+  });
+
   it('referencedAssetIds : SVG d’arche personnalisée inclus', () => {
     const project = fixtureProject();
     project.assets = [

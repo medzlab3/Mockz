@@ -556,6 +556,8 @@ export function ClientSpaceApp() {
           furniture={snapshot.furniture ?? []}
           freePanels={snapshot.freePanels ?? []}
           annexes={snapshot.annexes}
+          droneSettings={snapshot.droneSettings}
+          immersionSettings={snapshot.immersionSettings}
           tour={snapshot.tour}
           ambience={snapshot.ambience}
           assetData={assetData}

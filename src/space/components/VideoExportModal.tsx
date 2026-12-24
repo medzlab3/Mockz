@@ -23,6 +23,8 @@ export interface VideoPlan {
   drone?: boolean;
   /** Vol immersion bas (≈ 1,9 m) entre les éléments de l'espace sélectionné. */
   immersion?: boolean;
+  /** Durée réglée dans les réglages des vols (secondes). */
+  durationSec?: number;
 }
 
 interface VideoExportModalProps {
@@ -99,11 +101,19 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   }, [plans, orderIds]);
 
   const selectedPlans = orderedPlans.filter((p) => selected.has(p.id));
+  const dronePlan = selectedPlans.find((p) => p.drone);
+  const immersionPlan = selectedPlans.find((p) => p.immersion);
+  const droneSec = dronePlan?.durationSec ?? DRONE_TOTAL_SECONDS;
+  const immersionSec = immersionPlan?.durationSec ?? IMMERSION_TOTAL_SECONDS;
   const totalSeconds = selectedPlans.length
     ? selectedPlans.reduce(
         (sum, p) =>
           sum +
-          (p.drone ? DRONE_TOTAL_SECONDS : p.immersion ? IMMERSION_TOTAL_SECONDS : seconds),
+          (p.drone
+            ? p.durationSec ?? DRONE_TOTAL_SECONDS
+            : p.immersion
+              ? p.durationSec ?? IMMERSION_TOTAL_SECONDS
+              : seconds),
         0
       ) +
       Math.max(0, selectedPlans.length - 1) * 0.65
@@ -282,15 +292,17 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             </div>
             {selectedPlans.some((p) => p.drone) && (
               <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
-                Le vol drone dure {Math.round(DRONE_TOTAL_SECONDS)} s : orbite 360° autour de
-                l’espace sélectionné, travelling depuis l’entrée jusqu’au fond, travelling latéral
-                le long du côté puis vue d’ensemble.
+                Le vol drone dure {Math.round(droneSec)} s : orbite 360° autour de l’espace
+                sélectionné, travelling depuis l’entrée jusqu’au fond, travelling latéral le long
+                du côté puis vue d’ensemble. Durée, élévation et distance se règlent dans les
+                réglages des vols (Présenter ou bouton pendant la vue).
               </p>
             )}
             {selectedPlans.some((p) => p.immersion) && (
               <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
-                La vue immersion dure {Math.round(IMMERSION_TOTAL_SECONDS)} s : vol à environ
-                1,9 m à l’intérieur de l’espace sélectionné, qui passe entre les éléments.
+                La vue immersion dure {Math.round(immersionSec)} s : vol bas à l’intérieur de
+                l’espace sélectionné, qui passe entre les éléments. Hauteur, marge, regard, sens
+                et durée se règlent dans les réglages des vols.
               </p>
             )}
             <details className="mzv-adv">
