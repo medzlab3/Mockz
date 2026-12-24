@@ -34,6 +34,13 @@ interface DragState {
   id: string;
   offX: number;
   offZ: number;
+  /** Positions de départ des éléments du groupe déplacé. */
+  starts?: Array<{
+    type: 'furniture' | 'freePanel';
+    id: string;
+    x: number;
+    z: number;
+  }>;
 }
 
 interface GridPreset {
@@ -123,7 +130,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   const furnRef = useRef<FurnitureItem[]>(initial.furn);
   const freeRef = useRef<FreePanelItem[]>(initial.free);
 
-  const [selection, setSelection] = useState<PlanSelection | null>(null);
+  const [selected, setSelected] = useState<PlanSelection[]>([]);
   const [magnet, setMagnet] = useState(true);
   const [gridStep, setGridStep] = useState(0.25);
   const [showGrid, setShowGrid] = useState(true);
@@ -186,21 +193,19 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     }));
   }, [mutateProject]);
 
-  const selectedFurn = selection?.type === 'furniture'
-    ? furniture.find((item) => item.id === selection.id) ?? null
+  const singleSelection = selected.length === 1 ? selected[0] : null;
+  const selectedFurn = singleSelection?.type === 'furniture'
+    ? furniture.find((item) => item.id === singleSelection.id) ?? null
     : null;
-  const selectedFree = selection?.type === 'freePanel'
-    ? freePanels.find((item) => item.id === selection.id) ?? null
+  const selectedFree = singleSelection?.type === 'freePanel'
+    ? freePanels.find((item) => item.id === singleSelection.id) ?? null
     : null;
   const selectedAny = selectedFurn ?? selectedFree;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const selectedKey = (type: PlanSelection['type'], id: string) => `${type}:${id}`;
+  const selectedSet = useMemo(
+    () => new Set(selected.map((s) => selectedKey(s.type, s.id))),
+    [selected]
+  );
 
   const toWorld = (e: React.PointerEvent): { x: number; z: number } => {
     const svg = svgRef.current;
@@ -222,25 +227,51 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
       ? furnRef.current.find((it) => it.id === id)
       : freeRef.current.find((it) => it.id === id);
     if (!item) return;
+    const mod = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (mod) {
+      const already = selected.some((s) => s.type === type && s.id === id);
+      setSelected(
+        already
+          ? selected.filter((s) => !(s.type === type && s.id === id))
+          : [...selected, { type, id }]
+      );
+      dragRef.current = null;
+      return;
+    }
     const p = toWorld(e);
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {
       /* capture non disponible */
     }
-    setSelection({ type, id });
+    const alreadySelected = selected.some((s) => s.type === type && s.id === id);
+    const group = alreadySelected ? selected : [{ type, id }];
+    if (!alreadySelected) setSelected([{ type, id }]);
+    const starts: NonNullable<DragState['starts']> = [];
+    for (const sel of group) {
+      const it =
+        sel.type === 'furniture'
+          ? furnRef.current.find((f) => f.id === sel.id)
+          : freeRef.current.find((f) => f.id === sel.id);
+      if (it) starts.push({ type: sel.type, id: sel.id, x: it.x, z: it.z });
+    }
+    if (!starts.some((s) => s.type === type && s.id === id)) {
+      starts.push({ type, id, x: item.x, z: item.z });
+    }
     dragRef.current = {
       mode: 'move',
       pointerId: e.pointerId,
       type,
       id,
       offX: p.x - item.x,
-      offZ: p.z - item.z
+      offZ: p.z - item.z,
+      starts
     };
   };
 
   const beginRotate = (e: React.PointerEvent) => {
-    if (!selection) return;
+    if (selected.length !== 1) return;
+    const only = selected[0];
     e.stopPropagation();
     e.preventDefault();
     try {
@@ -251,21 +282,28 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     dragRef.current = {
       mode: 'rotate',
       pointerId: e.pointerId,
-      type: selection.type,
-      id: selection.id,
+      type: only.type,
+      id: only.id,
       offX: 0,
       offZ: 0
     };
   };
 
-  const otherEntries = (type: string, id: string) => {
+  const otherEntries = (type: string, id: string, exclude?: PlanSelection[]) => {
     const out: Array<{ x: number; z: number; w: number; d: number; rot: number }> = [];
+    const skip = new Set<string>(
+      (exclude ?? []).map((sel) => selectedKey(sel.type, sel.id))
+    );
     for (const it of furnRef.current) {
-      if (type === 'furniture' && it.id === id) continue;
+      if ((type === 'furniture' && it.id === id) || skip.has(selectedKey('furniture', it.id))) {
+        continue;
+      }
       out.push({ x: it.x, z: it.z, w: it.width, d: it.depth, rot: (it.rotation * 180) / Math.PI });
     }
     for (const it of freeRef.current) {
-      if (type === 'freePanel' && it.id === id) continue;
+      if ((type === 'freePanel' && it.id === id) || skip.has(selectedKey('freePanel', it.id))) {
+        continue;
+      }
       out.push({ x: it.x, z: it.z, w: it.width, d: it.depth, rot: (it.rotation * 180) / Math.PI });
     }
     return out;
@@ -276,7 +314,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     rawZ: number,
     item: { width: number; depth: number },
     type: string,
-    id: string
+    id: string,
+    exclude?: PlanSelection[]
   ): { x: number; z: number; guideX?: number; guideZ?: number } => {
     let nx = rawX;
     let nz = rawZ;
@@ -289,7 +328,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     if (magnet) {
       const halfW = item.width / 2;
       const halfD = item.depth / 2;
-      const others = otherEntries(type, id);
+      const others = otherEntries(type, id, exclude);
       const xs: number[] = [
         mainCx,
         mainBounds.minX + halfW + 0.08,
@@ -327,6 +366,28 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     nx = clamp(nx, bounds.minX - margin, bounds.maxX + margin);
     nz = clamp(nz, bounds.minZ - margin, bounds.maxZ + margin);
     return { x: round2(nx), z: round2(nz), guideX, guideZ };
+  };
+
+  const clampGroupDelta = (
+    starts: NonNullable<DragState['starts']>,
+    dx: number,
+    dz: number
+  ): { dx: number; dz: number } => {
+    const margin = 0.8;
+    let loX = -Infinity;
+    let hiX = Infinity;
+    let loZ = -Infinity;
+    let hiZ = Infinity;
+    for (const s of starts) {
+      loX = Math.max(loX, bounds.minX - margin - s.x);
+      hiX = Math.min(hiX, bounds.maxX + margin - s.x);
+      loZ = Math.max(loZ, bounds.minZ - margin - s.z);
+      hiZ = Math.min(hiZ, bounds.maxZ + margin - s.z);
+    }
+    return {
+      dx: loX <= hiX ? clamp(dx, loX, hiX) : 0,
+      dz: loZ <= hiZ ? clamp(dz, loZ, hiZ) : 0
+    };
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -381,17 +442,50 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
         ? furnRef.current.find((it) => it.id === drag.id)
         : freeRef.current.find((it) => it.id === drag.id);
     if (!item) return;
-    const snap = snapPosition(p.x - drag.offX, p.z - drag.offZ, item, drag.type, drag.id);
+    const starts =
+      drag.starts && drag.starts.length > 0
+        ? drag.starts
+        : [{ type: drag.type, id: drag.id, x: item.x, z: item.z }];
+    const primary =
+      starts.find((s) => s.type === drag.type && s.id === drag.id) ?? {
+        x: item.x,
+        z: item.z
+      };
+    const groupSelection: PlanSelection[] = starts.map((s) => ({
+      type: s.type,
+      id: s.id
+    }));
+    const snap = snapPosition(
+      p.x - drag.offX,
+      p.z - drag.offZ,
+      item,
+      drag.type,
+      drag.id,
+      groupSelection
+    );
+    const delta = clampGroupDelta(starts, snap.x - primary.x, snap.z - primary.z);
     setGuides({ x: snap.guideX, z: snap.guideZ });
-    if (drag.type === 'furniture') {
+    const nextFurn = new Map<string, { x: number; z: number }>();
+    const nextFree = new Map<string, { x: number; z: number }>();
+    for (const s of starts) {
+      const pos = { x: round2(s.x + delta.dx), z: round2(s.z + delta.dz) };
+      if (s.type === 'furniture') nextFurn.set(s.id, pos);
+      else nextFree.set(s.id, pos);
+    }
+    if (nextFurn.size > 0) {
       replaceFurniture(
-        furnRef.current.map((it) =>
-          it.id === drag.id ? { ...it, x: snap.x, z: snap.z } : it
-        )
+        furnRef.current.map((it) => {
+          const pos = nextFurn.get(it.id);
+          return pos ? { ...it, x: pos.x, z: pos.z } : it;
+        })
       );
-    } else {
+    }
+    if (nextFree.size > 0) {
       replaceFree(
-        freeRef.current.map((it) => (it.id === drag.id ? { ...it, x: snap.x, z: snap.z } : it))
+        freeRef.current.map((it) => {
+          const pos = nextFree.get(it.id);
+          return pos ? { ...it, x: pos.x, z: pos.z } : it;
+        })
       );
     }
   };
@@ -405,32 +499,122 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   };
 
   const updateSelected = (patch: Partial<{ x: number; z: number; rotation: number }>) => {
-    if (!selection) return;
-    if (selection.type === 'furniture') {
+    if (!singleSelection) return;
+    if (singleSelection.type === 'furniture') {
       replaceFurniture(
         furnRef.current.map((it) =>
-          it.id === selection.id ? { ...it, ...patch } : it
+          it.id === singleSelection.id ? { ...it, ...patch } : it
         )
       );
     } else {
       replaceFree(
-        freeRef.current.map((it) => (it.id === selection.id ? { ...it, ...patch } : it))
+        freeRef.current.map((it) => (it.id === singleSelection.id ? { ...it, ...patch } : it))
       );
     }
     commit();
   };
 
   const removeSelected = () => {
-    if (!selection) return;
-    if (selection.type === 'furniture') {
-      replaceFurniture(furnRef.current.filter((it) => it.id !== selection.id));
-    } else {
-      replaceFree(freeRef.current.filter((it) => it.id !== selection.id));
+    if (selected.length === 0) return;
+    const furnIds = new Set(
+      selected.filter((s) => s.type === 'furniture').map((s) => s.id)
+    );
+    const freeIds = new Set(
+      selected.filter((s) => s.type === 'freePanel').map((s) => s.id)
+    );
+    if (furnIds.size > 0) {
+      replaceFurniture(furnRef.current.filter((it) => !furnIds.has(it.id)));
     }
-    setSelection(null);
+    if (freeIds.size > 0) {
+      replaceFree(freeRef.current.filter((it) => !freeIds.has(it.id)));
+    }
+    setSelected([]);
     commit();
-    setNotice('Élément retiré du plan');
+    setNotice(
+      selected.length > 1
+        ? `${selected.length} éléments retirés du plan`
+        : 'Élément retiré du plan'
+    );
   };
+
+  const nudgeSelected = (dx: number, dz: number) => {
+    if (selected.length === 0) return;
+    const starts: NonNullable<DragState['starts']> = [];
+    for (const sel of selected) {
+      const it =
+        sel.type === 'furniture'
+          ? furnRef.current.find((f) => f.id === sel.id)
+          : freeRef.current.find((f) => f.id === sel.id);
+      if (it) starts.push({ type: sel.type, id: sel.id, x: it.x, z: it.z });
+    }
+    if (starts.length === 0) return;
+    const delta = clampGroupDelta(starts, dx, dz);
+    if (delta.dx === 0 && delta.dz === 0) return;
+    const nextFurn = new Map<string, { x: number; z: number }>();
+    const nextFree = new Map<string, { x: number; z: number }>();
+    for (const s of starts) {
+      const pos = { x: round2(s.x + delta.dx), z: round2(s.z + delta.dz) };
+      if (s.type === 'furniture') nextFurn.set(s.id, pos);
+      else nextFree.set(s.id, pos);
+    }
+    if (nextFurn.size > 0) {
+      replaceFurniture(
+        furnRef.current.map((it) => {
+          const pos = nextFurn.get(it.id);
+          return pos ? { ...it, x: pos.x, z: pos.z } : it;
+        })
+      );
+    }
+    if (nextFree.size > 0) {
+      replaceFree(
+        freeRef.current.map((it) => {
+          const pos = nextFree.get(it.id);
+          return pos ? { ...it, x: pos.x, z: pos.z } : it;
+        })
+      );
+    }
+    commit();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      if (selected.length === 0) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        removeSelected();
+        return;
+      }
+      const step = e.shiftKey ? 0.5 : 0.1;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        nudgeSelected(-step, 0);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        nudgeSelected(step, 0);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        nudgeSelected(0, -step);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        nudgeSelected(0, step);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, onClose, bounds]);
 
   const createGrid = () => {
     const preset = GRID_PRESETS.find((p) => p.id === gridPreset) ?? GRID_PRESETS[0];
@@ -503,7 +687,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     }
     replaceFurniture([...furnRef.current, ...created]);
     commit();
-    setSelection(null);
+    setSelected([]);
     setNotice(
       `${created.length} élément${created.length > 1 ? 's' : ''} ajouté${
         created.length > 1 ? 's' : ''
@@ -636,7 +820,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   };
 
   const svgItem = (item: FurnitureItem) => {
-    const isSel = selection?.type === 'furniture' && selection.id === item.id;
+    const isSel = selectedSet.has(selectedKey('furniture', item.id));
     const [px, py] = geom.map(item.x, item.z);
     const w = Math.max(4, item.width * geom.scale);
     const d = Math.max(item.kind === 'sign' || item.kind === 'barrier' ? 3 : 2, item.depth * geom.scale);
@@ -733,7 +917,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   };
 
   const svgFreePanel = (item: FreePanelItem) => {
-    const isSel = selection?.type === 'freePanel' && selection.id === item.id;
+    const isSel = selectedSet.has(selectedKey('freePanel', item.id));
     const [px, py] = geom.map(item.x, item.z);
     const w = Math.max(8, item.width * geom.scale);
     const d = Math.max(4, item.depth * geom.scale);
@@ -817,12 +1001,12 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   const sortedFurniture = useMemo(() => {
     const copy = [...furniture];
     copy.sort((a, b) => {
-      const as = selection?.type === 'furniture' && selection.id === a.id ? 1 : 0;
-      const bs = selection?.type === 'furniture' && selection.id === b.id ? 1 : 0;
+      const as = selectedSet.has(`furniture:${a.id}`) ? 1 : 0;
+      const bs = selectedSet.has(`furniture:${b.id}`) ? 1 : 0;
       return as - bs;
     });
     return copy;
-  }, [furniture, selection]);
+  }, [furniture, selectedSet]);
 
   return (
     <div
@@ -899,13 +1083,14 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                 viewBox={`0 0 ${W} ${H}`}
                 role="img"
                 aria-label={`Plan 2D de ${project.name}, ${furniture.length} meubles`}
+                onContextMenu={(e) => e.preventDefault()}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
                 onPointerDown={(e) => {
                   const target = e.target as Element;
                   if (!target.closest('[data-plan-item]') && !target.closest('[data-plan-handle]')) {
-                    setSelection(null);
+                    setSelected([]);
                   }
                 }}
               >
@@ -969,19 +1154,44 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
               </svg>
             </div>
             <p className="p2d-footnote">
-              Cliquez un élément pour le régler au clavier dans le panneau de droite. Les repères or
-              apparaissent quand l’aimant trouve un alignement.
+              Cliquez un élément pour le régler. Maj + clic ou Ctrl + clic pour en sélectionner
+              plusieurs. Flèches : déplacer de 0,10 m (Maj : 0,50 m). Suppr : retirer. Les repères
+              or apparaissent quand l’aimant trouve un alignement.
             </p>
           </div>
 
           <aside className="p2d-side">
             <section className="p2d-section">
-              <span className="mz-eyebrow">Élément sélectionné</span>
-              {!selectedAny ? (
+              <span className="mz-eyebrow">
+                {selected.length > 1 ? 'Éléments sélectionnés' : 'Élément sélectionné'}
+              </span>
+              {selected.length === 0 ? (
                 <p className="p2d-empty">
                   Aucun élément sélectionné. Touchez un meuble ou un panneau libre dans le plan.
+                  Maj + clic ou Ctrl + clic pour en sélectionner plusieurs.
                 </p>
-              ) : (
+              ) : selected.length > 1 ? (
+                <>
+                  <div className="p2d-sel-head">
+                    <strong>{selected.length} éléments</strong>
+                    <button
+                      type="button"
+                      className="p2d-danger"
+                      onClick={removeSelected}
+                      title={`Retirer les ${selected.length} éléments du plan`}
+                      aria-label={`Retirer les ${selected.length} éléments sélectionnés`}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Retirer
+                    </button>
+                  </div>
+                  <p className="p2d-help">
+                    Glissez l’un des éléments sélectionnés pour déplacer tout le groupe. Flèches :
+                    0,10 m par appui, Maj + flèche : 0,50 m. Suppr ou Retour arrière retire la
+                    sélection.
+                  </p>
+                </>
+              ) : selectedAny ? (
                 <>
                   <div className="p2d-sel-head">
                     <strong>{selectedLabel}</strong>
@@ -1070,7 +1280,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                     </span>
                   </div>
                 </>
-              )}
+              ) : null}
             </section>
 
             <section className="p2d-section">

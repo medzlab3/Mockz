@@ -43,6 +43,7 @@ Bouton **Plan 2D** dans l’en-tête du panneau Éléments (étape Aménager).
 - **10 préréglages de type** dont Table ronde (sans chaises), Table & chaises, Buffet, Barrière avec visuels, Arche d’entrée, Lettrage lumineux, Étoile lumineuse, Tapis, Comptoir, Kakémono.
 - **Bornes** : 12 × 12 au maximum, 120 éléments par grille ; chaque élément reste mobile ensuite.
 - **Repères** : lignes or pendant le déplacement quand l’aimant trouve un alignement. Les espaces secondaires apparaissent en contour pointillé dans le plan et restent des zones de pose.
+- **Sélection multiple et clavier** : Maj + clic ou Ctrl + clic (Cmd + clic sur Mac) ajoute ou retire un élément de la sélection. Glisser un élément sélectionné déplace tout le groupe sans le déformer. Flèches : déplacer de 0,10 m par appui, Maj + flèche : 0,50 m. Suppr ou Retour arrière retire tous les éléments sélectionnés sans passer par le bouton Retirer. Les raccourcis sont ignorés pendant la saisie dans un champ.
 - **Côtés d'un polygone** : dans Espace > Espace > Polygone, le bloc **Dimensions des côtés** donne un champ par côté, en mètres. En polygone régulier, changer une longueur ajuste la surface et tous les côtés. En polygone personnalisé, chaque côté garde sa longueur exacte et le polygone est recalculé fermé et convexe ; les sommets restent déplaçables à la main et les champs se mettent à jour en direct. Une longueur impossible est refusée avec un message clair.
 
 ## 4. Mode opératoire conseillé pour le plan Maggi
