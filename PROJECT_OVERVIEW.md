@@ -56,7 +56,7 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - Pose automatique (« Habiller les murs ») ou manuelle par mur ; **piliers centrés sur les jointures réelles** (`getPillarPlacements`), largeur réglable, ON par défaut, switch global « Piliers sur tous les murs ».
 - Sans pilier, les panneaux sont strictement jointifs. Largeur/hauteur par panneau (0,05 m → 30 m / 15 m), matériaux (PVC, Forex, Bois, Acrylique, Rétroéclairé) et bordures (aucune, alu, bois).
 - Visuels **double-face indépendants** (intérieur/extérieur) : PNG alpha, JPG, WebP, SVG, PDF multi-pages ; modes **Impression** (l’alpha laisse voir le support) et **Découpe** (silhouette réelle, transparence), ajustement Contenir / Couvrir / Remplir.
-- **Formes de panneaux** par panneau (mural et libre) : Droit, **Zigzag accordéon**, **Courbe**, **Vague**, **Plié** — largeur, points d’accroche et piliers inchangés ; visuels continus sur les plis.
+- **Formes de panneaux** par panneau (mural et libre) : Droit, **Zigzag accordéon**, **Courbe**, **Vague**, **Plié** — nombre d’ondulations / plis (1 à 16) et **Force** du relief (0 à 5, multiplicateur d’amplitude) réglables au clavier ; largeur, points d’accroche et piliers inchangés ; visuels continus sur les plis.
 - Numérotation des panneaux sur les deux faces en édition (masquée au client et à l’export PNG), sélection par clic 3D ou bande de vignettes, déplacement avant/après, suppression.
 
 ### 3.3 Éléments & mobilier (onglet **Éléments**)

@@ -87,6 +87,10 @@ export interface Panel {
   trim: 'none' | 'alu' | 'wood';
   /** Profil du panneau : droit, zigzag accordéon, courbe, vague ou plié (défaut : flat). */
   shape?: PanelShapeKind;
+  /** Nombre de zigzags / courbes / vagues / plis (défaut selon la forme). */
+  shapeCount?: number;
+  /** Force du relief, multiplicateur de l’amplitude (0 à 5, défaut 1). */
+  shapeStrength?: number;
   /** Visuel face intérieure (pièce) */
   visual: PanelVisual | null;
   /** Visuel face extérieure (hors pièce) — indépendant */
@@ -226,6 +230,10 @@ export interface FreePanelItem {
   trim: Panel['trim'];
   /** Profil du panneau libre : droit, zigzag, courbe, vague ou plié. */
   shape?: PanelShapeKind;
+  /** Nombre de zigzags / courbes / vagues / plis. */
+  shapeCount?: number;
+  /** Force du relief (0 à 5, défaut 1). */
+  shapeStrength?: number;
   visual: PanelVisual | null;
   outerVisual?: PanelVisual | null;
   label?: string;

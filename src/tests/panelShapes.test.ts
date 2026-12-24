@@ -90,6 +90,47 @@ describe('profils de panneaux (zigzag, courbe, vague, plié)', () => {
     expect(changes).toBeGreaterThanOrEqual(1);
   });
 
+  it('nombre de zigzags / courbes / vagues / plis et force paramétrables', () => {
+    // Zigzag : 6 zigzags = 6 sommets intermédiaires alternés + 2 extrémités.
+    const zig = panelProfile('zigzag', 2, 6, 1);
+    expect(zig).toHaveLength(8);
+    expect(zig[0].z).toBeCloseTo(0, 6);
+    expect(zig[zig.length - 1].z).toBeCloseTo(0, 6);
+    expect(zig.slice(1, -1).filter((p) => p.z > 0)).toHaveLength(3);
+    expect(zig.slice(1, -1).filter((p) => p.z < 0)).toHaveLength(3);
+
+    // Vagues : 3 vagues produisent plus d’oscillations qu’une seule.
+    const oneWave = panelProfile('wave', 2, 1, 1);
+    const threeWaves = panelProfile('wave', 2, 3, 1);
+    const changes = (pts: Array<{ z: number }>) => {
+      const signs = pts
+        .map((p) => (p.z > 1e-6 ? 1 : p.z < -1e-6 ? -1 : 0))
+        .filter((s) => s !== 0);
+      let count = 0;
+      for (let i = 1; i < signs.length; i += 1) if (signs[i] !== signs[i - 1]) count += 1;
+      return count;
+    };
+    expect(changes(threeWaves)).toBeGreaterThan(changes(oneWave));
+    expect(threeWaves[0].z).toBeCloseTo(0, 6);
+    expect(threeWaves[threeWaves.length - 1].z).toBeCloseTo(0, 6);
+
+    // Courbes : 3 courbes, extrémités au plan.
+    const curves = panelProfile('curve', 2, 3, 1);
+    expect(curves[0].z).toBeCloseTo(0, 6);
+    expect(curves[curves.length - 1].z).toBeCloseTo(0, 6);
+    expect(Math.max(...curves.map((p) => Math.abs(p.z)))).toBeGreaterThan(0.05);
+
+    // Plis : 3 plis = 3 sommets.
+    const folds = panelProfile('fold', 2, 3, 1);
+    expect(folds.filter((p) => p.z > 0.01)).toHaveLength(3);
+
+    // Force : doubler la force double le débord maximal.
+    const normal = panelProfileExtent('wave', 2, 2, 1);
+    const strong = panelProfileExtent('wave', 2, 2, 2);
+    expect(strong.maxZ).toBeCloseTo(normal.maxZ * 2, 5);
+    expect(panelProfileExtent('zigzag', 2, 4, 0).maxZ).toBe(0);
+  });
+
   it('surfaceAt situe le centre d’un panneau droit et sa normale', () => {
     const s = panelSurfaceAt('flat', 1.2, 0.5);
     expect(s.x).toBeCloseTo(0, 6);

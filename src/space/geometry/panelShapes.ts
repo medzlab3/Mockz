@@ -17,6 +17,42 @@ export const PANEL_SHAPE_LABELS: Record<PanelShapeKind, string> = {
   fold: 'Plié'
 };
 
+/** Nombre d’ondulations / plis par défaut, et libellé du champ numérique associé. */
+export const PANEL_SHAPE_DEFAULT_COUNT: Record<PanelShapeKind, number> = {
+  flat: 0,
+  zigzag: 4,
+  curve: 1,
+  wave: 1,
+  fold: 1
+};
+
+export const PANEL_SHAPE_COUNT_LABELS: Record<PanelShapeKind, string> = {
+  flat: 'Nombre',
+  zigzag: 'Nombre de zigzags',
+  curve: 'Nombre de courbes',
+  wave: 'Nombre de vagues',
+  fold: 'Nombre de plis'
+};
+
+export const PANEL_SHAPE_COUNT_MIN = 1;
+export const PANEL_SHAPE_COUNT_MAX = 16;
+export const PANEL_SHAPE_STRENGTH_MIN = 0;
+export const PANEL_SHAPE_STRENGTH_MAX = 5;
+export const PANEL_SHAPE_STRENGTH_DEFAULT = 1;
+
+export function panelShapeCountFor(shape: PanelShapeKind | undefined, count?: number): number {
+  const kind = shape ?? 'flat';
+  const raw = typeof count === 'number' && Number.isFinite(count) ? count : PANEL_SHAPE_DEFAULT_COUNT[kind];
+  return Math.max(PANEL_SHAPE_COUNT_MIN, Math.min(PANEL_SHAPE_COUNT_MAX, Math.round(raw)));
+}
+
+export function panelShapeStrengthFor(strength?: number): number {
+  if (typeof strength !== 'number' || !Number.isFinite(strength)) {
+    return PANEL_SHAPE_STRENGTH_DEFAULT;
+  }
+  return Math.max(PANEL_SHAPE_STRENGTH_MIN, Math.min(PANEL_SHAPE_STRENGTH_MAX, strength));
+}
+
 export interface PanelProfilePoint {
   /** Position horizontale locale le long de la largeur (m). */
   x: number;
@@ -42,35 +78,55 @@ export function panelShapeAmplitude(width: number): number {
 }
 
 /** Profil polygonal du panneau (points de gauche à droite, x ∈ [-w/2, +w/2]). */
-export function panelProfile(shape: PanelShapeKind | undefined, width: number): PanelProfilePoint[] {
+export function panelProfile(
+  shape: PanelShapeKind | undefined,
+  width: number,
+  count?: number,
+  strength?: number
+): PanelProfilePoint[] {
   const w = Math.max(0.05, width);
   const kind: PanelShapeKind = shape ?? 'flat';
   const a = panelShapeAmplitude(w);
+  const n = panelShapeCountFor(kind, count);
+  const force = panelShapeStrengthFor(strength);
   const us: number[] = [];
   const zs: number[] = [];
 
   if (kind === 'zigzag') {
-    // 4 plis accordéon : les extrémités restent au plan du joint.
-    const zAmp = a * 0.85;
-    us.push(0, 0.125, 0.375, 0.625, 0.875, 1);
-    zs.push(0, zAmp, -zAmp, zAmp, -zAmp, 0);
+    // n zigzags accordéon : les extrémités restent au plan du joint.
+    const zAmp = a * 0.85 * force;
+    us.push(0);
+    zs.push(0);
+    for (let i = 0; i < n; i += 1) {
+      us.push((2 * i + 1) / (2 * n));
+      zs.push(i % 2 === 0 ? zAmp : -zAmp);
+    }
+    us.push(1);
+    zs.push(0);
   } else if (kind === 'curve') {
-    const n = 12;
-    for (let i = 0; i <= n; i += 1) {
-      const u = i / n;
+    const samples = Math.max(12, n * 12);
+    for (let i = 0; i <= samples; i += 1) {
+      const u = i / samples;
       us.push(u);
-      zs.push(a * 1.3 * Math.sin(Math.PI * u));
+      zs.push(a * 1.3 * force * Math.sin(Math.PI * n * u));
     }
   } else if (kind === 'wave') {
-    const n = 16;
-    for (let i = 0; i <= n; i += 1) {
-      const u = i / n;
+    const samples = Math.max(16, n * 16);
+    for (let i = 0; i <= samples; i += 1) {
+      const u = i / samples;
       us.push(u);
-      zs.push(a * 0.9 * Math.sin(Math.PI * 2 * u));
+      zs.push(a * 0.9 * force * Math.sin(Math.PI * 2 * n * u));
     }
   } else if (kind === 'fold') {
-    us.push(0, 0.5, 1);
-    zs.push(0, a * 1.4, 0);
+    const zAmp = a * 1.4 * force;
+    us.push(0);
+    zs.push(0);
+    for (let i = 0; i < n; i += 1) {
+      us.push((i + 0.5) / n);
+      zs.push(zAmp);
+      us.push((i + 1) / n);
+      zs.push(0);
+    }
   } else {
     us.push(0, 1);
     zs.push(0, 0);
@@ -80,11 +136,16 @@ export function panelProfile(shape: PanelShapeKind | undefined, width: number): 
 }
 
 /** Débord maximal hors du plan (pour la boîte de sélection, etc.). */
-export function panelProfileExtent(shape: PanelShapeKind | undefined, width: number): {
+export function panelProfileExtent(
+  shape: PanelShapeKind | undefined,
+  width: number,
+  count?: number,
+  strength?: number
+): {
   minZ: number;
   maxZ: number;
 } {
-  const pts = panelProfile(shape, width);
+  const pts = panelProfile(shape, width, count, strength);
   let minZ = 0;
   let maxZ = 0;
   for (const p of pts) {
@@ -98,11 +159,13 @@ export function panelProfileExtent(shape: PanelShapeKind | undefined, width: num
 export function panelSurfaceAt(
   shape: PanelShapeKind | undefined,
   width: number,
-  u: number
+  u: number,
+  count?: number,
+  strength?: number
 ): PanelSurfaceSample {
   const w = Math.max(0.05, width);
   const kind: PanelShapeKind = shape ?? 'flat';
-  const pts = panelProfile(kind, w);
+  const pts = panelProfile(kind, w, count, strength);
   const clampedU = Math.max(0, Math.min(1, u));
 
   // Trouve le segment contenant u

@@ -57,7 +57,17 @@ import {
 } from '../furniture';
 import { resolveVenue } from '../geometry/room';
 import { entranceCarpetPlacement } from '../geometry/placement';
-import { PANEL_SHAPE_LABELS, PANEL_SHAPE_ORDER } from '../geometry/panelShapes';
+import {
+  PANEL_SHAPE_COUNT_LABELS,
+  PANEL_SHAPE_COUNT_MAX,
+  PANEL_SHAPE_COUNT_MIN,
+  PANEL_SHAPE_DEFAULT_COUNT,
+  PANEL_SHAPE_LABELS,
+  PANEL_SHAPE_ORDER,
+  PANEL_SHAPE_STRENGTH_DEFAULT,
+  PANEL_SHAPE_STRENGTH_MAX,
+  PANEL_SHAPE_STRENGTH_MIN
+} from '../geometry/panelShapes';
 import { makePanelVisual } from '../geometry/panels';
 import {
   PANEL_MATERIAL_ORDER,
@@ -1778,7 +1788,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       key={s}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => updateFree(selectedFree.id, { shape: s as PanelShapeKind })}
+                      onClick={() =>
+                        updateFree(selectedFree.id, {
+                          shape: s as PanelShapeKind,
+                          shapeCount: undefined
+                        })
+                      }
                       className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
                         active
                           ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
@@ -1790,9 +1805,48 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   );
                 })}
               </div>
+              {(selectedFree.shape ?? 'flat') !== 'flat' && (
+                <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                  <NumberField
+                    label={PANEL_SHAPE_COUNT_LABELS[selectedFree.shape ?? 'flat']}
+                    value={
+                      selectedFree.shapeCount ??
+                      PANEL_SHAPE_DEFAULT_COUNT[selectedFree.shape ?? 'flat']
+                    }
+                    onChange={(v) =>
+                      updateFree(selectedFree.id, {
+                        shapeCount: Math.max(
+                          PANEL_SHAPE_COUNT_MIN,
+                          Math.min(PANEL_SHAPE_COUNT_MAX, Math.round(v))
+                        )
+                      })
+                    }
+                    min={PANEL_SHAPE_COUNT_MIN}
+                    max={PANEL_SHAPE_COUNT_MAX}
+                    unit=""
+                    decimals={0}
+                  />
+                  <NumberField
+                    label="Force"
+                    value={selectedFree.shapeStrength ?? PANEL_SHAPE_STRENGTH_DEFAULT}
+                    onChange={(v) =>
+                      updateFree(selectedFree.id, {
+                        shapeStrength: Math.max(
+                          PANEL_SHAPE_STRENGTH_MIN,
+                          Math.min(PANEL_SHAPE_STRENGTH_MAX, v)
+                        )
+                      })
+                    }
+                    min={PANEL_SHAPE_STRENGTH_MIN}
+                    max={PANEL_SHAPE_STRENGTH_MAX}
+                    unit="×"
+                    decimals={2}
+                  />
+                </div>
+              )}
               <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                Droit, zigzag accordéon, courbe, vague ou plié — la largeur et les points
-                d’accroche restent identiques.
+                Droit, zigzag accordéon, courbe, vague ou plié — règle le nombre d’ondulations
+                et la force du relief ; la largeur et les points d’accroche restent identiques.
               </p>
             </div>
 

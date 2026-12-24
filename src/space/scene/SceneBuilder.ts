@@ -1092,7 +1092,7 @@ export class RoomModel {
       // Le profil est découpé en segments droits ; chaque segment porte son
       // corps (avec épaisseur) et ses faces texturées avec les bons UV pour
       // que le visuel reste continu d'un pli à l'autre.
-      const pts = panelProfile(shape, panel.width);
+      const pts = panelProfile(shape, panel.width, panel.shapeCount, panel.shapeStrength);
       const innerFaceMat = innerVisual ? makeFaceMaterial(innerVisual) : null;
       const outerFaceMat = outerVisual ? makeFaceMaterial(outerVisual) : null;
       const faceOffset = depth / 2 + 0.002;
@@ -1163,7 +1163,12 @@ export class RoomModel {
       }
 
       if (selected) {
-        const ext = panelProfileExtent(shape, panel.width);
+        const ext = panelProfileExtent(
+          shape,
+          panel.width,
+          panel.shapeCount,
+          panel.shapeStrength
+        );
         const outlineMat = this.mat(new THREE.LineBasicMaterial({ color: 0xffc300 }));
         const outDepth = Math.max(depth, 0.06) + (ext.maxZ - ext.minZ) + 0.05;
         const boxGeo = this.geo(
@@ -1195,6 +1200,8 @@ export class RoomModel {
         material: fp.material,
         trim: fp.trim,
         shape: fp.shape ?? 'flat',
+        shapeCount: fp.shapeCount,
+        shapeStrength: fp.shapeStrength,
         visual: fp.visual,
         outerVisual: fp.outerVisual ?? null,
         label: fp.label
@@ -1305,7 +1312,7 @@ export class RoomModel {
       const surf =
         shape === 'flat'
           ? { x: targetX, z: 0, angle: 0, nx: 0, nz: 1 }
-          : panelSurfaceAt(shape, panel.width, u);
+          : panelSurfaceAt(shape, panel.width, u, panel.shapeCount, panel.shapeStrength);
       const sgn = face === 'inner' ? 1 : -1;
       const mesh = new THREE.Mesh(geo, mat);
       mesh.renderOrder = 5;
