@@ -1560,8 +1560,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               label="Hauteur de porte"
               value={door.height}
               onChange={(v) => onDoor({ height: v })}
-              min={Math.min(LIMITS.doorHeightMin, Math.max(0.1, editVenue.wallHeight - 0.02))}
-              max={Math.max(0.1, editVenue.wallHeight - 0.02)}
+              min={LIMITS.doorHeightMin}
+              max={LIMITS.doorHeightMax}
               unit="m"
               decimals={2}
             />

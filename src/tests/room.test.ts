@@ -205,17 +205,26 @@ describe('sanitizeVenue', () => {
     expect(dirty.doors).toHaveLength(1);
     expect(dirty.doors[0].wall).toBe('s');
     expect(dirty.doors[0].width).toBeLessThanOrEqual(2);
-    expect(dirty.doors[0].height).toBeLessThanOrEqual(dirty.wallHeight);
+    // La hauteur de porte est indépendante de la hauteur des murs (0,3 à 12 m).
+    expect(dirty.doors[0].height).toBe(5);
     expect(dirty.doors[0].offset).toBeLessThanOrEqual(1);
     expect(dirty.hiddenWalls).toEqual(['n']);
   });
 
-  it('accepte des murs très bas (0,5 m) et adapte la porte', () => {
+  it('accepte des murs très bas (0,5 m) sans écraser la hauteur de porte', () => {
     const low = sanitizeVenue(venue({ wallHeight: 0.5 }, { height: 2.1 }));
     expect(low.wallHeight).toBe(0.5);
-    expect(low.doors[0].height).toBeGreaterThan(0);
-    expect(low.doors[0].height).toBeLessThanOrEqual(0.5);
+    expect(low.doors[0].height).toBe(2.1);
     expect(resolveVenue(low).wallHeight).toBe(0.5);
+  });
+
+  it('borne la hauteur de porte entre 0,3 m et 12 m', () => {
+    const tiny = sanitizeVenue(venue({ wallHeight: 2.6 }, { height: 0.05 }));
+    expect(tiny.doors[0].height).toBe(0.3);
+    const tall = sanitizeVenue(venue({ wallHeight: 2.6 }, { height: 15 }));
+    expect(tall.doors[0].height).toBe(12);
+    const over3 = sanitizeVenue(venue({ wallHeight: 2.6 }, { height: 3.5 }));
+    expect(over3.doors[0].height).toBe(3.5);
   });
 
   it('passe le mur de porte à circle pour un espace circulaire', () => {
