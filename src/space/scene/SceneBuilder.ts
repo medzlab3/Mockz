@@ -97,6 +97,31 @@ export class RoomModel {
   >();
   private commentPinsGroup: THREE.Group | null = null;
   private pinMaterials: THREE.Material[] = [];
+  /** Textes 3D recto/verso : n'afficher que la face tournée vers la caméra. */
+  private textPairs: Array<{ front: THREE.Object3D; back: THREE.Object3D | null }> = [];
+
+  registerTextPair(front: THREE.Object3D, back: THREE.Object3D | null): void {
+    this.textPairs.push({ front, back });
+  }
+
+  /** Met à jour la face visible de chaque lettrage 3D selon la position caméra. */
+  updateTextPairVisibility(camera: THREE.Camera): void {
+    if (this.textPairs.length === 0) return;
+    camera.updateMatrixWorld();
+    const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const normal = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    for (const pair of this.textPairs) {
+      pair.front.updateWorldMatrix(true, false);
+      normal.setFromMatrixColumn(pair.front.matrixWorld, 2).normalize();
+      center.setFromMatrixPosition(pair.front.matrixWorld);
+      dir.copy(camPos).sub(center);
+      const frontSide = dir.dot(normal) >= 0;
+      pair.front.visible = frontSide;
+      if (pair.back) pair.back.visible = !frontSide;
+    }
+  }
 
   build(venue: VenueSpec, options: BuildOptions = {}): void {
     this.clear();
@@ -721,6 +746,7 @@ export class RoomModel {
       outer.castShadow = true;
       outer.receiveShadow = true;
       group.add(outer);
+      this.registerTextPair(inner, outer);
     };
 
     if (door.design === 'portal') {
@@ -1280,7 +1306,8 @@ export class RoomModel {
       const g = buildFurniture(item, {
         geo: <T extends THREE.BufferGeometry>(x: T) => this.geo(x),
         mat: <T extends THREE.Material>(m: T) => this.mat(m),
-        assetData: this.assetData
+        assetData: this.assetData,
+        registerTextPair: (front, back) => this.registerTextPair(front, back)
       });
       group.add(g);
       if (selectedIds.has(item.id)) {
@@ -1390,6 +1417,7 @@ export class RoomModel {
     this.assetData = {};
     this.panelBadgeNodes = [];
     this.panelGroups.clear();
+    this.textPairs = [];
     this.commentPinsGroup = null;
     for (const mat of this.pinMaterials) mat.dispose();
     this.pinMaterials = [];

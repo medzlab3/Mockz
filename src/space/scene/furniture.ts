@@ -19,6 +19,8 @@ export interface SceneBuildHelpers {
   geo: <T extends THREE.BufferGeometry>(g: T) => T;
   mat: <T extends THREE.Material>(m: T) => T;
   assetData?: Record<string, string>;
+  /** Enregistre deux faces d'un texte 3D pour n'afficher que la bonne selon la caméra. */
+  registerTextPair?: (front: THREE.Object3D, back: THREE.Object3D | null) => void;
 }
 
 function safeColor(value: string, fallback = '#b08a5a'): THREE.Color {
@@ -149,7 +151,9 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     w: number,
     h: number,
     y: number,
-    baseColor: string
+    baseColor: string,
+    zBase = 0,
+    verso = true
   ): void => {
     if (!assetId) return;
     const tex = getPanelFrontTexture({
@@ -166,12 +170,13 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     );
     const geo = helpers.geo(new THREE.PlaneGeometry(w, h));
     const front = new THREE.Mesh(geo, mat);
-    front.position.set(0, y, 0.014);
+    front.position.set(0, y, zBase + 0.014);
     front.castShadow = true;
     front.receiveShadow = true;
     parent.add(front);
+    if (!verso) return;
     const back = new THREE.Mesh(geo, mat);
-    back.position.set(0, y, -0.014);
+    back.position.set(0, y, zBase - 0.014);
     back.rotation.y = Math.PI;
     back.castShadow = true;
     back.receiveShadow = true;
@@ -190,45 +195,39 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     h: number,
     y: number,
     z = 0,
-    backingColor?: string
+    verso = true,
+    anchorBottom = false
   ): void => {
-    const assets = getExtrudedTextAssets(text || 'MAGGI', {
+    const raw = (text ?? '').trim();
+    if (!raw) return;
+    const assets = getExtrudedTextAssets(raw, {
       width: w,
       height: h,
       color,
       luminous: true
     });
     if (!assets) return;
-    const plateD = backingColor ? 0.035 : 0;
-    if (backingColor) {
-      const plate = new THREE.Mesh(
-        helpers.geo(new THREE.BoxGeometry(w * 1.04, h * 1.28, plateD)),
-        helpers.mat(
-          new THREE.MeshStandardMaterial({
-            color: new THREE.Color(backingColor),
-            roughness: 0.72,
-            metalness: 0.12
-          })
-        )
-      );
-      plate.position.set(0, y, z);
-      plate.castShadow = true;
-      plate.receiveShadow = true;
-      parent.add(plate);
-    }
+    const bb = assets.geometry.boundingBox;
+    const realHeight = bb ? bb.max.y - bb.min.y : h;
+    const centerY = anchorBottom ? realHeight / 2 + 0.012 : y;
     const gap = 0.008;
-    const faceOffset = plateD / 2 + gap + assets.depth / 2;
+    const offset = gap + assets.depth / 2;
     const front = new THREE.Mesh(assets.geometry, assets.material);
-    front.position.set(0, y, z + faceOffset);
+    front.position.set(0, centerY, z + offset);
     front.castShadow = true;
     front.receiveShadow = true;
     parent.add(front);
+    if (!verso) {
+      helpers.registerTextPair?.(front, null);
+      return;
+    }
     const back = new THREE.Mesh(assets.geometry, assets.material);
-    back.position.set(0, y, z - faceOffset);
+    back.position.set(0, centerY, z - offset);
     back.rotation.y = Math.PI;
     back.castShadow = true;
     back.receiveShadow = true;
     parent.add(back);
+    helpers.registerTextPair?.(front, back);
   };
 
   const main = getMat(item.color, {
@@ -1239,16 +1238,25 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     case 'sign': {
       const w = Math.max(0.6, item.width);
       const h = Math.max(0.7, item.height);
-      const letterH = Math.max(0.28, Math.min(h * 0.46, w * 0.3, 0.78));
+      const support = item.support !== false;
+      const verso = item.verso !== false;
+      const letterH = support
+        ? Math.max(0.28, Math.min(h * 0.46, w * 0.3, 0.78))
+        : Math.max(0.28, Math.min(h * 0.92, w * 0.34, 1.6));
       const letterY = h - letterH / 2 - 0.02;
-      const poleH = Math.max(0.02, h - letterH - 0.04);
-      for (const sx of [-1, 1]) {
-        const px = sx * w * 0.34;
-        cyl(content, 0.16, 0.19, 0.04, px, 0.02, 0, acc, 18);
-        box(content, 0.045, poleH, 0.045, px, poleH / 2, 0, acc);
+      if (support) {
+        const poleH = Math.max(0.02, h - letterH - 0.04);
+        for (const sx of [-1, 1]) {
+          const px = sx * w * 0.34;
+          cyl(content, 0.16, 0.19, 0.04, px, 0.02, 0, acc, 18);
+          box(content, 0.045, poleH, 0.045, px, poleH / 2, 0, acc);
+        }
+        box(content, w * 0.82, 0.04, 0.045, 0, poleH, 0, acc);
+        addLuminousText(content, item.brandText, item.color, w, letterH, letterY, 0, verso);
+      } else {
+        // Sans support : uniquement les lettres 3D extrudées, posées au sol.
+        addLuminousText(content, item.brandText, item.color, w, letterH, 0, 0, verso, true);
       }
-      box(content, w * 0.82, 0.04, 0.045, 0, poleH, 0, acc);
-      addLuminousText(content, item.brandText, item.color, w, letterH, letterY, 0, '#17130c');
       break;
     }
 
@@ -1256,39 +1264,265 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const w = Math.max(1.4, item.width);
       const d = Math.max(0.25, item.depth);
       const h = Math.max(2, item.height);
+      const style = item.archeStyle ?? 'orientale';
+      const topMode = item.archeTop ?? 'text';
       const colT = Math.min(0.3, Math.max(0.14, w * 0.085));
-      const inner = w - colT * 2;
-      const colH = h * 0.56;
-      const archBaseY = colH + 0.12;
-      const apexY = h * 0.82;
-      for (const sx of [-1, 1]) {
-        const x = sx * (w / 2 - colT / 2);
-        box(content, colT * 1.4, 0.16, d * 0.95, x, 0.08, 0, acc);
-        box(content, colT, colH, d * 0.72, x, colH / 2, 0, main);
-        box(content, colT * 1.22, 0.12, d * 0.84, x, colH + 0.06, 0, acc);
-      }
-      const beam = (ax: number, ay: number, bx: number, by: number) => {
-        const dx = bx - ax;
-        const dy = by - ay;
-        const len = Math.hypot(dx, dy);
-        add(
-          content,
-          new THREE.BoxGeometry(len, colT * 0.66, d * 0.55),
-          main,
-          (ax + bx) / 2,
-          (ay + by) / 2,
-          0,
-          0,
-          0,
-          Math.atan2(dy, dx)
-        );
-      };
-      beam(-inner / 2, archBaseY, 0, apexY);
-      beam(inner / 2, archBaseY, 0, apexY);
-      add(content, new THREE.SphereGeometry(colT * 0.42, 16, 12), acc, 0, apexY + colT * 0.18, 0);
+      const innerHalf = Math.max(0.25, w / 2 - colT);
+      const rim = Math.max(0.1, colT * 0.68);
+      const depthArch = Math.max(0.06, d * 0.55);
       const letterH = Math.max(0.24, Math.min(h * 0.13, 0.46));
-      const letterY = h - letterH / 2 - 0.02;
-      addLuminousText(content, item.brandText, item.accent, w * 0.72, letterH, letterY, d * 0.42, item.color);
+      const topBand = topMode === 'none' ? 0.04 : letterH + 0.14;
+      const archMax = Math.max(h * 0.5, h - topBand);
+
+      const addColumns = (colH: number) => {
+        for (const sx of [-1, 1]) {
+          const x = sx * (w / 2 - colT / 2);
+          box(content, colT * 1.4, 0.16, d * 0.95, x, 0.08, 0, acc);
+          box(content, colT, Math.max(0.2, colH), d * 0.72, x, Math.max(0.2, colH) / 2, 0, main);
+          box(content, colT * 1.22, 0.12, d * 0.84, x, colH + 0.06, 0, acc);
+        }
+      };
+      const addBand = (points: Array<{ x: number; y: number }>, baseY = 0) => {
+        const shape = new THREE.Shape();
+        points.forEach((pt, i) => {
+          if (i === 0) shape.moveTo(pt.x, pt.y);
+          else shape.lineTo(pt.x, pt.y);
+        });
+        shape.closePath();
+        const geo = helpers.geo(
+          new THREE.ExtrudeGeometry(shape, {
+            depth: depthArch,
+            bevelEnabled: false,
+            curveSegments: 8
+          })
+        );
+        geo.translate(0, baseY, -depthArch / 2);
+        const mesh = new THREE.Mesh(geo, main);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        content.add(mesh);
+      };
+      const quad = (
+        p0: { x: number; y: number },
+        p1: { x: number; y: number },
+        p2: { x: number; y: number },
+        steps = 12
+      ): Array<{ x: number; y: number }> => {
+        const out: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i <= steps; i += 1) {
+          const t = i / steps;
+          const u = 1 - t;
+          out.push({
+            x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+            y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+          });
+        }
+        return out;
+      };
+
+      let built = false;
+
+      // SVG importé : formes découpées, extrudées et colorées comme dans Illustrator.
+      if (style === 'svg') {
+        const dataUrl =
+          item.archeSvgAssetId && helpers.assetData
+            ? helpers.assetData[item.archeSvgAssetId]
+            : undefined;
+        const isSvgData =
+          !!dataUrl && (dataUrl.startsWith('data:image/svg') || /<svg[\s>]/i.test(dataUrl));
+        if (dataUrl && isSvgData) {
+          const svgText = decodeSvgDataUrl(dataUrl);
+          if (svgText) {
+            try {
+              const parsed = new SVGLoader().parse(svgText);
+              const byColor = new Map<string, THREE.Shape[]>();
+              for (const path of parsed.paths) {
+                let shapes: THREE.Shape[] = [];
+                try {
+                  shapes = SVGLoader.createShapes(path);
+                } catch {
+                  continue;
+                }
+                if (shapes.length === 0) continue;
+                let rawColor = path.userData?.style?.fill;
+                if (typeof rawColor !== 'string' || !rawColor || rawColor === 'none') {
+                  rawColor = item.color;
+                }
+                const arr = byColor.get(rawColor) ?? [];
+                arr.push(...shapes);
+                byColor.set(rawColor, arr);
+              }
+              if (byColor.size > 0) {
+                const layers: Array<{
+                  geo: THREE.ExtrudeGeometry;
+                  mat: THREE.Material;
+                }> = [];
+                let minX = Infinity;
+                let maxX = -Infinity;
+                let minY = Infinity;
+                let maxY = -Infinity;
+                byColor.forEach((shapes, color) => {
+                  const geo = new THREE.ExtrudeGeometry(shapes, {
+                    depth: depthArch,
+                    bevelEnabled: false,
+                    curveSegments: 5
+                  });
+                  // Redresse le repère SVG (Y vers le bas) sans inverser les faces.
+                  geo.rotateX(Math.PI);
+                  geo.computeBoundingBox();
+                  const bb = geo.boundingBox;
+                  if (!bb) return;
+                  geo.translate(0, 0, -(bb.min.z + bb.max.z) / 2);
+                  minX = Math.min(minX, bb.min.x);
+                  maxX = Math.max(maxX, bb.max.x);
+                  minY = Math.min(minY, bb.min.y);
+                  maxY = Math.max(maxY, bb.max.y);
+                  const mat = helpers.mat(
+                    new THREE.MeshStandardMaterial({
+                      color: safeColor(color, item.color),
+                      roughness: 0.5,
+                      metalness: 0.12
+                    })
+                  );
+                  layers.push({ geo, mat });
+                });
+                if (layers.length > 0 && Number.isFinite(minX) && Number.isFinite(minY)) {
+                  const srcW = Math.max(0.001, maxX - minX);
+                  const srcH = Math.max(0.001, maxY - minY);
+                  const scale = Math.min((w * 0.96) / srcW, archMax / srcH);
+                  const cx = (minX + maxX) / 2;
+                  layers.forEach(({ geo, mat }) => {
+                    geo.translate(-cx, -minY, 0);
+                    geo.scale(scale, scale, 1);
+                    geo.translate(0, 0.02, 0);
+                    const mesh = new THREE.Mesh(helpers.geo(geo), mat);
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                    content.add(mesh);
+                  });
+                  built = true;
+                }
+              }
+            } catch {
+              /* SVG invalide : repli sur une arche standard */
+            }
+          }
+        }
+      }
+
+      if (!built && style === 'portique') {
+        const beamH = Math.max(0.16, colT * 0.85);
+        const colH = Math.max(h * 0.3, archMax - beamH);
+        addColumns(colH);
+        box(content, w, beamH, d * 0.55, 0, colH + beamH / 2, 0, main);
+        box(content, w * 0.92, 0.06, d * 0.62, 0, colH + beamH + 0.02, 0, acc);
+        built = true;
+      } else if (!built && style === 'romane') {
+        const outerR = innerHalf + rim;
+        const colH = Math.max(h * 0.22, archMax - outerR);
+        addColumns(colH);
+        const pts: Array<{ x: number; y: number }> = [];
+        const segs = 24;
+        for (let i = 0; i <= segs; i += 1) {
+          const a = Math.PI - (Math.PI * i) / segs;
+          pts.push({ x: outerR * Math.cos(a), y: outerR * Math.sin(a) });
+        }
+        for (let i = 0; i <= segs; i += 1) {
+          const a = (Math.PI * i) / segs;
+          pts.push({ x: innerHalf * Math.cos(a), y: innerHalf * Math.sin(a) });
+        }
+        addBand(pts, colH);
+        add(content, new THREE.SphereGeometry(colT * 0.32, 14, 10), acc, 0, colH + outerR + 0.02, 0);
+        built = true;
+      } else if (!built && style === 'gothique') {
+        const colH = Math.max(h * 0.25, archMax - Math.min(archMax * 0.55, h * 0.52));
+        const outerH = Math.max(0.35, archMax - colH);
+        const innerH = Math.max(0.2, outerH - Math.max(0.14, rim * 1.2));
+        const outerW = innerHalf + rim;
+        addColumns(colH);
+        const left = quad(
+          { x: -outerW, y: 0 },
+          { x: -outerW * 0.3, y: outerH * 0.82 },
+          { x: 0, y: outerH }
+        );
+        const right = quad(
+          { x: 0, y: outerH },
+          { x: outerW * 0.3, y: outerH * 0.82 },
+          { x: outerW, y: 0 }
+        );
+        const innerRight = quad(
+          { x: innerHalf, y: 0 },
+          { x: innerHalf * 0.28, y: innerH * 0.82 },
+          { x: 0, y: innerH },
+          10
+        );
+        const innerLeft = quad(
+          { x: 0, y: innerH },
+          { x: -innerHalf * 0.28, y: innerH * 0.82 },
+          { x: -innerHalf, y: 0 },
+          10
+        );
+        addBand(
+          [...left, ...right.slice(1), ...innerRight.slice(1), ...innerLeft.slice(1)],
+          colH
+        );
+        built = true;
+      } else if (!built) {
+        // Orientale : arche brisée en pointe, la référence historique.
+        const colH = Math.max(
+          h * 0.28,
+          Math.min(h * 0.52, archMax - Math.max(0.55, h * 0.3))
+        );
+        const rise = Math.max(0.3, archMax - colH);
+        const outerW = innerHalf + rim;
+        const innerApex = Math.max(0.18, rise - Math.max(0.14, rim * 1.1));
+        addColumns(colH);
+        addBand(
+          [
+            { x: -outerW, y: 0 },
+            { x: 0, y: rise },
+            { x: outerW, y: 0 },
+            { x: innerHalf, y: 0 },
+            { x: 0, y: innerApex },
+            { x: -innerHalf, y: 0 }
+          ],
+          colH
+        );
+        add(content, new THREE.SphereGeometry(colT * 0.36, 14, 10), acc, 0, archMax + colT * 0.1, 0);
+      }
+
+      const zTop = d * 0.42;
+      if (topMode === 'text') {
+        const txt = item.brandText ?? 'MAGGI';
+        if (txt.trim()) {
+          const letterY = h - letterH / 2 - 0.02;
+          addLuminousText(
+            content,
+            txt,
+            item.accent,
+            w * 0.72,
+            letterH,
+            letterY,
+            zTop,
+            item.verso !== false
+          );
+        }
+      } else if (topMode === 'logo' && item.decorAssetId) {
+        const topY = h - letterH / 2 - 0.02;
+        const lw = Math.min(w * 0.56, Math.max(0.8, letterH * 3.4));
+        const lh = letterH * 1.05;
+        box(content, lw * 1.04, lh * 1.08, 0.028, 0, topY, zTop, dark);
+        addFabricImage(
+          content,
+          item.decorAssetId,
+          lw * 0.92,
+          lh * 0.9,
+          topY,
+          item.color,
+          zTop,
+          item.verso !== false
+        );
+      }
       break;
     }
 
@@ -1306,8 +1540,11 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
           metalness: 0.16
         })
       );
+      const support = item.support !== false;
       const baseR = Math.min(0.5, Math.max(0.16, w * 0.18));
-      cyl(content, baseR, baseR * 1.08, 0.04, 0, 0.02, 0, acc, 28);
+      if (support) {
+        cyl(content, baseR, baseR * 1.08, 0.04, 0, 0.02, 0, acc, 28);
+      }
 
       const dataUrl =
         item.decorAssetId && helpers.assetData ? helpers.assetData[item.decorAssetId] : undefined;
@@ -1353,14 +1590,15 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
                     -(b2.min.z + b2.max.z) / 2
                   );
                 }
-                const centerY = Math.max(h / 2, h * 0.52);
+                const graphicH = srcH * scale;
+                const centerY = support ? Math.max(h / 2, h * 0.52) : graphicH / 2 + 0.012;
                 const mesh = new THREE.Mesh(helpers.geo(geo), glow);
                 mesh.position.set(0, centerY, 0);
                 mesh.castShadow = true;
                 mesh.receiveShadow = true;
                 content.add(mesh);
-                const graphicBottom = centerY - (srcH * scale) / 2;
-                if (graphicBottom > 0.1) {
+                const graphicBottom = centerY - graphicH / 2;
+                if (support && graphicBottom > 0.1) {
                   cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
                 }
                 placedGraphic = true;
@@ -1376,8 +1614,10 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       if (!placedGraphic && dataUrl) {
         const plaqueH = Math.max(0.4, Math.min(h * 0.72, w / 1.4));
         const plaqueW = Math.max(0.5, Math.min(w, plaqueH * 2.2));
-        const centerY = Math.max(plaqueH / 2 + 0.06, h / 2);
         const boxD = Math.max(0.06, depth * 0.7);
+        const centerY = support
+          ? Math.max(plaqueH / 2 + 0.06, h / 2)
+          : (plaqueH + 0.08) / 2 + 0.008;
         box(content, plaqueW + 0.08, plaqueH + 0.08, boxD, 0, centerY, 0, glow);
         const tex = item.decorAssetId
           ? getLogoSignTexture(item.decorAssetId, '#17130c')
@@ -1412,7 +1652,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
           );
         }
         const graphicBottom = centerY - plaqueH / 2;
-        if (graphicBottom > 0.1) {
+        if (support && graphicBottom > 0.1) {
           cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
         }
         placedGraphic = true;
@@ -1422,14 +1662,16 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       if (!placedGraphic) {
         const frameW = Math.max(0.6, w);
         const frameH = Math.max(0.6, h * 0.7);
-        const centerY = Math.max(frameH / 2 + 0.06, h / 2);
         const t = 0.055;
+        const centerY = support
+          ? Math.max(frameH / 2 + 0.06, h / 2)
+          : frameH / 2 + t / 2 + 0.008;
         box(content, frameW + t, t, 0.08, 0, centerY + frameH / 2, 0, glow);
         box(content, frameW + t, t, 0.08, 0, centerY - frameH / 2, 0, glow);
         box(content, t, frameH + t, 0.08, -frameW / 2, centerY, 0, glow);
         box(content, t, frameH + t, 0.08, frameW / 2, centerY, 0, glow);
         const graphicBottom = centerY - frameH / 2;
-        if (graphicBottom > 0.1) {
+        if (support && graphicBottom > 0.1) {
           cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
         }
       }

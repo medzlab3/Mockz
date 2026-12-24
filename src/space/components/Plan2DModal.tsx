@@ -193,6 +193,16 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const [gridChairs, setGridChairs] = useState(0);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [view, setView] = useState({ zoom: 1, panX: 0, panY: 0 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const panRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startPanX: number;
+    startPanY: number;
+  } | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const annexDragRef = useRef<{
     pointerId: number;
@@ -202,6 +212,40 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   } | null>(null);
   const clipId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const gridId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const ZOOM_MIN = 0.8;
+  const ZOOM_MAX = 4;
+
+  // Molette = zoom centré sous le curseur (listener natif non passif).
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const sx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * W;
+      const sy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * H;
+      const cur = viewRef.current;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const z = clamp(cur.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+      if (z === cur.zoom) return;
+      const bx = (sx - cur.panX) / cur.zoom;
+      const by = (sy - cur.panY) / cur.zoom;
+      setView({ zoom: z, panX: sx - bx * z, panY: sy - by * z });
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const zoomAtCenter = (factor: number) => {
+    const cur = viewRef.current;
+    const z = clamp(cur.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+    if (z === cur.zoom) return;
+    const cxSvg = W / 2;
+    const cySvg = H / 2;
+    const bx = (cxSvg - cur.panX) / cur.zoom;
+    const by = (cySvg - cur.panY) / cur.zoom;
+    setView({ zoom: z, panX: cxSvg - bx * z, panY: cySvg - by * z });
+  };
 
   const rv = useMemo(() => resolveVenue(project.venue), [project.venue]);
   const annexes = annexesLocal;
@@ -288,7 +332,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     const rect = svg.getBoundingClientRect();
     const sx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * W;
     const sy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * H;
-    return geom.unmap(sx, sy);
+    const v = viewRef.current;
+    return geom.unmap((sx - v.panX) / v.zoom, (sy - v.panY) / v.zoom);
   };
 
   const beginMove = (
@@ -467,6 +512,21 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const pan = panRef.current;
+    if (pan) {
+      if (pan.pointerId !== e.pointerId) return;
+      const svg = svgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const dx = ((e.clientX - pan.startClientX) / Math.max(1, rect.width)) * W;
+      const dy = ((e.clientY - pan.startClientY) / Math.max(1, rect.height)) * H;
+      setView((prev) => ({
+        ...prev,
+        panX: pan.startPanX + dx,
+        panY: pan.startPanY + dy
+      }));
+      return;
+    }
     const ad = annexDragRef.current;
     if (ad) {
       if (ad.pointerId !== e.pointerId) return;
@@ -590,6 +650,10 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (panRef.current && panRef.current.pointerId === e.pointerId) {
+      panRef.current = null;
+      return;
+    }
     const ad = annexDragRef.current;
     if (ad && ad.pointerId === e.pointerId) {
       annexDragRef.current = null;
@@ -702,6 +766,24 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   };
 
   const beginMarquee = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button === 1 || e.button === 2 || e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture non disponible */
+      }
+      const v = viewRef.current;
+      panRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startPanX: v.panX,
+        startPanY: v.panY
+      };
+      return;
+    }
     const target = e.target as Element;
     if (
       target.closest('[data-plan-item]') ||
@@ -1371,6 +1453,35 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
             {freePanels.length > 1 ? 'x' : ''} libre{freePanels.length > 1 ? 's' : ''}
           </span>
           {notice && <span className="p2d-notice">{notice}</span>}
+          <div className="p2d-zoom" role="group" aria-label="Zoom du plan">
+            <button
+              type="button"
+              onClick={() => zoomAtCenter(1 / 1.2)}
+              title="Zoom arrière"
+              aria-label="Zoom arrière"
+              disabled={view.zoom <= ZOOM_MIN + 0.001}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="p2d-zoom-value"
+              onClick={() => setView({ zoom: 1, panX: 0, panY: 0 })}
+              title="Réinitialiser le zoom et recentrer le plan"
+              aria-label="Réinitialiser le zoom du plan"
+            >
+              {Math.round(view.zoom * 100)} %
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomAtCenter(1.2)}
+              title="Zoom avant"
+              aria-label="Zoom avant"
+              disabled={view.zoom >= ZOOM_MAX - 0.001}
+            >
+              +
+            </button>
+          </div>
         </div>
 
         <div className="p2d-body">
@@ -1408,6 +1519,10 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                   )}
                 </defs>
 
+                <g
+                  className="p2d-vp"
+                  transform={`translate(${view.panX} ${view.panY}) scale(${view.zoom})`}
+                >
                 <g clipPath={`url(#${clipId})`}>
                   {renderRoomShape('rgba(255,195,0,.035)', 'none', 0)}
                   {showGrid && gridStep > 0 && (
@@ -1464,12 +1579,15 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                     pointerEvents="none"
                   />
                 )}
+                </g>
               </svg>
             </div>
             <p className="p2d-footnote">
               Cliquez un élément pour le régler. Maj + clic ou Ctrl + clic pour en sélectionner
-              plusieurs. Flèches : déplacer de 0,10 m (Maj : 0,50 m). Suppr : retirer. Les repères
-              or apparaissent quand l’aimant trouve un alignement.
+              plusieurs. Flèches : déplacer de 0,10 m (Maj : 0,50 m). Suppr : retirer. Molette :
+              zoomer ; clic droit ou molette du milieu glissé : déplacer le plan ; clic sur le
+              pourcentage : recentrer. Les repères or apparaissent quand l’aimant trouve un
+              alignement.
             </p>
           </div>
 

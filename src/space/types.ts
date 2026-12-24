@@ -212,8 +212,21 @@ export interface FurnitureItem {
   carpetShape?: CarpetShape;
   /** Barrière à cordes : nombre de piliers (2..8), corde tendue entre chacun. */
   posts?: number;
+  /** Lettrage / logo lumineux / arche : support (mâts, socle, piétement) affiché ou non. */
+  support?: boolean;
+  /** Texte 3D (lettrage, arche) : verso lisible affiché ou non. */
+  verso?: boolean;
+  /** Arche : type de tracé (brisée orientale, romane, gothique, portique, SVG). */
+  archeStyle?: ArcheStyle;
+  /** Arche : contenu du sommet (aucun, texte 3D ou logo). */
+  archeTop?: ArcheTop;
+  /** Arche SVG : visuel vectoriel importé qui définit la forme extrudée. */
+  archeSvgAssetId?: string | null;
   label?: string;
 }
+
+export type ArcheStyle = 'orientale' | 'romane' | 'gothique' | 'portique' | 'svg';
+export type ArcheTop = 'none' | 'text' | 'logo';
 
 /** Panneau libre (double-face) à assembler librement pour construire un stand. */
 export interface FreePanelItem {

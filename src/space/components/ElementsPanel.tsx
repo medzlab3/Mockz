@@ -44,7 +44,9 @@ import {
   DecorStyle,
   SpaceProject,
   TableShape,
-  FigureVariant
+  FigureVariant,
+  ArcheStyle,
+  ArcheTop
 } from '../types';
 import {
   createFreePanelItem,
@@ -250,7 +252,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   onSelectElement
 }) => {
   const [pickerTarget, setPickerTarget] = useState<
-    'inner' | 'outer' | 'brand' | 'decor' | null
+    'inner' | 'outer' | 'brand' | 'decor' | 'archeSvg' | null
   >(null);
   const [importing, setImporting] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -488,8 +490,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     }
   };
 
-  const openPicker = (target: 'inner' | 'outer' | 'brand' | 'decor') => {
-    if (target === 'brand' || target === 'decor') {
+  const openPicker = (target: 'inner' | 'outer' | 'brand' | 'decor' | 'archeSvg') => {
+    if (target === 'brand' || target === 'decor' || target === 'archeSvg') {
       if (!selectedFurniture) return;
     } else if (!selectedFree) {
       return;
@@ -498,6 +500,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const applyPickedAsset = (assetId: string) => {
+    if (pickerTarget === 'archeSvg') {
+      if (!selectedFurniture) return;
+      updateFurniture(selectedFurniture.id, {
+        archeSvgAssetId: assetId,
+        archeStyle: 'svg'
+      });
+      setPickerTarget(null);
+      return;
+    }
     if (pickerTarget === 'brand') {
       if (!selectedFurniture) return;
       if (selectedFurniture.kind === 'pillar') {
@@ -526,7 +537,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       const metas = await importFiles(files);
       const first = metas[0];
       if (!first) return;
-      if (pickerTarget === 'brand' && selectedFurniture) {
+      if (pickerTarget === 'archeSvg' && selectedFurniture) {
+        updateFurniture(selectedFurniture.id, {
+          archeSvgAssetId: first.id,
+          archeStyle: 'svg'
+        });
+        setPickerTarget(null);
+      } else if (pickerTarget === 'brand' && selectedFurniture) {
         if (selectedFurniture.kind === 'pillar') {
           updatePillarFace(pillarFace, { mode: 'logo', assetId: first.id });
         } else {
@@ -986,23 +1003,201 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
-            {(selectedFurniture.kind === 'sign' || selectedFurniture.kind === 'arche') && (
-              <div>
-                <span className="text-[10px] font-semibold text-dark-400">Texte lumineux</span>
-                <input
-                  type="text"
-                  value={selectedFurniture.brandText ?? 'MAGGI'}
-                  maxLength={24}
-                  onChange={(e) =>
-                    updateFurniture(selectedFurniture.id, { brandText: e.target.value })
-                  }
-                  placeholder="MAGGI"
-                  className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-dark-50 outline-none transition-colors placeholder:text-dark-500 focus:border-gold-400/60"
-                />
-                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                  Le texte s’affiche en lettres lumineuses sur les deux faces, dans la couleur
-                  choisie pour le lettrage (ou l’accent de l’arche).
-                </p>
+            {selectedFurniture.kind === 'sign' && (
+              <div className="space-y-2.5">
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">
+                    Texte lumineux 3D
+                  </span>
+                  <input
+                    type="text"
+                    aria-label="Texte du lettrage lumineux"
+                    value={selectedFurniture.brandText ?? 'MAGGI'}
+                    maxLength={24}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, { brandText: e.target.value })
+                    }
+                    placeholder="Aucun texte"
+                    className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-dark-50 outline-none transition-colors placeholder:text-dark-500 focus:border-gold-400/60"
+                  />
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                    Lettres 3D extrudées. Vider le champ retire le texte.
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">Support</span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'on', label: 'Avec mâts' },
+                        { id: 'off', label: 'Sans support' }
+                      ]}
+                      value={selectedFurniture.support === false ? 'off' : 'on'}
+                      onChange={(id) =>
+                        updateFurniture(selectedFurniture.id, { support: id === 'on' })
+                      }
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                    Sans support : uniquement les lettres 3D posées au sol, aucun mât ni socle.
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">Verso</span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'both', label: 'Recto-verso' },
+                        { id: 'front', label: 'Recto seul' }
+                      ]}
+                      value={selectedFurniture.verso === false ? 'front' : 'both'}
+                      onChange={(id) =>
+                        updateFurniture(selectedFurniture.id, { verso: id === 'both' })
+                      }
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                    Recto-verso : le texte reste lisible des deux côtés. Recto seul : il
+                    disparaît quand on passe derrière.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'arche' && (
+              <div className="space-y-2.5">
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">
+                    Type d’arche
+                  </span>
+                  <select
+                    aria-label="Type d’arche"
+                    value={selectedFurniture.archeStyle ?? 'orientale'}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, {
+                        archeStyle: e.target.value as ArcheStyle
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-dark-50 outline-none transition-colors focus:border-gold-400/60"
+                  >
+                    <option value="orientale">Brisée orientale</option>
+                    <option value="romane">Romane (plein cintre)</option>
+                    <option value="gothique">Gothique (ogive)</option>
+                    <option value="portique">Portique droit</option>
+                    <option value="svg">SVG importé (Illustrator)</option>
+                  </select>
+                  {(selectedFurniture.archeStyle ?? 'orientale') === 'svg' && (
+                    <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-900/50 p-1.5">
+                      <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dark-700/70 bg-dark-950">
+                        {selectedFurniture.archeSvgAssetId &&
+                        assetData[selectedFurniture.archeSvgAssetId]?.includes('svg') ? (
+                          <img
+                            src={assetData[selectedFurniture.archeSvgAssetId]}
+                            alt=""
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <ImageIcon className="h-4 w-4 text-dark-500" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate text-[10px] font-semibold text-dark-200">
+                          {selectedFurniture.archeSvgAssetId
+                            ? project.assets.find(
+                                (a) => a.id === selectedFurniture.archeSvgAssetId
+                              )?.name ?? 'SVG importé'
+                            : 'Aucun SVG choisi'}
+                        </span>
+                        <span className="block text-[9px] text-dark-400">
+                          Forme découpée et extrudée, couleurs conservées
+                        </span>
+                      </div>
+                      {selectedFurniture.archeSvgAssetId && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateFurniture(selectedFurniture.id, {
+                              archeSvgAssetId: null
+                            })
+                          }
+                          className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+                        >
+                          Retirer
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openPicker('archeSvg')}
+                        className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                      >
+                        {selectedFurniture.archeSvgAssetId ? 'Changer' : 'Choisir'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">
+                    Sur le sommet de l’arche
+                  </span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'none', label: 'Aucun' },
+                        { id: 'text', label: 'Texte' },
+                        { id: 'logo', label: 'Logo' }
+                      ]}
+                      value={selectedFurniture.archeTop ?? 'text'}
+                      onChange={(id) => {
+                        const mode = id as ArcheTop;
+                        updateFurniture(selectedFurniture.id, { archeTop: mode });
+                        if (
+                          mode === 'logo' &&
+                          !selectedFurniture.decorAssetId
+                        ) {
+                          openPicker('decor');
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                {(selectedFurniture.archeTop ?? 'text') === 'text' && (
+                  <div>
+                    <span className="text-[10px] font-semibold text-dark-400">
+                      Texte du sommet
+                    </span>
+                    <input
+                      type="text"
+                      aria-label="Texte du sommet de l’arche"
+                      value={selectedFurniture.brandText ?? 'MAGGI'}
+                      maxLength={24}
+                      onChange={(e) =>
+                        updateFurniture(selectedFurniture.id, { brandText: e.target.value })
+                      }
+                      placeholder="Aucun texte"
+                      className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-dark-50 outline-none transition-colors placeholder:text-dark-500 focus:border-gold-400/60"
+                    />
+                    <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                      Lettres 3D extrudées. Vider le champ retire le texte.
+                    </p>
+                  </div>
+                )}
+                {(selectedFurniture.archeTop ?? 'text') !== 'none' && (
+                  <div>
+                    <span className="text-[10px] font-semibold text-dark-400">Verso</span>
+                    <div className="mt-1">
+                      <Segmented
+                        options={[
+                          { id: 'both', label: 'Recto-verso' },
+                          { id: 'front', label: 'Recto seul' }
+                        ]}
+                        value={selectedFurniture.verso === false ? 'front' : 'both'}
+                        onChange={(id) =>
+                          updateFurniture(selectedFurniture.id, { verso: id === 'both' })
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1076,15 +1271,41 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
+            {selectedFurniture.kind === 'star' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Support</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'on', label: 'Avec socle' },
+                      { id: 'off', label: 'Sans support' }
+                    ]}
+                    value={selectedFurniture.support === false ? 'off' : 'on'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { support: id === 'on' })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Sans support : le logo ou texte 3D est posé directement au sol, sans socle ni
+                  mât.
+                </p>
+              </div>
+            )}
+
             {(selectedFurniture.kind === 'kakemono' ||
               selectedFurniture.kind === 'banner' ||
               selectedFurniture.kind === 'barrier' ||
-              selectedFurniture.kind === 'star') && (
+              selectedFurniture.kind === 'star' ||
+              (selectedFurniture.kind === 'arche' &&
+                (selectedFurniture.archeTop ?? 'text') === 'logo')) && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">
                   {selectedFurniture.kind === 'star'
                     ? 'Logo ou visuel lumineux (SVG, PNG, JPG)'
-                    : 'Visuel ou logo imprimé'}
+                    : selectedFurniture.kind === 'arche'
+                      ? 'Logo du sommet de l’arche (SVG, PNG, JPG)'
+                      : 'Visuel ou logo imprimé'}
                 </span>
                 <div className="mt-1.5 flex items-center gap-2.5">
                   <div
@@ -1134,7 +1355,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
                   {selectedFurniture.kind === 'star'
                     ? 'Un SVG est découpé et extrudé en volume lumineux, teinté par la couleur du lumineux ci-dessus. Un PNG ou JPG s’affiche sur une plaque lumineuse.'
-                    : 'Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG transparent laisse apparaître le fond de la toile.'}
+                    : selectedFurniture.kind === 'arche'
+                      ? 'Le logo est affiché sur une plaque au sommet, sur les deux faces (ou recto seul selon l’option Verso). Un SVG est préférable pour un rendu net.'
+                      : 'Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG transparent laisse apparaître le fond de la toile.'}
                 </p>
               </div>
             )}
@@ -1966,7 +2189,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       <AssetPickerModal
         open={
           !!pickerTarget &&
-          (pickerTarget === 'brand' || pickerTarget === 'decor'
+          (pickerTarget === 'brand' || pickerTarget === 'decor' || pickerTarget === 'archeSvg'
             ? !!selectedFurniture
             : !!selectedFree)
         }

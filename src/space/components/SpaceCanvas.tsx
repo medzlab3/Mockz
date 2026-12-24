@@ -20,6 +20,12 @@ import { getSceneBounds } from '../geometry/annexes';
 import { clampPlacement } from '../geometry/placement';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { createSceneDronePlan, DronePlan, getDronePoseAt } from '../geometry/drone';
+import {
+  createImmersionPlan,
+  getImmersionPoseAt,
+  ImmersionPlan
+} from '../geometry/immersion';
+import { resolveFocusSpace, focusSpaceSphere } from '../geometry/spaceFocus';
 import { prepareTourPlayerData } from '../geometry/tourMath';
 import { RoomModel } from '../scene/SceneBuilder';
 import { TourController, TourLiveState } from '../scene/TourController';
@@ -60,6 +66,7 @@ export interface SpaceCanvasHandle {
       position: [number, number, number];
       target: [number, number, number];
       drone?: boolean;
+      immersion?: boolean;
       duration?: number;
     }>;
     secondsPerView?: number;
@@ -132,9 +139,22 @@ interface CameraTween {
 }
 
 interface DronePlayback {
-  plan: DronePlan;
+  kind: 'drone' | 'immersion';
+  plan: DronePlan | ImmersionPlan;
   startAt: number;
   pending: boolean;
+}
+
+function playbackPoseAt(fb: DronePlayback, timeSeconds: number) {
+  return fb.kind === 'drone'
+    ? getDronePoseAt(fb.plan as DronePlan, timeSeconds)
+    : getImmersionPoseAt(fb.plan as ImmersionPlan, timeSeconds);
+}
+
+function playbackDuration(fb: DronePlayback): number {
+  return fb.kind === 'drone'
+    ? (fb.plan as DronePlan).totalSeconds
+    : (fb.plan as ImmersionPlan).totalSeconds;
 }
 
 interface AmbienceConfig {
@@ -263,6 +283,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const selectedPanelIdRef = useRef(selectedPanelId ?? null);
     selectedPanelIdRef.current = selectedPanelId ?? null;
     const selectedPanelKey = selectedPanelId ?? '';
+    const activeSpaceIdRef = useRef<string | null>(activeSpaceId ?? null);
+    activeSpaceIdRef.current = activeSpaceId ?? null;
+    const spaceKey = activeSpaceId ?? '';
     const followSelectionRef = useRef(followSelection);
     followSelectionRef.current = followSelection;
     const onEntityDragStartRef = useRef(onEntityDragStart);
@@ -294,10 +317,23 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const container = containerRef.current;
       if (!camera || !controls || !container) return;
 
-      if (kind === 'drone') {
-        const plan = createSceneDronePlan(venueRef.current, annexesRef.current ?? []);
-        const startPose = getDronePoseAt(plan, 0);
-        activeViewRef.current = 'drone';
+      if (kind === 'drone' || kind === 'immersion') {
+        const spaceId = activeSpaceIdRef.current;
+        const plan =
+          kind === 'drone'
+            ? createSceneDronePlan(venueRef.current, annexesRef.current ?? [], spaceId)
+            : createImmersionPlan(
+                venueRef.current,
+                annexesRef.current ?? [],
+                spaceId,
+                furnitureRef.current,
+                freePanelsRef.current
+              );
+        const startPose =
+          kind === 'drone'
+            ? getDronePoseAt(plan as DronePlan, 0)
+            : getImmersionPoseAt(plan as ImmersionPlan, 0);
+        activeViewRef.current = kind;
         tweenRef.current = null;
         controls.enabled = false;
         if (!animate) {
@@ -306,10 +342,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           camera.position.copy(from);
           controls.target.copy(toTarget);
           camera.lookAt(toTarget);
-          droneRef.current = { plan, startAt: performance.now(), pending: false };
+          droneRef.current = { kind, plan, startAt: performance.now(), pending: false };
           return;
         }
-        droneRef.current = { plan, startAt: 0, pending: true };
+        droneRef.current = { kind, plan, startAt: 0, pending: true };
         tweenRef.current = {
           start: performance.now(),
           duration: 520,
@@ -575,6 +611,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           target: [number, number, number];
           /** Plan drone continu : ignore position/target et suit le vol cinématique. */
           drone?: boolean;
+          /** Plan immersion continu : vol bas entre les éléments de l'espace sélectionné. */
+          immersion?: boolean;
           duration?: number;
         }>;
         secondsPerView?: number;
@@ -604,7 +642,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const savedPos = camera.position.clone();
         const savedTarget = controls.target.clone();
         const prevActiveRaw = activeViewRef.current;
-        const prevActive: StudioView = prevActiveRaw === 'drone' ? 'free' : prevActiveRaw;
+        const prevActive: StudioView =
+          prevActiveRaw === 'drone' || prevActiveRaw === 'immersion' ? 'free' : prevActiveRaw;
         activeViewRef.current = 'free';
         tweenRef.current = null;
         controls.enabled = false;
@@ -685,7 +724,20 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           poseAt: (u: number, outPos: THREE.Vector3, outTarget: THREE.Vector3) => void;
         }
         const dronePlan = poses.some((p) => p.drone)
-          ? createSceneDronePlan(venueRef.current, annexesRef.current ?? [])
+          ? createSceneDronePlan(
+              venueRef.current,
+              annexesRef.current ?? [],
+              activeSpaceIdRef.current
+            )
+          : null;
+        const immersionPlan = poses.some((p) => p.immersion)
+          ? createImmersionPlan(
+              venueRef.current,
+              annexesRef.current ?? [],
+              activeSpaceIdRef.current,
+              furnitureRef.current,
+              freePanelsRef.current
+            )
           : null;
         const segs: ExportSeg[] = poses.map((pose) => {
           if (pose.drone && dronePlan) {
@@ -702,6 +754,25 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               durationMs: durationSec * 1000,
               poseAt: (u, outPos, outTarget) => {
                 const p = getDronePoseAt(dronePlan, u * durationSec);
+                outPos.set(p.position[0], p.position[1], p.position[2]);
+                outTarget.set(p.target[0], p.target[1], p.target[2]);
+              }
+            };
+          }
+          if (pose.immersion && immersionPlan) {
+            const durationSec = Math.max(2, pose.duration ?? immersionPlan.totalSeconds);
+            const first = getImmersionPoseAt(immersionPlan, 0);
+            const last = getImmersionPoseAt(immersionPlan, durationSec);
+            const startPos = new THREE.Vector3(...first.position);
+            const startTarget = new THREE.Vector3(...first.target);
+            return {
+              startPos,
+              startTarget,
+              endPos: new THREE.Vector3(...last.position),
+              endTarget: new THREE.Vector3(...last.target),
+              durationMs: durationSec * 1000,
+              poseAt: (u, outPos, outTarget) => {
+                const p = getImmersionPoseAt(immersionPlan, u * durationSec);
                 outPos.set(p.position[0], p.position[1], p.position[2]);
                 outTarget.set(p.target[0], p.target[1], p.target[2]);
               }
@@ -786,6 +857,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             camera.position.copy(workPos);
             controls.target.copy(workTarget);
             camera.lookAt(workTarget);
+            model.updateTextPairVisibility(camera);
             // Rendu WebGL puis copie immédiate dans le canvas 2D enregistré
             renderer.render(scene, camera);
             ctx2d.drawImage(canvas, 0, 0, outW, outH);
@@ -864,7 +936,23 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           hz: Math.max(0.12, fp.depth / 2)
         });
       }
-      if (boxes.length === 0) return panelInfo;
+      if (boxes.length === 0) {
+        if (panelInfo) return panelInfo;
+        const spaceId = activeSpaceIdRef.current;
+        if (spaceId) {
+          const space = resolveFocusSpace(
+            venueRef.current,
+            annexesRef.current ?? [],
+            spaceId
+          );
+          const sphere = focusSpaceSphere(space);
+          return {
+            target: new THREE.Vector3(sphere.target[0], sphere.target[1], sphere.target[2]),
+            radius: sphere.radius
+          };
+        }
+        return null;
+      }
       const minX = Math.min(...boxes.map((b) => b.x - b.hx));
       const maxX = Math.max(...boxes.map((b) => b.x + b.hx));
       const minY = Math.min(...boxes.map((b) => Math.max(0, b.y - b.hy)));
@@ -935,6 +1023,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           if (!renderer || !scene || !camera) return null;
           // Les numéros de panneaux sont une aide d'édition : jamais dans l'export
           model?.setPanelNumbersVisible(false);
+          model?.updateTextPairVisibility(camera);
           renderer.render(scene, camera);
           const url = renderer.domElement.toDataURL(`image/${format}`, 0.95);
           model?.setPanelNumbersVisible(true);
@@ -1178,7 +1267,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       // Toute prise de contact avec la scène interrompt le vol drone et rend
       // la main à la caméra libre, sans saut de point de vue.
       const interruptDrone = () => {
-        if (activeViewRef.current !== 'drone' || !droneRef.current) return;
+        if (
+          (activeViewRef.current !== 'drone' && activeViewRef.current !== 'immersion') ||
+          !droneRef.current
+        ) {
+          return;
+        }
         droneRef.current = null;
         activeViewRef.current = 'free';
         controls.enabled = true;
@@ -1220,6 +1314,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         if (
           activeViewRef.current !== 'free' &&
           activeViewRef.current !== 'drone' &&
+          activeViewRef.current !== 'immersion' &&
           !tourRef.current?.isActive()
         ) {
           applyViewRef.current(activeViewRef.current, false);
@@ -1256,27 +1351,35 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           if (justFinished) {
             tweenRef.current = null;
             applyingViewRef.current = false;
-            const nextDrone = activeViewRef.current === 'drone' ? droneRef.current : null;
-            if (nextDrone) {
-              nextDrone.startAt = now;
-              nextDrone.pending = false;
+            const nextFlight =
+              activeViewRef.current === 'drone' || activeViewRef.current === 'immersion'
+                ? droneRef.current
+                : null;
+            if (nextFlight) {
+              nextFlight.startAt = now;
+              nextFlight.pending = false;
               controls.enabled = false;
             } else {
               controls.enabled = true;
             }
           }
-          const activeDrone = activeViewRef.current === 'drone' ? droneRef.current : null;
-          if (activeDrone && !activeDrone.pending) {
-            const t = ((now - activeDrone.startAt) / 1000) % activeDrone.plan.totalSeconds;
-            const pose = getDronePoseAt(activeDrone.plan, t);
+          const activeFlight =
+            activeViewRef.current === 'drone' || activeViewRef.current === 'immersion'
+              ? droneRef.current
+              : null;
+          if (activeFlight && !activeFlight.pending) {
+            const t =
+              ((now - activeFlight.startAt) / 1000) % playbackDuration(activeFlight);
+            const pose = playbackPoseAt(activeFlight, t);
             camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
             controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
             camera.lookAt(controls.target);
-          } else if (!(justFinished && activeDrone)) {
+          } else if (!(justFinished && activeFlight)) {
             controls.update();
           }
         }
 
+        model.updateTextPairVisibility(camera);
         renderer.render(scene, camera);
         raf = requestAnimationFrame(animate);
       };
@@ -1363,7 +1466,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         camera.far = Math.max(300, maxDim * 14);
         camera.updateProjectionMatrix();
 
-        if (activeViewRef.current !== 'free') {
+        if (
+          activeViewRef.current !== 'free' &&
+          activeViewRef.current !== 'drone' &&
+          activeViewRef.current !== 'immersion'
+        ) {
           applyView(activeViewRef.current, false);
         }
       }
@@ -1387,9 +1494,16 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     // Au changement de sélection, la caméra se décale avec la cible (pan)
     // pour centrer l'élément sans changer l'angle ni la distance, puis
     // l'orbite et le zoom se font autour de lui.
+    const prevFocusKeyRef = useRef<string | null>(null);
     useEffect(() => {
+      const focusKey = `${selectedEntityKey}|${selectedPanelKey}|${spaceKey}`;
+      const prevKey = prevFocusKeyRef.current;
+      prevFocusKeyRef.current = focusKey;
+      // Premier montage : on laisse la vue initiale (Perspective) tranquille.
+      if (prevKey === null) return;
       if (!followSelectionRef.current) return;
-      if (selectedIdsRef.current.length === 0 && !selectedPanelIdRef.current) return;
+      const hasEntity = selectedIdsRef.current.length > 0 || !!selectedPanelIdRef.current;
+      if (!hasEntity && !activeSpaceIdRef.current) return;
       const controls = controlsRef.current;
       const camera = cameraRef.current;
       if (!controls || !camera) return;
@@ -1409,7 +1523,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       };
       controls.enabled = false;
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedEntityKey, selectedPanelKey, followSelection]);
+    }, [selectedEntityKey, selectedPanelKey, spaceKey, followSelection]);
 
     // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──
     useEffect(() => {

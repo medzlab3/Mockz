@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ViewKind } from '../geometry/views';
 import { DRONE_TOTAL_SECONDS } from '../geometry/drone';
+import { IMMERSION_TOTAL_SECONDS } from '../geometry/immersion';
 
 export interface VideoPlan {
   id: string;
@@ -20,6 +21,8 @@ export interface VideoPlan {
   viewId?: string;
   /** Vol drone cinématique continu (orbite 360°, entrée, côté, vue d'ensemble). */
   drone?: boolean;
+  /** Vol immersion bas (≈ 1,9 m) entre les éléments de l'espace sélectionné. */
+  immersion?: boolean;
 }
 
 interface VideoExportModalProps {
@@ -97,7 +100,12 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
 
   const selectedPlans = orderedPlans.filter((p) => selected.has(p.id));
   const totalSeconds = selectedPlans.length
-    ? selectedPlans.reduce((sum, p) => sum + (p.drone ? DRONE_TOTAL_SECONDS : seconds), 0) +
+    ? selectedPlans.reduce(
+        (sum, p) =>
+          sum +
+          (p.drone ? DRONE_TOTAL_SECONDS : p.immersion ? IMMERSION_TOTAL_SECONDS : seconds),
+        0
+      ) +
       Math.max(0, selectedPlans.length - 1) * 0.65
     : 0;
 
@@ -275,8 +283,14 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             {selectedPlans.some((p) => p.drone) && (
               <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
                 Le vol drone dure {Math.round(DRONE_TOTAL_SECONDS)} s : orbite 360° autour de
-                l’espace, travelling depuis l’entrée jusqu’au fond, travelling latéral le long du
-                côté puis vue d’ensemble.
+                l’espace sélectionné, travelling depuis l’entrée jusqu’au fond, travelling latéral
+                le long du côté puis vue d’ensemble.
+              </p>
+            )}
+            {selectedPlans.some((p) => p.immersion) && (
+              <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+                La vue immersion dure {Math.round(IMMERSION_TOTAL_SECONDS)} s : vol à environ
+                1,9 m à l’intérieur de l’espace sélectionné, qui passe entre les éléments.
               </p>
             )}
             <details className="mzv-adv">

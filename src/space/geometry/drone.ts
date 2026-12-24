@@ -1,6 +1,6 @@
 import { AnnexSpace, VenueSpec } from '../types';
-import { getDoorWorld, getRoomBounds, resolveVenue, ResolvedVenue } from './room';
-import { getSceneBounds } from './annexes';
+import { getDoorWorld, getRoomBounds, ResolvedVenue } from './room';
+import { resolveFocusSpace } from './spaceFocus';
 
 // ─────────────────────────────────────────────────────────────
 //  Vue drone cinématique : un seul vol continu qui fait le tour
@@ -147,13 +147,13 @@ export function createDronePlanFromInput(input: DronePlanInput): DronePlan {
   const wallHeight = Math.max(0.5, input.wallHeight);
   const focusY = Math.min(1.25, Math.max(0.25, wallHeight * 0.35));
   const radius = Math.hypot(halfX, halfZ);
-  const orbitR = radius * 2.25 + 1;
-  // Toujours en l’air, au-dessus des murs les plus hauts de la scène.
-  const altitude = Math.max(
-    wallHeight + 1.5,
-    wallHeight * 1.7,
-    focusY + 0.55 * orbitR
-  );
+  const orbitR = radius * 2 + 0.8;
+  // Toujours en l'air mais au plus près : on garde juste la ligne de vue
+  // au-dessus du mur d'entrée pour voir le centre du volume.
+  const rimRatio = orbitR / Math.max(0.6, radius);
+  const clearanceAlt =
+    focusY + Math.max(0.4, wallHeight - focusY) * Math.min(2.6, rimRatio) * 1.04;
+  const altitude = Math.max(wallHeight + 0.8, wallHeight * 1.2, clearanceAlt);
   const extentAlong = Math.abs(inward[0]) * halfX + Math.abs(inward[1]) * halfZ;
   const extentRight = Math.abs(right[0]) * halfX + Math.abs(right[1]) * halfZ;
   const centerTarget: [number, number, number] = [centerX, focusY, centerZ];
@@ -184,7 +184,7 @@ export function createDronePlanFromInput(input: DronePlanInput): DronePlan {
   // bouché par un lettrage ou un stand) et garde toute la scène cadrée.
   const sideSetback = Math.max(2.4, radius * 0.6);
   const sideDist = extentRight + sideSetback;
-  const sideAlt = Math.max(wallHeight + 1.4, altitude * 0.95);
+  const sideAlt = Math.max(wallHeight + 0.9, altitude * 0.92);
   const sideAlong = extentAlong * 0.85;
   const sideStart: DronePose = {
     position: [
@@ -206,7 +206,7 @@ export function createDronePlanFromInput(input: DronePlanInput): DronePlan {
   // Vue d’ensemble finale, trois quarts avant, légèrement plus haut.
   const heroDist = Math.max(extentAlong + 3.5, orbitR * 0.95);
   const heroRight = Math.max(extentRight + 2.5, orbitR * 0.52);
-  const heroAlt = altitude * 1.12;
+  const heroAlt = altitude * 1.05;
   const vx = outward[0] * heroDist + right[0] * heroRight;
   const vz = outward[1] * heroDist + right[1] * heroRight;
   const heroStart: DronePose = {
@@ -306,25 +306,23 @@ export function getDronePhaseAt(plan: DronePlan, timeSeconds: number): DronePhas
   );
 }
 
-/** Plan drone de la scène complète (pièce principale et annexes). */
+/**
+ * Plan drone centré exactement sur l'espace sélectionné (annexe `spaceId`,
+ * ou pièce principale sinon). Ne prend jamais l'union de tous les espaces.
+ */
 export function createSceneDronePlan(
   venue: VenueSpec,
-  annexes: AnnexSpace[] = []
+  annexes: AnnexSpace[] = [],
+  spaceId?: string | null
 ): DronePlan {
-  const rv = resolveVenue(venue);
-  const bounds = getSceneBounds(venue, annexes);
-  const door = getDoorWorld(rv, rv.door);
-  let wallHeight = rv.wallHeight;
-  for (const annex of annexes) {
-    wallHeight = Math.max(wallHeight, annex.wallHeight ?? 0);
-  }
+  const space = resolveFocusSpace(venue, annexes, spaceId);
   return createDronePlanFromInput({
-    centerX: (bounds.minX + bounds.maxX) / 2,
-    centerZ: (bounds.minZ + bounds.maxZ) / 2,
-    halfX: (bounds.maxX - bounds.minX) / 2,
-    halfZ: (bounds.maxZ - bounds.minZ) / 2,
-    wallHeight,
-    outward: door.outward
+    centerX: space.centerX,
+    centerZ: space.centerZ,
+    halfX: space.halfX,
+    halfZ: space.halfZ,
+    wallHeight: space.wallHeight,
+    outward: space.door.outward
   });
 }
 

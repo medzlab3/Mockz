@@ -168,6 +168,41 @@ describe('snapshot de publication', () => {
     expect(referencedAssetIds(project)).not.toContain('asset-unused');
   });
 
+  it('referencedAssetIds : SVG d’arche personnalisée inclus', () => {
+    const project = fixtureProject();
+    project.assets = [
+      ...project.assets,
+      {
+        id: 'asset-arche-svg',
+        name: 'Arche.svg',
+        mime: 'image/svg+xml',
+        width: 300,
+        height: 400,
+        hasAlpha: true
+      }
+    ];
+    project.furniture = [
+      {
+        id: 'arche-svg',
+        kind: 'arche',
+        x: 0,
+        z: 0,
+        rotation: 0,
+        width: 3,
+        depth: 0.5,
+        height: 3.2,
+        color: '#17130c',
+        accent: '#ffc300',
+        archeStyle: 'svg',
+        archeTop: 'none',
+        archeSvgAssetId: 'asset-arche-svg'
+      }
+    ];
+    expect(referencedAssetIds(project)).toContain('asset-arche-svg');
+    project.furniture[0].archeSvgAssetId = null;
+    expect(referencedAssetIds(project)).not.toContain('asset-arche-svg');
+  });
+
   it('referencedAssetIds : logos par face de pilier, dessus/dessous ignorés', () => {
     const project = fixtureProject();
     project.furniture = [

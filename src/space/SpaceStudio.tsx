@@ -27,6 +27,7 @@ import { TourHud } from './components/TourHud';
 import { TourLiveState } from './scene/TourController';
 import { StudioView, ViewKind } from './geometry/views';
 import { DRONE_TOTAL_SECONDS } from './geometry/drone';
+import { IMMERSION_TOTAL_SECONDS } from './geometry/immersion';
 import { resolveVenue } from './geometry/room';
 import { clampPlacement } from './geometry/placement';
 import {
@@ -321,6 +322,15 @@ export const SpaceStudio: React.FC = () => {
     }
   }, []);
 
+  /** Changer d'espace de travail (pièce principale ou annexe) recentre aussi
+   * l'orbite sur cet espace : on libère la sélection d'un élément ou panneau. */
+  const handleActiveSpaceChange = useCallback((id: string) => {
+    setActiveSpaceId(id);
+    setSelectedElements([]);
+    setSelectedPanelId(null);
+    setActiveSavedId(null);
+  }, []);
+
   const handleSelectElement = useCallback((el: SelectedElement | null) => {
     setSelectedElements(el ? [el] : []);
     if (el) {
@@ -525,6 +535,13 @@ export const SpaceStudio: React.FC = () => {
         preset: 'drone',
         drone: true
       },
+      {
+        id: 'preset:immersion',
+        label: 'Vue immersion',
+        detail: 'Vol bas à 1,9 m entre les éléments de l’espace sélectionné',
+        preset: 'immersion',
+        immersion: true
+      },
       ...presets.map((p) => ({
         id: `preset:${p.kind}`,
         label: p.label,
@@ -555,6 +572,7 @@ export const SpaceStudio: React.FC = () => {
         position: [number, number, number];
         target: [number, number, number];
         drone?: boolean;
+        immersion?: boolean;
         duration?: number;
       }> = [];
       for (const plan of selectedPlans) {
@@ -564,6 +582,13 @@ export const SpaceStudio: React.FC = () => {
             target: [0, 0, 0],
             drone: true,
             duration: DRONE_TOTAL_SECONDS
+          });
+        } else if (plan.immersion) {
+          poses.push({
+            position: [0, 0, 0],
+            target: [0, 0, 0],
+            immersion: true,
+            duration: IMMERSION_TOTAL_SECONDS
           });
         } else if (plan.preset) {
           const pose = handle.getViewPose(plan.preset);
@@ -793,7 +818,7 @@ export const SpaceStudio: React.FC = () => {
             furniture={project.furniture}
             freePanels={project.freePanels}
             annexes={project.annexes}
-            activeSpaceId={activeSpaceId === 'main' ? null : activeSpaceId}
+            activeSpaceId={activeSpaceId}
             tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
@@ -880,11 +905,13 @@ export const SpaceStudio: React.FC = () => {
 
           {!tourState && (
             <div className="mz-hint">
-              {viewKind === 'drone' ? (
+              {viewKind === 'drone' || viewKind === 'immersion' ? (
                 <>
-                  <b>Vue drone</b>
+                  <b>{viewKind === 'drone' ? 'Vue drone' : 'Immersion'}</b>
                   <span className="mz-hint-sep">·</span>
-                  orbite 360°, travelling entrée, côté, vue d’ensemble
+                  {viewKind === 'drone'
+                    ? 'orbite 360°, travelling entrée, côté, vue d’ensemble'
+                    : 'vol à 1,9 m entre les éléments de l’espace sélectionné'}
                   <span className="mz-hint-sep">·</span>
                   <b>Glisser</b> sur la scène pour reprendre la main
                 </>
@@ -944,7 +971,7 @@ export const SpaceStudio: React.FC = () => {
                   assetData={assetData}
                   importFiles={importFiles}
                   activeSpaceId={activeSpaceId}
-                  onActiveSpaceChange={setActiveSpaceId}
+                  onActiveSpaceChange={handleActiveSpaceChange}
                   onVenue={updateVenue}
                   onAnnexes={(annexes) => updateProject({ annexes })}
                   onReplaceVenue={replaceVenue}
@@ -970,7 +997,7 @@ export const SpaceStudio: React.FC = () => {
                   selectedElement={selectedElement}
                   selectedElements={selectedElements}
                   activeSpaceId={activeSpaceId}
-                  onActiveSpaceChange={setActiveSpaceId}
+                  onActiveSpaceChange={handleActiveSpaceChange}
                   onSelectElement={handleSelectElement}
                 />
               )}

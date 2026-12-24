@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   createDronePlanFromInput,
+  createSceneDronePlan,
   DRONE_TOTAL_SECONDS,
   getDronePhaseAt,
   getDronePoseAt
 } from '../space/geometry/drone';
+import { createDefaultSpaceProject, AnnexSpace } from '../space/types';
 
 const plan = createDronePlanFromInput({
   centerX: 0,
@@ -136,6 +138,34 @@ describe('vue drone cinématique', () => {
     expect(dist(t0.position, tLoop.position)).toBeLessThan(1e-6);
   });
 
+  it('centre le vol sur l’espace sélectionné et jamais sur l’union des espaces', () => {
+    const project = createDefaultSpaceProject('spc-drone');
+    const annex: AnnexSpace = {
+      id: 'anx-priere',
+      name: 'Espace prière',
+      shape: 'circle',
+      area: 8,
+      wallHeight: 0.6,
+      x: 14,
+      z: -2,
+      floor: 'concrete',
+      walls: 'white'
+    };
+    const mainPlan = createSceneDronePlan(project.venue, [annex]);
+    const annexPlan = createSceneDronePlan(project.venue, [annex], annex.id);
+    expect(Math.abs(mainPlan.centerX)).toBeLessThan(0.2);
+    expect(annexPlan.centerX).toBeCloseTo(14, 3);
+    expect(annexPlan.centerZ).toBeCloseTo(-2, 3);
+    expect(annexPlan.wallHeight).toBeCloseTo(0.6, 3);
+    // Le rayon de l'annexe est bien plus petit que celui de la pièce principale.
+    expect(annexPlan.orbitR).toBeLessThan(mainPlan.orbitR * 0.8);
+    const pose = getDronePoseAt(annexPlan, 0);
+    expect(Math.hypot(pose.position[0] - 14, pose.position[2] + 2)).toBeCloseTo(
+      annexPlan.orbitR,
+      1
+    );
+  });
+
   it('s’adapte aux très grands espaces et aux murs hauts', () => {
     const hall = createDronePlanFromInput({
       centerX: 12,
@@ -146,7 +176,7 @@ describe('vue drone cinématique', () => {
       outward: [1, 0]
     });
     expect(hall.altitude).toBeGreaterThan(9 + 1);
-    expect(hall.orbitR).toBeGreaterThan(50);
+    expect(hall.orbitR).toBeGreaterThan(40);
     for (const t of [0, 5, 10, 16, 22, 28]) {
       const p = getDronePoseAt(hall, t);
       expect(p.position[1]).toBeGreaterThan(9.5);

@@ -8,7 +8,7 @@ import { WallId } from '../types';
 //  la caméra (zoom) au lieu d'un mode transparence automatique.
 // ─────────────────────────────────────────────────────────────
 
-export type ViewKind = 'perspective' | 'entrance' | 'back' | 'top' | 'face' | 'drone';
+export type ViewKind = 'perspective' | 'entrance' | 'back' | 'top' | 'face' | 'drone' | 'immersion';
 export type StudioView = ViewKind | 'free';
 
 export interface CameraView {
@@ -22,7 +22,8 @@ export const VIEW_PRESETS: Array<{ kind: ViewKind; label: string }> = [
   { kind: 'entrance', label: 'Entrée' },
   { kind: 'back', label: 'Dos' },
   { kind: 'perspective', label: 'Perspective' },
-  { kind: 'drone', label: 'Drone' }
+  { kind: 'drone', label: 'Drone' },
+  { kind: 'immersion', label: 'Immersion' }
 ];
 
 const DEG = Math.PI / 180;
@@ -132,6 +133,16 @@ export function getViewPreset(
   }
 
   const door = getDoorWorld(rv, rv.door);
+
+  if (kind === 'immersion') {
+    const inward: [number, number] = [-door.outward[0], -door.outward[1]];
+    const h = Math.max(0.9, Math.min(1.9, rv.wallHeight - 0.25));
+    const d = Math.max(1.2, Math.min(rv.width, rv.depth) * 0.35);
+    return {
+      position: [door.x + inward[0] * 1.1, h, door.z + inward[1] * 1.1],
+      target: [door.x + inward[0] * (1.1 + d), Math.min(1.05, h * 0.55), door.z + inward[1] * (1.1 + d)]
+    };
+  }
 
   if (kind === 'face') {
     // Élévation extérieure : toute la façade du mur d'entrée.

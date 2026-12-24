@@ -5,6 +5,7 @@ import {
   Box,
   Building2,
   DoorOpen,
+  Footprints,
   LayoutGrid,
   Plane,
   RotateCcw,
@@ -36,7 +37,8 @@ const ITEMS: Array<{
   { kind: 'entrance', label: 'Entrée', icon: DoorOpen },
   { kind: 'back', label: 'Dos', icon: RotateCcw },
   { kind: 'perspective', label: 'Perspective', icon: Box },
-  { kind: 'drone', label: 'Drone', icon: Plane }
+  { kind: 'drone', label: 'Drone', icon: Plane },
+  { kind: 'immersion', label: 'Immersion', icon: Footprints }
 ];
 
 export const ViewsBar: React.FC<ViewsBarProps> = ({

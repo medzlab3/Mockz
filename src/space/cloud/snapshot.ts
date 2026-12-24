@@ -100,6 +100,7 @@ export function referencedAssetIds(source: AssetSource): string[] {
       ids.add(fur.brandAssetId);
     }
     if (fur.decorAssetId) ids.add(fur.decorAssetId);
+    if (fur.archeSvgAssetId) ids.add(fur.archeSvgAssetId);
   }
   const known = source.assets ? new Set(source.assets.map((a) => a.id)) : null;
   return Array.from(ids)

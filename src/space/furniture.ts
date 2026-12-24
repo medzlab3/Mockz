@@ -10,7 +10,9 @@ import {
   FurnitureKind,
   PailloteShape,
   PillarFaceBrand,
-  TableShape
+  TableShape,
+  ArcheStyle,
+  ArcheTop
 } from './types';
 
 export interface FurnitureSpec {
@@ -376,10 +378,20 @@ export function createFurnitureItem(
     ...(d.variant ? { variant: d.variant } : {}),
     ...(d.pailloteShape ? { pailloteShape: d.pailloteShape } : {}),
     ...(d.decorStyle ? { decorStyle: d.decorStyle } : {}),
-    ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier' || kind === 'star'
+    ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier' || kind === 'star' || kind === 'arche'
       ? { decorAssetId: null }
       : {}),
     ...(kind === 'sign' || kind === 'arche' ? { brandText: 'MAGGI' } : {}),
+    ...(kind === 'sign' || kind === 'arche' || kind === 'star'
+      ? { support: true, verso: true }
+      : {}),
+    ...(kind === 'arche'
+      ? {
+          archeStyle: 'orientale' as ArcheStyle,
+          archeTop: 'text' as ArcheTop,
+          archeSvgAssetId: null
+        }
+      : {}),
     ...(d.posts !== undefined ? { posts: d.posts } : {}),
     ...(kind === 'cube' || kind === 'pillar'
       ? { brandMode: 'none' as const, brandText: kind === 'pillar' ? 'A' : 'M', brandAssetId: null }
