@@ -257,15 +257,15 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
   },
   star: {
     kind: 'star',
-    label: 'Étoile lumineuse',
-    hint: 'Étoile décorative lumineuse, au sol ou sur mât',
+    label: 'Logo lumineux',
+    hint: 'Logo ou visuel SVG découpé et extrudé en volume lumineux, posé au sol ou sur mât',
     group: 'decor',
     defaults: {
       width: 1.4,
-      depth: 0.18,
+      depth: 0.22,
       height: 2.0,
       color: '#ffc300',
-      accent: '#fff3c4'
+      accent: '#17130c'
     }
   },
   carpet: {
@@ -376,7 +376,7 @@ export function createFurnitureItem(
     ...(d.variant ? { variant: d.variant } : {}),
     ...(d.pailloteShape ? { pailloteShape: d.pailloteShape } : {}),
     ...(d.decorStyle ? { decorStyle: d.decorStyle } : {}),
-    ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier'
+    ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier' || kind === 'star'
       ? { decorAssetId: null }
       : {}),
     ...(kind === 'sign' || kind === 'arche' ? { brandText: 'MAGGI' } : {}),

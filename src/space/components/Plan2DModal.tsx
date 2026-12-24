@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Grid3X3, Magnet, Plus, RotateCw, Trash2, X } from 'lucide-react';
-import { FurnitureItem, FreePanelItem, FurnitureKind, SpaceProject } from '../types';
+import { Grid3X3, Magnet, Minus, Plus, RotateCw, Trash2, X } from 'lucide-react';
+import {
+  AnnexSpace,
+  FurnitureItem,
+  FreePanelItem,
+  FurnitureKind,
+  SpaceProject,
+  TableShape
+} from '../types';
 import {
   createFurnitureItem,
   FURNITURE_SPECS
@@ -70,7 +77,7 @@ const GRID_PRESETS: GridPreset[] = [
   { id: 'barrier', label: 'Barrière avec visuels', kind: 'barrier' },
   { id: 'arche', label: 'Arche d’entrée', kind: 'arche' },
   { id: 'sign', label: 'Lettrage lumineux', kind: 'sign' },
-  { id: 'star', label: 'Étoile lumineuse', kind: 'star' },
+  { id: 'star', label: 'Logo lumineux', kind: 'star' },
   { id: 'carpet', label: 'Tapis', kind: 'carpet' },
   { id: 'counter', label: 'Comptoir', kind: 'counter' },
   { id: 'kakemono', label: 'Kakémono', kind: 'kakemono' }
@@ -96,7 +103,7 @@ const SHORT_LABEL: Partial<Record<FurnitureKind, string>> = {
   barrier: 'Barrière',
   sign: 'Lettrage',
   arche: 'Arche',
-  star: 'Étoile'
+  star: 'Logo'
 };
 
 function itemShortLabel(item: FurnitureItem): string {
@@ -109,6 +116,8 @@ interface Plan2DModalProps {
   project: SpaceProject;
   mutateProject: (updater: (p: SpaceProject) => SpaceProject) => void;
   onClose: () => void;
+  activeSpaceId?: string;
+  onActiveSpaceChange?: (id: string) => void;
 }
 
 /**
@@ -116,19 +125,38 @@ interface Plan2DModalProps {
  * d'alignement (axes, murs, centres) et aimant de rotation (parallèles).
  * Le générateur de grille pose N éléments identiques en un geste.
  */
-export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject, onClose }) => {
+export const Plan2DModal: React.FC<Plan2DModalProps> = ({
+  project,
+  mutateProject,
+  onClose,
+  activeSpaceId = 'main',
+  onActiveSpaceChange
+}) => {
   const initial = useMemo(
     () => ({
       furn: (project.furniture ?? []).map((item) => ({ ...item })),
-      free: (project.freePanels ?? []).map((item) => ({ ...item }))
+      free: (project.freePanels ?? []).map((item) => ({ ...item })),
+      annexes: (project.annexes ?? []).map((item) => ({ ...item }))
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
   const [furniture, setFurniture] = useState<FurnitureItem[]>(initial.furn);
   const [freePanels, setFreePanels] = useState<FreePanelItem[]>(initial.free);
+  const [annexesLocal, setAnnexesLocal] = useState<AnnexSpace[]>(initial.annexes);
   const furnRef = useRef<FurnitureItem[]>(initial.furn);
   const freeRef = useRef<FreePanelItem[]>(initial.free);
+  const annexRef = useRef<AnnexSpace[]>(initial.annexes);
+  const [selectedAnnexId, setSelectedAnnexId] = useState<string | null>(
+    activeSpaceId !== 'main' && initial.annexes.some((a) => a.id === activeSpaceId)
+      ? activeSpaceId
+      : null
+  );
+  const [gridSpaceId, setGridSpaceId] = useState<string>(
+    activeSpaceId !== 'main' && initial.annexes.some((a) => a.id === activeSpaceId)
+      ? activeSpaceId
+      : 'main'
+  );
 
   const [selected, setSelected] = useState<PlanSelection[]>([]);
   const [magnet, setMagnet] = useState(true);
@@ -136,6 +164,23 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   const [showGrid, setShowGrid] = useState(true);
   const [guides, setGuides] = useState<{ x?: number; z?: number }>({});
   const [notice, setNotice] = useState('');
+  const [marquee, setMarquee] = useState<{
+    x0: number;
+    z0: number;
+    x1: number;
+    z1: number;
+  } | null>(null);
+  const marqueeRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    x0: number;
+    z0: number;
+    x1: number;
+    z1: number;
+    additive: boolean;
+    moved: boolean;
+  } | null>(null);
 
   const [gridPreset, setGridPreset] = useState('round-table');
   const [cols, setCols] = useState(5);
@@ -144,20 +189,28 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   const [gapZ, setGapZ] = useState(1.8);
   const [gridDeg, setGridDeg] = useState(0);
   const [centerGrid, setCenterGrid] = useState(true);
+  const [gridTableShape, setGridTableShape] = useState<TableShape>('round');
+  const [gridChairs, setGridChairs] = useState(0);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const annexDragRef = useRef<{
+    pointerId: number;
+    id: string;
+    offX: number;
+    offZ: number;
+  } | null>(null);
   const clipId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const gridId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   const rv = useMemo(() => resolveVenue(project.venue), [project.venue]);
-  const annexes = project.annexes ?? [];
+  const annexes = annexesLocal;
   const mainBounds = useMemo(() => getRoomBounds(rv), [rv]);
   const mainCx = (mainBounds.minX + mainBounds.maxX) / 2;
   const mainCz = (mainBounds.minZ + mainBounds.maxZ) / 2;
   const bounds = useMemo(
-    () => getSceneBounds(project.venue, project.annexes ?? []),
-    [project.venue, project.annexes]
+    () => getSceneBounds(project.venue, annexesLocal),
+    [project.venue, annexesLocal]
   );
 
   const geom = useMemo(() => {
@@ -189,9 +242,14 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     mutateProject((prev) => ({
       ...prev,
       furniture: furnRef.current,
-      freePanels: freeRef.current
+      freePanels: freeRef.current,
+      annexes: annexRef.current
     }));
   }, [mutateProject]);
+  const replaceAnnexes = (next: AnnexSpace[]) => {
+    annexRef.current = next;
+    setAnnexesLocal(next);
+  };
 
   const singleSelection = selected.length === 1 ? selected[0] : null;
   const selectedFurn = singleSelection?.type === 'furniture'
@@ -201,6 +259,23 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     ? freePanels.find((item) => item.id === singleSelection.id) ?? null
     : null;
   const selectedAny = selectedFurn ?? selectedFree;
+  const selectedAnnex = annexesLocal.find((a) => a.id === selectedAnnexId) ?? null;
+  const selectedTableList = selected
+    .map((s) => (s.type === 'furniture' ? furniture.find((it) => it.id === s.id) : null))
+    .filter((it): it is FurnitureItem => !!it);
+  const multiTable =
+    selected.length > 1 &&
+    selectedTableList.length === selected.length &&
+    selectedTableList.every((it) => it.kind === 'table')
+      ? selectedTableList[0]
+      : null;
+  const patchSelectedTables = (patch: Partial<FurnitureItem>) => {
+    const ids = new Set(selected.map((s) => s.id));
+    replaceFurniture(
+      furnRef.current.map((it) => (ids.has(it.id) ? { ...it, ...patch } : it))
+    );
+    commit();
+  };
   const selectedKey = (type: PlanSelection['type'], id: string) => `${type}:${id}`;
   const selectedSet = useMemo(
     () => new Set(selected.map((s) => selectedKey(s.type, s.id))),
@@ -227,6 +302,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
       ? furnRef.current.find((it) => it.id === id)
       : freeRef.current.find((it) => it.id === id);
     if (!item) return;
+    setSelectedAnnexId(null);
     const mod = e.shiftKey || e.ctrlKey || e.metaKey;
     if (mod) {
       const already = selected.some((s) => s.type === type && s.id === id);
@@ -391,6 +467,29 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const ad = annexDragRef.current;
+    if (ad) {
+      if (ad.pointerId !== e.pointerId) return;
+      const p = toWorld(e);
+      const nx = round2(clamp(p.x - ad.offX, -100, 100));
+      const nz = round2(clamp(p.z - ad.offZ, -100, 100));
+      replaceAnnexes(
+        annexRef.current.map((a) => (a.id === ad.id ? { ...a, x: nx, z: nz } : a))
+      );
+      return;
+    }
+    const mq = marqueeRef.current;
+    if (mq) {
+      if (mq.pointerId !== e.pointerId) return;
+      const p = toWorld(e);
+      mq.x1 = p.x;
+      mq.z1 = p.z;
+      if (Math.hypot(e.clientX - mq.startClientX, e.clientY - mq.startClientY) > 4) {
+        mq.moved = true;
+      }
+      setMarquee({ x0: mq.x0, z0: mq.z0, x1: p.x, z1: p.z });
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     const p = toWorld(e);
@@ -491,11 +590,149 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const ad = annexDragRef.current;
+    if (ad && ad.pointerId === e.pointerId) {
+      annexDragRef.current = null;
+      commit();
+      return;
+    }
+    const mq = marqueeRef.current;
+    if (mq && mq.pointerId === e.pointerId) {
+      marqueeRef.current = null;
+      setMarquee(null);
+      if (mq.moved) {
+        const rx0 = Math.min(mq.x0, mq.x1);
+        const rx1 = Math.max(mq.x0, mq.x1);
+        const rz0 = Math.min(mq.z0, mq.z1);
+        const rz1 = Math.max(mq.z0, mq.z1);
+        const hits: PlanSelection[] = [];
+        const overlaps = (x: number, z: number, w: number, d: number, rot: number) => {
+          const c = Math.abs(Math.cos(rot));
+          const s = Math.abs(Math.sin(rot));
+          const hw = (c * w + s * d) / 2;
+          const hd = (s * w + c * d) / 2;
+          return x + hw >= rx0 && x - hw <= rx1 && z + hd >= rz0 && z - hd <= rz1;
+        };
+        for (const it of furnRef.current) {
+          if (overlaps(it.x, it.z, it.width, it.depth, it.rotation)) {
+            hits.push({ type: 'furniture', id: it.id });
+          }
+        }
+        for (const it of freeRef.current) {
+          if (overlaps(it.x, it.z, it.width, Math.max(0.2, it.depth), it.rotation)) {
+            hits.push({ type: 'freePanel', id: it.id });
+          }
+        }
+        if (hits.length > 0) {
+          let next: PlanSelection[] = hits;
+          if (mq.additive) {
+            const map = new Map<string, PlanSelection>();
+            for (const s of selected) map.set(selectedKey(s.type, s.id), s);
+            for (const s of hits) map.set(selectedKey(s.type, s.id), s);
+            next = Array.from(map.values());
+          }
+          setSelected(next);
+          setNotice(
+            `${next.length} élément${next.length > 1 ? 's' : ''} sélectionné${
+              next.length > 1 ? 's' : ''
+            }`
+          );
+        } else if (!mq.additive) {
+          setSelected([]);
+        }
+      }
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragRef.current = null;
     setGuides({});
     commit();
+  };
+
+  const updateSelectedFurniture = (patch: Partial<FurnitureItem>) => {
+    if (!singleSelection || singleSelection.type !== 'furniture') return;
+    replaceFurniture(
+      furnRef.current.map((it) =>
+        it.id === singleSelection.id ? { ...it, ...patch } : it
+      )
+    );
+    commit();
+  };
+
+  const beginAnnexMove = (e: React.PointerEvent, annex: AnnexSpace) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const p = toWorld(e);
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture non disponible */
+    }
+    setSelected([]);
+    setSelectedAnnexId(annex.id);
+    setGridSpaceId(annex.id);
+    onActiveSpaceChange?.(annex.id);
+    annexDragRef.current = {
+      pointerId: e.pointerId,
+      id: annex.id,
+      offX: p.x - annex.x,
+      offZ: p.z - annex.z
+    };
+  };
+
+  const updateSelectedAnnex = (patch: Partial<AnnexSpace>) => {
+    if (!selectedAnnexId) return;
+    replaceAnnexes(
+      annexRef.current.map((a) => (a.id === selectedAnnexId ? { ...a, ...patch } : a))
+    );
+    commit();
+  };
+
+  const nudgeAnnex = (dx: number, dz: number) => {
+    if (!selectedAnnexId) return;
+    const annex = annexRef.current.find((a) => a.id === selectedAnnexId);
+    if (!annex) return;
+    const nx = round2(clamp(annex.x + dx, -100, 100));
+    const nz = round2(clamp(annex.z + dz, -100, 100));
+    replaceAnnexes(
+      annexRef.current.map((a) => (a.id === annex.id ? { ...a, x: nx, z: nz } : a))
+    );
+    commit();
+  };
+
+  const beginMarquee = (e: React.PointerEvent<SVGSVGElement>) => {
+    const target = e.target as Element;
+    if (
+      target.closest('[data-plan-item]') ||
+      target.closest('[data-plan-handle]') ||
+      target.closest('[data-plan-annex]')
+    ) {
+      return;
+    }
+    const p = toWorld(e);
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture non disponible */
+    }
+    marqueeRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      x0: p.x,
+      z0: p.z,
+      x1: p.x,
+      z1: p.z,
+      additive,
+      moved: false
+    };
+    setMarquee({ x0: p.x, z0: p.z, x1: p.x, z1: p.z });
+    if (!additive) {
+      setSelected([]);
+      setSelectedAnnexId(null);
+    }
   };
 
   const updateSelected = (patch: Partial<{ x: number; z: number; rotation: number }>) => {
@@ -590,31 +827,37 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
       ) {
         return;
       }
-      if (selected.length === 0) return;
+      if (selected.length === 0 && !selectedAnnexId) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        removeSelected();
+        if (selected.length > 0) {
+          e.preventDefault();
+          removeSelected();
+        }
         return;
       }
       const step = e.shiftKey ? 0.5 : 0.1;
+      const nudge = (dx: number, dz: number) => {
+        if (selected.length > 0) nudgeSelected(dx, dz);
+        else nudgeAnnex(dx, dz);
+      };
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        nudgeSelected(-step, 0);
+        nudge(-step, 0);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        nudgeSelected(step, 0);
+        nudge(step, 0);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        nudgeSelected(0, -step);
+        nudge(0, -step);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        nudgeSelected(0, step);
+        nudge(0, step);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, onClose, bounds]);
+  }, [selected, selectedAnnexId, onClose, bounds]);
 
   const createGrid = () => {
     const preset = GRID_PRESETS.find((p) => p.id === gridPreset) ?? GRID_PRESETS[0];
@@ -631,55 +874,87 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
       ...createFurnitureItem(preset.kind, 'tmp'),
       ...(preset.overrides ?? {})
     };
+    if (preset.kind === 'table') {
+      template.tableShape = gridTableShape;
+      template.chairs = gridChairs;
+      if (gridTableShape === 'round') {
+        const side = Math.max(template.width, template.depth);
+        template.width = side;
+        template.depth = side;
+      }
+    }
     const gx = Math.max(0.2, gapX);
     const gz = Math.max(0.2, gapZ);
     const totalW = (nCols - 1) * gx + template.width;
     const totalD = (nRows - 1) * gz + template.depth;
-    const roomW = mainBounds.maxX - mainBounds.minX;
-    const roomD = mainBounds.maxZ - mainBounds.minZ;
-    const maxW = (rv.shape === 'circle' ? rv.radius * 2 : roomW) - 0.5;
-    const maxD = (rv.shape === 'circle' ? rv.radius * 2 : roomD) - 0.5;
+    const targetAnnex =
+      gridSpaceId !== 'main'
+        ? annexRef.current.find((a) => a.id === gridSpaceId) ?? null
+        : null;
+    const targetRv = targetAnnex ? resolveAnnex(targetAnnex) : rv;
+    const targetBounds = targetAnnex ? getAnnexBounds(targetAnnex) : mainBounds;
+    const targetCx = targetAnnex ? targetAnnex.x : mainCx;
+    const targetCz = targetAnnex ? targetAnnex.z : mainCz;
+    const targetName = targetAnnex ? targetAnnex.name || 'Espace secondaire' : 'la pièce principale';
+    const roomW = targetBounds.maxX - targetBounds.minX;
+    const roomD = targetBounds.maxZ - targetBounds.minZ;
+    const maxW = (targetRv.shape === 'circle' ? targetRv.radius * 2 : roomW) - 0.5;
+    const maxD = (targetRv.shape === 'circle' ? targetRv.radius * 2 : roomD) - 0.5;
     if (totalW > maxW || totalD > maxD) {
       setNotice(
-        'La grille dépasse l’espace : agrandissez le local dans Espace ou réduisez l’écart.'
+        `La grille dépasse ${targetName === 'la pièce principale' ? 'l’espace' : `« ${targetName} »`} : agrandissez le local dans Espace ou réduisez l’écart.`
       );
       return;
     }
     const startX = centerGrid
-      ? mainCx - totalW / 2 + template.width / 2
-      : mainBounds.minX + 0.8 + template.width / 2;
+      ? targetCx - totalW / 2 + template.width / 2
+      : targetBounds.minX + 0.8 + template.width / 2;
     const startZ = centerGrid
-      ? mainCz - totalD / 2 + template.depth / 2
-      : mainBounds.minZ + 0.8 + template.depth / 2;
+      ? targetCz - totalD / 2 + template.depth / 2
+      : targetBounds.minZ + 0.8 + template.depth / 2;
     const rot = (normDeg(gridDeg) * Math.PI) / 180;
     const created: FurnitureItem[] = [];
     for (let r = 0; r < nRows; r += 1) {
       for (let c = 0; c < nCols; c += 1) {
         const item = {
           ...createFurnitureItem(preset.kind, makeId('fur'), 0, 0, rot),
-          ...(preset.overrides ?? {})
+          ...(preset.overrides ?? {}),
+          ...(preset.kind === 'table'
+            ? {
+                tableShape: gridTableShape,
+                chairs: gridChairs,
+                ...(gridTableShape === 'round'
+                  ? {
+                      width: Math.max(template.width, template.depth),
+                      depth: Math.max(template.width, template.depth)
+                    }
+                  : {})
+              }
+            : {})
         };
         let x = startX + c * gx;
         let z = startZ + r * gz;
         const halfW = item.width / 2;
         const halfD = item.depth / 2;
-        if (rv.shape === 'circle') {
-          const maxR = Math.max(0.2, rv.radius - Math.max(halfW, halfD) - 0.1);
-          const d0 = Math.hypot(x, z);
+        if (targetRv.shape === 'circle') {
+          const maxR = Math.max(0.2, targetRv.radius - Math.max(halfW, halfD) - 0.1);
+          const dx0 = x - targetCx;
+          const dz0 = z - targetCz;
+          const d0 = Math.hypot(dx0, dz0);
           if (d0 > maxR && d0 > 0.001) {
-            x = (x / d0) * maxR;
-            z = (z / d0) * maxR;
+            x = targetCx + (dx0 / d0) * maxR;
+            z = targetCz + (dz0 / d0) * maxR;
           }
         } else {
           x = clamp(
             x,
-            mainBounds.minX + halfW + 0.05,
-            mainBounds.maxX - halfW - 0.05
+            targetBounds.minX + halfW + 0.05,
+            targetBounds.maxX - halfW - 0.05
           );
           z = clamp(
             z,
-            mainBounds.minZ + halfD + 0.05,
-            mainBounds.maxZ - halfD - 0.05
+            targetBounds.minZ + halfD + 0.05,
+            targetBounds.maxZ - halfD - 0.05
           );
         }
         created.push({ ...item, x: round2(x), z: round2(z) });
@@ -691,7 +966,9 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
     setNotice(
       `${created.length} élément${created.length > 1 ? 's' : ''} ajouté${
         created.length > 1 ? 's' : ''
-      } en grille ${nCols} × ${nRows}`
+      } en grille ${nCols} × ${nRows} dans ${
+        targetAnnex ? `« ${targetName} »` : 'la pièce principale'
+      }`
     );
   };
 
@@ -743,18 +1020,27 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
           const arv = resolveAnnex(annex);
           const b = getAnnexBounds(annex);
           const label = annex.name || 'Espace';
+          const isSel = selectedAnnexId === annex.id;
+          const annexFill = isSel ? 'rgba(255, 195, 0, 0.12)' : 'rgba(255, 195, 0, 0.04)';
+          const annexStroke = isSel ? '#ffc300' : 'rgba(244, 234, 218, 0.35)';
+          const annexSw = isSel ? 2.4 : 1.6;
           if (arv.shape === 'circle') {
             const [cx, cy] = geom.map(annex.x, annex.z);
             return (
-              <g key={annex.id}>
+              <g
+                key={annex.id}
+                data-plan-annex={annex.id}
+                style={{ cursor: 'grab' }}
+                onPointerDown={(e) => beginAnnexMove(e, annex)}
+              >
                 <circle
                   cx={cx}
                   cy={cy}
                   r={arv.radius * geom.scale}
-                  fill="rgba(255, 195, 0, 0.04)"
-                  stroke="rgba(244, 234, 218, 0.35)"
-                  strokeWidth={1.6}
-                  strokeDasharray="6 5"
+                  fill={annexFill}
+                  stroke={annexStroke}
+                  strokeWidth={annexSw}
+                  strokeDasharray={isSel ? undefined : '6 5'}
                 />
                 <text
                   x={cx}
@@ -769,15 +1055,20 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
           }
           if (arv.shape === 'polygon' && arv.polygonPoints) {
             return (
-              <g key={annex.id}>
+              <g
+                key={annex.id}
+                data-plan-annex={annex.id}
+                style={{ cursor: 'grab' }}
+                onPointerDown={(e) => beginAnnexMove(e, annex)}
+              >
                 <polygon
                   points={arv.polygonPoints
                     .map((p) => geom.map(p.x + annex.x, p.z + annex.z).join(','))
                     .join(' ')}
-                  fill="rgba(255, 195, 0, 0.04)"
-                  stroke="rgba(244, 234, 218, 0.35)"
-                  strokeWidth={1.6}
-                  strokeDasharray="6 5"
+                  fill={annexFill}
+                  stroke={annexStroke}
+                  strokeWidth={annexSw}
+                  strokeDasharray={isSel ? undefined : '6 5'}
                 />
                 <text
                   x={geom.map(annex.x, annex.z)[0]}
@@ -793,16 +1084,21 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
           const [x1, y1] = geom.map(b.minX, b.minZ);
           const [x2, y2] = geom.map(b.maxX, b.maxZ);
           return (
-            <g key={annex.id}>
+            <g
+              key={annex.id}
+              data-plan-annex={annex.id}
+              style={{ cursor: 'grab' }}
+              onPointerDown={(e) => beginAnnexMove(e, annex)}
+            >
               <rect
                 x={Math.min(x1, x2)}
                 y={Math.min(y1, y2)}
                 width={Math.abs(x2 - x1)}
                 height={Math.abs(y2 - y1)}
-                fill="rgba(255, 195, 0, 0.04)"
-                stroke="rgba(244, 234, 218, 0.35)"
-                strokeWidth={1.6}
-                strokeDasharray="6 5"
+                fill={annexFill}
+                stroke={annexStroke}
+                strokeWidth={annexSw}
+                strokeDasharray={isSel ? undefined : '6 5'}
               />
               <text
                 x={(x1 + x2) / 2}
@@ -844,15 +1140,18 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
         <circle cx={0} cy={0} r={Math.max(4, Math.min(w, d) / 2)} fill="rgba(200,16,46,.18)" stroke={stroke} strokeWidth={sw} />
       );
     } else if (item.kind === 'star') {
-      const outer = Math.max(6, Math.min(w, d) / 2);
-      const inner = outer * 0.46;
-      const pts: string[] = [];
-      for (let i = 0; i < 10; i += 1) {
-        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-        const rr = i % 2 === 0 ? outer : inner;
-        pts.push(`${Math.cos(ang) * rr},${Math.sin(ang) * rr}`);
-      }
-      shape = <polygon points={pts.join(' ')} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      shape = (
+        <rect
+          x={-w / 2}
+          y={-d / 2}
+          width={w}
+          height={Math.max(4, d)}
+          rx={Math.min(6, w / 4)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
     } else {
       shape = (
         <rect
@@ -1087,12 +1386,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
-                onPointerDown={(e) => {
-                  const target = e.target as Element;
-                  if (!target.closest('[data-plan-item]') && !target.closest('[data-plan-handle]')) {
-                    setSelected([]);
-                  }
-                }}
+                onPointerDown={beginMarquee}
               >
                 <defs>
                   <clipPath id={clipId}>{renderRoomShape('none', 'none', 0)}</clipPath>
@@ -1126,6 +1420,25 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                 {freePanels.map(svgFreePanel)}
                 {sortedFurniture.map(svgItem)}
                 {renderHandle()}
+                {marquee && (() => {
+                  const [mx1, my1] = geom.map(
+                    Math.min(marquee.x0, marquee.x1),
+                    Math.min(marquee.z0, marquee.z1)
+                  );
+                  const [mx2, my2] = geom.map(
+                    Math.max(marquee.x0, marquee.x1),
+                    Math.max(marquee.z0, marquee.z1)
+                  );
+                  return (
+                    <rect
+                      className="p2d-marquee"
+                      x={Math.min(mx1, mx2)}
+                      y={Math.min(my1, my2)}
+                      width={Math.abs(mx2 - mx1)}
+                      height={Math.abs(my2 - my1)}
+                    />
+                  );
+                })()}
 
                 {guides.x !== undefined && (
                   <line
@@ -1161,6 +1474,58 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
           </div>
 
           <aside className="p2d-side">
+            {selectedAnnex && selected.length === 0 ? (
+              <section className="p2d-section">
+                <span className="mz-eyebrow">Espace sélectionné</span>
+                <div className="p2d-sel-head">
+                  <strong>{selectedAnnex.name || 'Espace secondaire'}</strong>
+                </div>
+                <div className="p2d-field-row">
+                  <label className="p2d-num">
+                    <span>X</span>
+                    <input
+                      type="number"
+                      step={0.1}
+                      value={round2(selectedAnnex.x)}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (Number.isFinite(v)) updateSelectedAnnex({ x: round2(v) });
+                      }}
+                    />
+                    <em>m</em>
+                  </label>
+                  <label className="p2d-num">
+                    <span>Z</span>
+                    <input
+                      type="number"
+                      step={0.1}
+                      value={round2(selectedAnnex.z)}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (Number.isFinite(v)) updateSelectedAnnex({ z: round2(v) });
+                      }}
+                    />
+                    <em>m</em>
+                  </label>
+                </div>
+                <p className="p2d-help">
+                  Glissez l’espace dans le plan ou utilisez les flèches (0,10 m par appui, Maj :
+                  0,50 m). Il sert aussi d’espace cible pour la grille ci-dessous.
+                </p>
+                <button
+                  type="button"
+                  className="p2d-chip is-on"
+                  onClick={() => {
+                    setGridSpaceId(selectedAnnex.id);
+                    onActiveSpaceChange?.(selectedAnnex.id);
+                  }}
+                >
+                  {gridSpaceId === selectedAnnex.id
+                    ? 'Espace cible de la grille'
+                    : 'Générer la grille dans cet espace'}
+                </button>
+              </section>
+            ) : (
             <section className="p2d-section">
               <span className="mz-eyebrow">
                 {selected.length > 1 ? 'Éléments sélectionnés' : 'Élément sélectionné'}
@@ -1190,6 +1555,74 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                     0,10 m par appui, Maj + flèche : 0,50 m. Suppr ou Retour arrière retire la
                     sélection.
                   </p>
+                  {multiTable && (
+                    <div className="p2d-tableopts">
+                      <div>
+                        <span className="p2d-optlabel">Type de table · {selected.length} tables</span>
+                        <div className="p2d-seg" role="group" aria-label="Type des tables sélectionnées">
+                          {(
+                            [
+                              { id: 'rect', label: 'Rectangle' },
+                              { id: 'round', label: 'Ronde' },
+                              { id: 'oval', label: 'Ovale' }
+                            ] as Array<{ id: TableShape; label: string }>
+                          ).map((opt) => {
+                            const active = (multiTable.tableShape ?? 'rect') === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                className={`p2d-chip${active ? ' is-on' : ''}`}
+                                onClick={() =>
+                                  patchSelectedTables(
+                                    opt.id === 'round'
+                                      ? {
+                                          tableShape: opt.id,
+                                          depth: Math.max(multiTable.width, multiTable.depth)
+                                        }
+                                      : { tableShape: opt.id }
+                                  )
+                                }
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="p2d-stepper-row">
+                        <span className="p2d-optlabel">Chaises par table</span>
+                        <div className="p2d-stepper" role="group" aria-label="Chaises des tables sélectionnées">
+                          <button
+                            type="button"
+                            aria-label="Retirer une chaise à chaque table"
+                            disabled={(multiTable.chairs ?? 0) <= 0}
+                            onClick={() =>
+                              patchSelectedTables({
+                                chairs: Math.max(0, (multiTable.chairs ?? 0) - 1)
+                              })
+                            }
+                          >
+                            <Minus aria-hidden="true" />
+                          </button>
+                          <strong aria-live="polite">{Math.max(0, multiTable.chairs ?? 0)}</strong>
+                          <button
+                            type="button"
+                            aria-label="Ajouter une chaise à chaque table"
+                            disabled={(multiTable.chairs ?? 0) >= 12}
+                            onClick={() =>
+                              patchSelectedTables({
+                                chairs: Math.min(12, (multiTable.chairs ?? 0) + 1)
+                              })
+                            }
+                          >
+                            <Plus aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </>
               ) : selectedAny ? (
                 <>
@@ -1279,21 +1712,129 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                       {selectedAny.depth.toFixed(2).replace('.', ',')} m
                     </span>
                   </div>
+                  {selectedFurn && selectedFurn.kind === 'table' && (
+                    <div className="p2d-tableopts">
+                      <div>
+                        <span className="p2d-optlabel">Type de table</span>
+                        <div className="p2d-seg" role="group" aria-label="Type de table">
+                          {(
+                            [
+                              { id: 'rect', label: 'Rectangle' },
+                              { id: 'round', label: 'Ronde' },
+                              { id: 'oval', label: 'Ovale' }
+                            ] as Array<{ id: TableShape; label: string }>
+                          ).map((opt) => {
+                            const active = (selectedFurn.tableShape ?? 'rect') === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                className={`p2d-chip${active ? ' is-on' : ''}`}
+                                onClick={() =>
+                                  updateSelectedFurniture(
+                                    opt.id === 'round'
+                                      ? {
+                                          tableShape: opt.id,
+                                          depth: Math.max(selectedFurn.width, selectedFurn.depth)
+                                        }
+                                      : { tableShape: opt.id }
+                                  )
+                                }
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="p2d-stepper-row">
+                        <span className="p2d-optlabel">Chaises autour</span>
+                        <div className="p2d-stepper" role="group" aria-label="Nombre de chaises">
+                          <button
+                            type="button"
+                            aria-label="Retirer une chaise"
+                            disabled={(selectedFurn.chairs ?? 0) <= 0}
+                            onClick={() =>
+                              updateSelectedFurniture({
+                                chairs: Math.max(0, (selectedFurn.chairs ?? 0) - 1)
+                              })
+                            }
+                          >
+                            <Minus aria-hidden="true" />
+                          </button>
+                          <strong aria-live="polite">{Math.max(0, selectedFurn.chairs ?? 0)}</strong>
+                          <button
+                            type="button"
+                            aria-label="Ajouter une chaise"
+                            disabled={(selectedFurn.chairs ?? 0) >= 12}
+                            onClick={() =>
+                              updateSelectedFurniture({
+                                chairs: Math.min(12, (selectedFurn.chairs ?? 0) + 1)
+                              })
+                            }
+                          >
+                            <Plus aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </>
               ) : null}
             </section>
+            )}
 
             <section className="p2d-section">
               <span className="mz-eyebrow">Répéter en grille</span>
               <p className="p2d-help">
-                Posez plusieurs éléments identiques au mètre près, centrés dans l’espace ou depuis
-                le coin gauche.
+                Posez plusieurs éléments identiques au mètre près, centrés dans l’espace choisi
+                ou depuis le coin gauche.
               </p>
+              <label className="p2d-field">
+                <span>Espace cible</span>
+                <select
+                  value={
+                    gridSpaceId === 'main' || annexesLocal.some((a) => a.id === gridSpaceId)
+                      ? gridSpaceId
+                      : 'main'
+                  }
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setGridSpaceId(id);
+                    if (id === 'main') {
+                      setSelectedAnnexId(null);
+                    } else {
+                      setSelectedAnnexId(id);
+                      setSelected([]);
+                      onActiveSpaceChange?.(id);
+                    }
+                  }}
+                  aria-label="Espace cible de la grille"
+                >
+                  <option value="main">Pièce principale</option>
+                  {annexesLocal.map((annex) => (
+                    <option key={annex.id} value={annex.id}>
+                      {annex.name || 'Espace secondaire'}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="p2d-field">
                 <span>Type d’élément</span>
                 <select
                   value={gridPreset}
-                  onChange={(e) => setGridPreset(e.target.value)}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setGridPreset(id);
+                    if (id === 'round-table') {
+                      setGridTableShape('round');
+                      setGridChairs(0);
+                    } else if (id === 'table') {
+                      setGridTableShape('rect');
+                      setGridChairs(4);
+                    }
+                  }}
                   aria-label="Type d’élément à répéter"
                 >
                   {GRID_PRESETS.map((preset) => (
@@ -1303,6 +1844,54 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({ project, mutateProject
                   ))}
                 </select>
               </label>
+              {GRID_PRESETS.find((p) => p.id === gridPreset)?.kind === 'table' && (
+                <div className="p2d-tableopts p2d-grid-tableopts">
+                  <div>
+                    <span className="p2d-optlabel">Forme des tables</span>
+                    <div className="p2d-seg" role="group" aria-label="Forme des tables de la grille">
+                      {(
+                        [
+                          { id: 'rect', label: 'Rectangle' },
+                          { id: 'round', label: 'Ronde' },
+                          { id: 'oval', label: 'Ovale' }
+                        ] as Array<{ id: TableShape; label: string }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={gridTableShape === opt.id}
+                          className={`p2d-chip${gridTableShape === opt.id ? ' is-on' : ''}`}
+                          onClick={() => setGridTableShape(opt.id)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="p2d-stepper-row">
+                    <span className="p2d-optlabel">Chaises par table</span>
+                    <div className="p2d-stepper" role="group" aria-label="Chaises par table">
+                      <button
+                        type="button"
+                        aria-label="Retirer une chaise par table"
+                        disabled={gridChairs <= 0}
+                        onClick={() => setGridChairs((v) => Math.max(0, v - 1))}
+                      >
+                        <Minus aria-hidden="true" />
+                      </button>
+                      <strong aria-live="polite">{gridChairs}</strong>
+                      <button
+                        type="button"
+                        aria-label="Ajouter une chaise par table"
+                        disabled={gridChairs >= 12}
+                        onClick={() => setGridChairs((v) => Math.min(12, v + 1))}
+                      >
+                        <Plus aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="p2d-field-row p2d-field-row--4">
                 <label className="p2d-num">
                   <span>Colonnes</span>

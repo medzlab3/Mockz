@@ -43,6 +43,8 @@ export interface SpaceCanvasHandle {
     target: [number, number, number],
     animate?: boolean
   ) => void;
+  /** Cadre la sélection sur les éléments sélectionnés (touche F). */
+  focusSelection: (animate?: boolean) => void;
   /** Démarre le lecteur POV du parcours (false si aucun point). */
   startTour: () => boolean;
   stopTour: () => void;
@@ -89,12 +91,22 @@ interface SpaceCanvasProps {
   /** Panneaux libres (stands). */
   freePanels?: FreePanelItem[];
   annexes?: AnnexSpace[];
+  /** Espace actif à mettre en surbrillance (annexe). */
+  activeSpaceId?: string | null;
   /** Entité sélectionnée (panneau mural, mobilier, panneau libre). */
   selectedEntityId?: string | null;
+  /** Sélection multiple de mobilier / panneaux libres. */
+  selectedEntityIds?: string[];
+  /** L'orbite et le zoom suivent l'élément sélectionné. */
+  followSelection?: boolean;
   /** Sélection générique dans la scène (prioritaire sur onSelectPanel). */
-  onSelectEntity?: (entity: SceneEntity | null) => void;
+  onSelectEntity?: (entity: SceneEntity | null, additive?: boolean) => void;
   /** Glisser-déposer d'un élément au sol (éditeur uniquement). */
   onMoveEntity?: (entityType: 'furniture' | 'freePanel', id: string, x: number, z: number) => void;
+  /** Déplacement groupé de plusieurs éléments au sol. */
+  onMoveEntities?: (
+    moves: Array<{ type: 'furniture' | 'freePanel'; id: string; x: number; z: number }>
+  ) => void;
   /** Début d'un glissement (pour n'empiler qu'une seule entrée d'historique). */
   onEntityDragStart?: () => void;
 }
@@ -154,9 +166,13 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       furniture = [],
       freePanels = [],
       annexes = [],
+      activeSpaceId = null,
       selectedEntityId,
+      selectedEntityIds,
+      followSelection = true,
       onSelectEntity,
       onMoveEntity,
+      onMoveEntities,
       onEntityDragStart
     },
     ref
@@ -223,6 +239,18 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     onSelectEntityRef.current = onSelectEntity;
     const onMoveEntityRef = useRef(onMoveEntity);
     onMoveEntityRef.current = onMoveEntity;
+    const onMoveEntitiesRef = useRef(onMoveEntities);
+    onMoveEntitiesRef.current = onMoveEntities;
+    const selectedIdsRef = useRef<string[]>([]);
+    selectedIdsRef.current =
+      selectedEntityIds && selectedEntityIds.length > 0
+        ? selectedEntityIds
+        : selectedEntityId
+          ? [selectedEntityId]
+          : [];
+    const selectedEntityKey = selectedIdsRef.current.join('|');
+    const followSelectionRef = useRef(followSelection);
+    followSelectionRef.current = followSelection;
     const onEntityDragStartRef = useRef(onEntityDragStart);
     onEntityDragStartRef.current = onEntityDragStart;
     const recordingRef = useRef(false);
@@ -446,9 +474,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         -((clientY - rect.top) / rect.height) * 2 + 1
       );
       const raycaster = new THREE.Raycaster();
+      model.root.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObjects(model.root.children, true);
       for (const hit of hits) {
+        if (hit.object instanceof THREE.LineSegments || hit.object instanceof THREE.Points) continue;
         let obj: THREE.Object3D | null = hit.object;
         while (obj) {
           const entity = obj.userData?.entity as
@@ -456,7 +487,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             | undefined;
           if (
             entity?.id &&
-            (entity.type === 'panel' || entity.type === 'furniture' || entity.type === 'freePanel')
+            (entity.type === 'panel' ||
+              entity.type === 'annex' ||
+              entity.type === 'furniture' ||
+              entity.type === 'freePanel')
           ) {
             return { type: entity.type, id: entity.id } as SceneEntity;
           }
@@ -702,6 +736,97 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       [stopTour]
     );
 
+    const getSelectionFocusInfo = useCallback(() => {
+      const ids = new Set(selectedIdsRef.current);
+      const boxes: Array<{
+        x: number;
+        y: number;
+        z: number;
+        hx: number;
+        hy: number;
+        hz: number;
+      }> = [];
+      for (const it of furnitureRef.current) {
+        if (!ids.has(it.id)) continue;
+        boxes.push({
+          x: it.x,
+          y: Math.max(0.4, it.height * 0.5),
+          z: it.z,
+          hx: it.width / 2,
+          hy: it.height / 2,
+          hz: it.depth / 2
+        });
+      }
+      for (const fp of freePanelsRef.current) {
+        if (!ids.has(fp.id)) continue;
+        const elev = Math.max(0, fp.elevation ?? 0);
+        boxes.push({
+          x: fp.x,
+          y: elev + fp.height / 2,
+          z: fp.z,
+          hx: fp.width / 2,
+          hy: fp.height / 2,
+          hz: Math.max(0.12, fp.depth / 2)
+        });
+      }
+      if (boxes.length === 0) return null;
+      const minX = Math.min(...boxes.map((b) => b.x - b.hx));
+      const maxX = Math.max(...boxes.map((b) => b.x + b.hx));
+      const minY = Math.min(...boxes.map((b) => Math.max(0, b.y - b.hy)));
+      const maxY = Math.max(...boxes.map((b) => b.y + b.hy));
+      const minZ = Math.min(...boxes.map((b) => b.z - b.hz));
+      const maxZ = Math.max(...boxes.map((b) => b.z + b.hz));
+      const target = new THREE.Vector3(
+        (minX + maxX) / 2,
+        (minY + maxY) / 2,
+        (minZ + maxZ) / 2
+      );
+      const radius = Math.max(
+        0.45,
+        Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2
+      );
+      return { target, radius };
+    }, []);
+
+    const focusSelection = useCallback(
+      (animate = true) => {
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        if (!camera || !controls) return;
+        const info = getSelectionFocusInfo();
+        if (!info) return;
+        const dir = camera.position.clone().sub(controls.target);
+        if (dir.lengthSq() < 1e-4) dir.set(1, 0.85, 1);
+        dir.normalize();
+        const dist = Math.max(
+          1.1,
+          Math.min(controls.maxDistance, info.radius * 3.1 + 0.8)
+        );
+        const toPos = info.target.clone().add(dir.multiplyScalar(dist));
+        activeViewRef.current = 'free';
+        if (!animate) {
+          tweenRef.current = null;
+          controls.enabled = true;
+          applyingViewRef.current = true;
+          camera.position.copy(toPos);
+          controls.target.copy(info.target);
+          controls.update();
+          applyingViewRef.current = false;
+          return;
+        }
+        tweenRef.current = {
+          start: performance.now(),
+          duration: 460,
+          fromPos: camera.position.clone(),
+          toPos,
+          fromTarget: controls.target.clone(),
+          toTarget: info.target
+        };
+        controls.enabled = false;
+      },
+      [getSelectionFocusInfo]
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -730,6 +855,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         },
         applyCameraPose: (position, target, animate = true) =>
           applyPose(position, target, animate),
+        focusSelection: (animate = true) => focusSelection(animate),
         startTour,
         stopTour,
         getViewPose: (kind) => {
@@ -750,7 +876,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           else if (action === 'exit') stopTour();
         }
       }),
-      [applyView, applyPose, startTour, stopTour, exportVideo]
+      [applyView, applyPose, focusSelection, startTour, stopTour, exportVideo]
     );
 
     // ── Montage unique scène / renderer / lumières / controls ─
@@ -796,11 +922,18 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const controls = new OrbitControls(camera, canvas);
       controls.enableDamping = true;
       controls.dampingFactor = 0.07;
-      controls.enablePan = false;
-      controls.minDistance = 0.8;
+      controls.enablePan = true;
+      controls.screenSpacePanning = true;
+      controls.zoomToCursor = true;
+      controls.minDistance = 0.35;
       controls.maxDistance = 60;
       controls.minPolarAngle = 0.02;
       controls.maxPolarAngle = Math.PI / 2 - 0.04;
+      controls.mouseButtons = {
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.ROTATE,
+        RIGHT: THREE.MOUSE.PAN
+      };
       controls.target.set(0, 1, 0);
       controlsRef.current = controls;
 
@@ -855,7 +988,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         }
         const cbEntity = onSelectEntityRef.current;
         if (cbEntity) {
-          cbEntity(pickEntityAtRef.current(e.clientX, e.clientY));
+          const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+          cbEntity(pickEntityAtRef.current(e.clientX, e.clientY), additive);
           return;
         }
         const cb = onSelectRef.current;
@@ -872,6 +1006,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         if (!onMoveEntityRef.current) return;
         if (commentModeRef.current || tourRef.current?.isActive()) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        // Maj / Ctrl + clic : sélection multiple, pas de glissement.
+        if (e.shiftKey || e.ctrlKey || e.metaKey) return;
         const ent = pickEntityAtRef.current(e.clientX, e.clientY);
         if (!ent || (ent.type !== 'furniture' && ent.type !== 'freePanel')) return;
         const list =
@@ -883,9 +1019,29 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         e.stopPropagation();
         e.preventDefault();
         onEntityDragStartRef.current?.();
-        onSelectEntityRef.current?.({ type: ent.type, id: ent.id });
-        const kind = ent.type;
-        const id = ent.id;
+        const currentIds = selectedIdsRef.current;
+        const entKeySel = currentIds.includes(ent.id);
+        const useGroup = entKeySel && currentIds.length > 1;
+        if (!entKeySel) {
+          onSelectEntityRef.current?.({ type: ent.type, id: ent.id });
+        }
+        const starts: Array<{
+          type: 'furniture' | 'freePanel';
+          id: string;
+          x: number;
+          z: number;
+        }> = [];
+        if (useGroup) {
+          for (const id of currentIds) {
+            const f = furnitureRef.current.find((x) => x.id === id);
+            if (f) starts.push({ type: 'furniture', id: f.id, x: f.x, z: f.z });
+            const fp = freePanelsRef.current.find((x) => x.id === id);
+            if (fp) starts.push({ type: 'freePanel', id: fp.id, x: fp.x, z: fp.z });
+          }
+        }
+        if (!starts.some((s) => s.id === ent.id)) {
+          starts.push({ type: ent.type, id: ent.id, x: item.x, z: item.z });
+        }
         const offX = floor.x - item.x;
         const offZ = floor.z - item.z;
         controls.enabled = false;
@@ -894,10 +1050,24 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           const fp = floorPointAtRef.current(ev.clientX, ev.clientY);
           if (!fp) return;
           const rv = resolveVenue(venueRef.current);
-          const bounded = clampPlacement(rv, fp.x - offX, fp.z - offZ);
-          const nx = bounded.x;
-          const nz = bounded.z;
-          onMoveEntityRef.current?.(kind, id, Math.round(nx * 100) / 100, Math.round(nz * 100) / 100);
+          const dx = fp.x - offX - item.x;
+          const dz = fp.z - offZ - item.z;
+          const moves = starts.map((s) => {
+            const bounded = clampPlacement(rv, s.x + dx, s.z + dz);
+            return {
+              type: s.type,
+              id: s.id,
+              x: Math.round(bounded.x * 100) / 100,
+              z: Math.round(bounded.z * 100) / 100
+            };
+          });
+          if (onMoveEntitiesRef.current) {
+            onMoveEntitiesRef.current(moves);
+          } else {
+            for (const m of moves) {
+              onMoveEntityRef.current?.(m.type, m.id, m.x, m.z);
+            }
+          }
         };
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
@@ -1026,12 +1196,14 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       model.build(venue, {
         runs,
         selectedPanelId: selectedPanelId ?? null,
-        selectedEntityId: selectedEntityId ?? selectedPanelId ?? null,
+        selectedEntityId: selectedEntityId ?? null,
+        selectedEntityIds: selectedIdsRef.current,
         assetData,
         showPanelNumbers,
         furniture,
         freePanels,
-        annexes
+        annexes,
+        activeSpaceId
       });
       model.setCommentPins(commentPinsRef.current);
 
@@ -1070,14 +1242,44 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       runs,
       selectedPanelId,
       selectedEntityId,
+      selectedEntityKey,
       assetTick,
       assetData,
       applyView,
       showPanelNumbers,
       furniture,
       freePanels,
-      annexKey
+      annexKey,
+      activeSpaceId
     ]);
+
+    // ── Orbite ciblée sur la sélection ───────────────────────
+    // Au changement de sélection, la caméra se décale avec la cible (pan)
+    // pour centrer l'élément sans changer l'angle ni la distance, puis
+    // l'orbite et le zoom se font autour de lui.
+    useEffect(() => {
+      if (!followSelectionRef.current) return;
+      if (selectedIdsRef.current.length === 0) return;
+      const controls = controlsRef.current;
+      const camera = cameraRef.current;
+      if (!controls || !camera) return;
+      const info = getSelectionFocusInfo();
+      if (!info) return;
+      const delta = info.target.clone().sub(controls.target);
+      if (delta.lengthSq() < 1e-4) return;
+      activeViewRef.current = 'free';
+      onUserOrbitRef.current?.();
+      tweenRef.current = {
+        start: performance.now(),
+        duration: 320,
+        fromPos: camera.position.clone(),
+        toPos: camera.position.clone().add(delta),
+        fromTarget: controls.target.clone(),
+        toTarget: info.target.clone()
+      };
+      controls.enabled = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedEntityKey, followSelection]);
 
     // ── Épingles de commentaires (mise à jour sans reconstruire la scène) ──
     useEffect(() => {

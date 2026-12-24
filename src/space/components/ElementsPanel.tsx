@@ -15,13 +15,13 @@ import {
   Lamp,
   Layers,
   LayoutGrid,
+  Lightbulb,
   PanelsTopLeft,
   RectangleHorizontal,
   RotateCcw,
   RotateCw,
   Sparkles,
   SquareDashed,
-  Star,
   Store,
   Table2,
   Trash2,
@@ -85,6 +85,9 @@ interface ElementsPanelProps {
   assetData: Record<string, string>;
   importFiles: (files: File[]) => Promise<AssetMeta[]>;
   selectedElement: SelectedElement | null;
+  selectedElements?: SelectedElement[];
+  activeSpaceId?: string;
+  onActiveSpaceChange?: (id: string) => void;
   onSelectElement: (el: SelectedElement | null) => void;
 }
 
@@ -111,7 +114,7 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   barrier: RectangleHorizontal,
   sign: Type,
   arche: DoorOpen,
-  star: Star
+  star: Lightbulb
 };
 
 function round2(v: number): number {
@@ -231,6 +234,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   assetData,
   importFiles,
   selectedElement,
+  selectedElements,
+  activeSpaceId,
+  onActiveSpaceChange,
   onSelectElement
 }) => {
   const [pickerTarget, setPickerTarget] = useState<
@@ -250,20 +256,48 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const freePanels = useMemo(() => project.freePanels ?? [], [project.freePanels]);
   const total = furniture.length + freePanels.length;
 
+  const selectionList = useMemo<SelectedElement[]>(() => {
+    if (selectedElements && selectedElements.length > 0) return selectedElements;
+    return selectedElement ? [selectedElement] : [];
+  }, [selectedElements, selectedElement]);
+  const selectionKey = selectionList.map((s) => `${s.type}:${s.id}`).join('|');
+
+  const selectedFurnitureItems = selectionList
+    .filter((s) => s.type === 'furniture')
+    .map((s) => furniture.find((f) => f.id === s.id))
+    .filter((f): f is FurnitureItem => !!f);
+  const selectedFreeItems = selectionList
+    .filter((s) => s.type === 'freePanel')
+    .map((s) => freePanels.find((f) => f.id === s.id))
+    .filter((f): f is FreePanelItem => !!f);
+
+  const multiFurnitureSameKind =
+    selectionList.length > 1 &&
+    selectedFreeItems.length === 0 &&
+    selectedFurnitureItems.length === selectionList.length &&
+    selectedFurnitureItems.every((f) => f.kind === selectedFurnitureItems[0]?.kind);
+  const multiFreeSameKind =
+    selectionList.length > 1 &&
+    selectedFurnitureItems.length === 0 &&
+    selectedFreeItems.length === selectionList.length;
+  const multiMixed =
+    selectionList.length > 1 && !multiFurnitureSameKind && !multiFreeSameKind;
+  const multiSelectionCount = selectionList.length;
+
   const selectedFurniture =
-    selectedElement?.type === 'furniture'
-      ? furniture.find((f) => f.id === selectedElement.id) ?? null
+    selectedFurnitureItems.length > 0 && (selectionList.length === 1 || multiFurnitureSameKind)
+      ? selectedFurnitureItems[0]
       : null;
   const selectedFree =
-    selectedElement?.type === 'freePanel'
-      ? freePanels.find((f) => f.id === selectedElement.id) ?? null
+    selectedFreeItems.length > 0 && (selectionList.length === 1 || multiFreeSameKind)
+      ? selectedFreeItems[0]
       : null;
 
   // Sélectionner un élément ouvre directement la bonne section de réglages ;
   // désélectionner revient à la bibliothèque.
   useEffect(() => {
     setPillarFace(0);
-    if (!selectedElement) {
+    if (selectionList.length === 0) {
       setOpenSection((prev) =>
         prev === 'opts' || prev === 'dims' || prev === 'colors' || prev === 'free-look'
           ? 'library'
@@ -271,11 +305,45 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       );
       return;
     }
-    if (selectedElement.type === 'freePanel') {
+    if (selectionList.length > 1) {
+      if (multiFurnitureSameKind) {
+        const kind = selectedFurnitureItems[0]?.kind;
+        const hasOpts =
+          !!kind &&
+          [
+            'table',
+            'shelf',
+            'figure',
+            'cube',
+            'pillar',
+            'stanchion',
+            'paillote',
+            'flowerpot',
+            'lamp',
+            'garland',
+            'kakemono',
+            'banner',
+            'carpet',
+            'barrier',
+            'sign',
+            'arche',
+            'star'
+          ].includes(kind);
+        setOpenSection(hasOpts ? 'opts' : 'dims');
+        return;
+      }
+      if (multiFreeSameKind) {
+        setOpenSection('free-look');
+        return;
+      }
+      return;
+    }
+    const only = selectionList[0];
+    if (only.type === 'freePanel') {
       setOpenSection('free-look');
       return;
     }
-    const item = furniture.find((f) => f.id === selectedElement.id);
+    const item = furniture.find((f) => f.id === only.id);
     const hasOpts =
       !!item &&
       [
@@ -297,7 +365,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         'arche'
       ].includes(item.kind);
     setOpenSection(hasOpts ? 'opts' : 'dims');
-  }, [selectedElement?.id]);
+  }, [selectionKey]);
 
   const addFurniture = (kind: FurnitureKind) => {
     const id = makeId('fur');
@@ -336,16 +404,24 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const updateFurniture = (id: string, patch: Partial<FurnitureItem>) => {
+    const ids =
+      multiFurnitureSameKind && selectedFurniture && id === selectedFurniture.id
+        ? new Set(selectedFurnitureItems.map((f) => f.id))
+        : new Set([id]);
     mutateProject((prev) => ({
       ...prev,
-      furniture: (prev.furniture ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f))
+      furniture: (prev.furniture ?? []).map((f) => (ids.has(f.id) ? { ...f, ...patch } : f))
     }));
   };
 
   const updateFree = (id: string, patch: Partial<FreePanelItem>) => {
+    const ids =
+      multiFreeSameKind && selectedFree && id === selectedFree.id
+        ? new Set(selectedFreeItems.map((f) => f.id))
+        : new Set([id]);
     mutateProject((prev) => ({
       ...prev,
-      freePanels: (prev.freePanels ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f))
+      freePanels: (prev.freePanels ?? []).map((f) => (ids.has(f.id) ? { ...f, ...patch } : f))
     }));
   };
 
@@ -498,7 +574,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       'carpet',
       'barrier',
       'sign',
-      'arche'
+      'arche',
+      'star'
     ].includes(selectedFurniture.kind);
   const primaryLabel =
     selectedFurniture?.kind === 'kakemono'
@@ -512,7 +589,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             : selectedFurniture?.kind === 'buffet'
               ? 'Couleur de la nappe'
               : selectedFurniture?.kind === 'star'
-                ? 'Couleur de l’étoile'
+                ? 'Couleur du lumineux'
                 : 'Couleur principale';
   const dimLabels =
     selectedFurniture?.kind === 'garland'
@@ -550,7 +627,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                         : selectedFurniture?.kind === 'arche'
                           ? 'Accent (dorures, lettrage)'
                           : selectedFurniture?.kind === 'star'
-                            ? 'Accent (mât, socle)'
+                            ? 'Accent (socle, mât)'
                             : 'Accent (chaises, pieds, motifs)';
   const optionsSummary = !selectedFurniture
     ? ''
@@ -610,6 +687,25 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       />
 
       <div className="space-y-2 px-3.5 pt-3">
+        {multiMixed && (
+          <div
+            role="status"
+            className="rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-[10px] leading-relaxed text-dark-300"
+          >
+            <b className="text-dark-100">{multiSelectionCount} éléments sélectionnés</b> de types
+            différents : les réglages communs ne s’appliquent pas. Sélectionne des éléments du même
+            type pour les modifier ensemble, ou appuie sur Suppr pour tout retirer.
+          </div>
+        )}
+        {(multiFurnitureSameKind || multiFreeSameKind) && (
+          <div
+            role="status"
+            className="rounded-xl border border-gold-400/25 bg-gold-400/[0.06] px-3 py-2 text-[10px] leading-relaxed text-dark-200"
+          >
+            <b className="text-gold-400">{multiSelectionCount} éléments du même type</b> : les
+            réglages ci-dessous s’appliquent à toute la sélection.
+          </div>
+        )}
         {/* Bibliothèque */}
         <Collapsible
           title="Ajouter un élément"
@@ -694,7 +790,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           ) : (
             <div className="custom-scrollbar max-h-52 space-y-1 overflow-y-auto pr-0.5">
               {freePanels.map((fp) => {
-                const active = selectedElement?.type === 'freePanel' && selectedElement.id === fp.id;
+                const active = selectionList.some(
+                  (s) => s.type === 'freePanel' && s.id === fp.id
+                );
                 return (
                   <div
                     key={fp.id}
@@ -731,7 +829,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               {furniture.map((item) => {
                 const spec = FURNITURE_SPECS[item.kind];
                 const Icon = KIND_ICONS[item.kind];
-                const active = selectedElement?.type === 'furniture' && selectedElement.id === item.id;
+                const active = selectionList.some(
+                  (s) => s.type === 'furniture' && s.id === item.id
+                );
                 return (
                   <div
                     key={item.id}
@@ -794,50 +894,55 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               <div className="min-w-0">
                 <span className="block truncate text-xs font-bold text-dark-50">
                   {FURNITURE_SPECS[selectedFurniture.kind].label}
+                  {multiFurnitureSameKind ? ` × ${multiSelectionCount}` : ''}
                 </span>
                 <span className="block truncate font-mono text-[10px] text-dark-400">
-                  {fmtNumber(selectedFurniture.x, 2)} · {fmtNumber(selectedFurniture.z, 2)} m
+                  {multiFurnitureSameKind
+                    ? 'Réglages groupés'
+                    : `${fmtNumber(selectedFurniture.x, 2)} · ${fmtNumber(selectedFurniture.z, 2)} m`}
                 </span>
               </div>
             </div>
-            <div className="flex flex-shrink-0 items-center gap-1">
-              <button
-                type="button"
-                title="Pivoter −15°"
-                aria-label="Pivoter de −15 degrés"
-                onClick={() => rotateSelected(-15)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-              >
-                <RotateCcw className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                title="Pivoter +15°"
-                aria-label="Pivoter de +15 degrés"
-                onClick={() => rotateSelected(15)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-              >
-                <RotateCw className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                title="Dupliquer"
-                aria-label="Dupliquer l’élément"
-                onClick={duplicateSelected}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
-              >
-                <Copy className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                title="Supprimer"
-                aria-label="Supprimer l’élément"
-                onClick={() => removeElement('furniture', selectedFurniture.id)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
-              >
-                <Trash2 className="h-3 w-3" />
-              </button>
-            </div>
+            {!multiFurnitureSameKind && (
+              <div className="flex flex-shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  title="Pivoter −15°"
+                  aria-label="Pivoter de −15 degrés"
+                  onClick={() => rotateSelected(-15)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Pivoter +15°"
+                  aria-label="Pivoter de +15 degrés"
+                  onClick={() => rotateSelected(15)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <RotateCw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Dupliquer"
+                  aria-label="Dupliquer l’élément"
+                  onClick={duplicateSelected}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Supprimer"
+                  aria-label="Supprimer l’élément"
+                  onClick={() => removeElement('furniture', selectedFurniture.id)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -963,10 +1068,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 
             {(selectedFurniture.kind === 'kakemono' ||
               selectedFurniture.kind === 'banner' ||
-              selectedFurniture.kind === 'barrier') && (
+              selectedFurniture.kind === 'barrier' ||
+              selectedFurniture.kind === 'star') && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">
-                  Visuel ou logo imprimé
+                  {selectedFurniture.kind === 'star'
+                    ? 'Logo ou visuel lumineux (SVG, PNG, JPG)'
+                    : 'Visuel ou logo imprimé'}
                 </span>
                 <div className="mt-1.5 flex items-center gap-2.5">
                   <div
@@ -1014,8 +1122,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   </div>
                 </div>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                  Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG
-                  transparent laisse apparaître le fond de la toile.
+                  {selectedFurniture.kind === 'star'
+                    ? 'Un SVG est découpé et extrudé en volume lumineux, teinté par la couleur du lumineux ci-dessus. Un PNG ou JPG s’affiche sur une plaque lumineuse.'
+                    : 'Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG transparent laisse apparaître le fond de la toile.'}
                 </p>
               </div>
             )}
@@ -1818,6 +1927,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           project={project}
           mutateProject={mutateProject}
           onClose={() => setPlanOpen(false)}
+          activeSpaceId={activeSpaceId}
+          onActiveSpaceChange={onActiveSpaceChange}
         />
       )}
       {importing && (

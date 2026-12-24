@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Cloud,
+  Crosshair,
   Eye,
   FolderOpen,
   Images,
@@ -26,6 +27,7 @@ import { TourHud } from './components/TourHud';
 import { TourLiveState } from './scene/TourController';
 import { StudioView, ViewKind } from './geometry/views';
 import { resolveVenue } from './geometry/room';
+import { clampPlacement } from './geometry/placement';
 import {
   SceneEntity,
   SpaceComment,
@@ -95,8 +97,11 @@ export const SpaceStudio: React.FC = () => {
   const toastTimer = useRef<number | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [feedbackComments, setFeedbackComments] = useState<SpaceComment[]>([]);
-  const [selectedElement, setSelectedElement] = useState<SelectedElement | null>(null);
+  const [selectedElements, setSelectedElements] = useState<SelectedElement[]>([]);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [followSelection, setFollowSelection] = useState(true);
+  const [activeSpaceId, setActiveSpaceId] = useState<string>('main');
+  const selectedElement = selectedElements.length === 1 ? selectedElements[0] : null;
 
   const venue = project.venue;
   const rv = resolveVenue(venue);
@@ -149,13 +154,22 @@ export const SpaceStudio: React.FC = () => {
     }
   }, [project.runs, selectedPanelId]);
 
-  // Si l'élément sélectionné est supprimé ou annulé
+  // Si des éléments sélectionnés disparaissent (suppression, undo, changement)
   useEffect(() => {
-    if (!selectedElement) return;
-    const list =
-      selectedElement.type === 'furniture' ? project.furniture : project.freePanels;
-    if (!list?.some((x) => x.id === selectedElement.id)) setSelectedElement(null);
-  }, [project.furniture, project.freePanels, selectedElement]);
+    setSelectedElements((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((el) => {
+        const list = el.type === 'furniture' ? project.furniture : project.freePanels;
+        return !!list?.some((x) => x.id === el.id);
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [project.furniture, project.freePanels]);
+
+  useEffect(() => {
+    if (activeSpaceId === 'main') return;
+    if (!project.annexes?.some((a) => a.id === activeSpaceId)) setActiveSpaceId('main');
+  }, [project.annexes, activeSpaceId]);
 
   // Raccourcis annuler / rétablir
   useEffect(() => {
@@ -301,35 +315,54 @@ export const SpaceStudio: React.FC = () => {
   const handleSelectPanel = useCallback((id: string | null) => {
     setSelectedPanelId(id);
     if (id) {
-      setSelectedElement(null);
+      setSelectedElements([]);
       setStep('habiller');
     }
   }, []);
 
   const handleSelectElement = useCallback((el: SelectedElement | null) => {
-    setSelectedElement(el);
+    setSelectedElements(el ? [el] : []);
     if (el) {
       setSelectedPanelId(null);
       setStep('amenager');
     }
   }, []);
 
-  const handleSelectEntity = useCallback((ent: SceneEntity | null) => {
-    if (!ent) {
+  const handleSelectEntity = useCallback(
+    (ent: SceneEntity | null, additive = false) => {
+      if (!ent) {
+        if (additive) return;
+        setSelectedPanelId(null);
+        setSelectedElements([]);
+        return;
+      }
+      if (ent.type === 'panel') {
+        setSelectedPanelId(ent.id);
+        setSelectedElements([]);
+        setStep('habiller');
+        return;
+      }
+      if (ent.type === 'annex') {
+        setActiveSpaceId(ent.id);
+        setSelectedPanelId(null);
+        setSelectedElements([]);
+        setStep('espace');
+        return;
+      }
       setSelectedPanelId(null);
-      setSelectedElement(null);
-      return;
-    }
-    if (ent.type === 'panel') {
-      setSelectedPanelId(ent.id);
-      setSelectedElement(null);
-      setStep('habiller');
-    } else {
-      setSelectedElement({ type: ent.type, id: ent.id });
-      setSelectedPanelId(null);
+      setSelectedElements((prev) => {
+        const exists = prev.some((el) => el.type === ent.type && el.id === ent.id);
+        if (additive) {
+          return exists
+            ? prev.filter((el) => !(el.type === ent.type && el.id === ent.id))
+            : [...prev, { type: ent.type, id: ent.id }];
+        }
+        return [{ type: ent.type, id: ent.id }];
+      });
       setStep('amenager');
-    }
-  }, []);
+    },
+    []
+  );
 
   const handleMoveEntity = useCallback(
     (type: 'furniture' | 'freePanel', id: string, x: number, z: number) => {
@@ -355,6 +388,116 @@ export const SpaceStudio: React.FC = () => {
   const handleEntityDragStart = useCallback(() => {
     beginTransaction();
   }, [beginTransaction]);
+
+  const handleMoveEntities = useCallback(
+    (moves: Array<{ type: 'furniture' | 'freePanel'; id: string; x: number; z: number }>) => {
+      if (moves.length === 0) return;
+      const fMap = new Map<string, { x: number; z: number }>();
+      const pMap = new Map<string, { x: number; z: number }>();
+      for (const m of moves) {
+        if (m.type === 'furniture') fMap.set(m.id, { x: m.x, z: m.z });
+        else pMap.set(m.id, { x: m.x, z: m.z });
+      }
+      mutateProjectLive((prev) => ({
+        ...prev,
+        furniture: (prev.furniture ?? []).map((f) => {
+          const pos = fMap.get(f.id);
+          return pos ? { ...f, x: pos.x, z: pos.z } : f;
+        }),
+        freePanels: (prev.freePanels ?? []).map((f) => {
+          const pos = pMap.get(f.id);
+          return pos ? { ...f, x: pos.x, z: pos.z } : f;
+        })
+      }));
+    },
+    [mutateProjectLive]
+  );
+
+  const deleteSelectedElements = useCallback(() => {
+    if (selectedElements.length === 0) return;
+    const fIds = new Set(
+      selectedElements.filter((el) => el.type === 'furniture').map((el) => el.id)
+    );
+    const pIds = new Set(
+      selectedElements.filter((el) => el.type === 'freePanel').map((el) => el.id)
+    );
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).filter((f) => !fIds.has(f.id)),
+      freePanels: (prev.freePanels ?? []).filter((p) => !pIds.has(p.id))
+    }));
+    const count = selectedElements.length;
+    setSelectedElements([]);
+    showToast(
+      count > 1 ? `${count} éléments retirés de l’espace` : 'Élément retiré de l’espace'
+    );
+  }, [selectedElements, mutateProject, showToast]);
+
+  const nudgeSelectedElements = useCallback(
+    (dx: number, dz: number) => {
+      if (selectedElements.length === 0) return;
+      const venueSpec = venue;
+      const resolved = resolveVenue(venueSpec);
+      const ids = new Set(selectedElements.map((el) => el.id));
+      mutateProject((prev) => ({
+        ...prev,
+        furniture: (prev.furniture ?? []).map((f) => {
+          if (!ids.has(f.id)) return f;
+          const bounded = clampPlacement(resolved, f.x + dx, f.z + dz);
+          return { ...f, x: Math.round(bounded.x * 100) / 100, z: Math.round(bounded.z * 100) / 100 };
+        }),
+        freePanels: (prev.freePanels ?? []).map((f) => {
+          if (!ids.has(f.id)) return f;
+          const bounded = clampPlacement(resolved, f.x + dx, f.z + dz);
+          return { ...f, x: Math.round(bounded.x * 100) / 100, z: Math.round(bounded.z * 100) / 100 };
+        })
+      }));
+    },
+    [selectedElements, venue, mutateProject]
+  );
+
+  // Raccourcis 3D : flèches pour déplacer, Suppr / Retour arrière pour retirer, F pour cadrer
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (tourState) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      if (selectedElements.length === 0) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        deleteSelectedElements();
+        return;
+      }
+      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        canvasRef.current?.focusSelection(true);
+        return;
+      }
+      const step = e.shiftKey ? 0.5 : 0.1;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        nudgeSelectedElements(-step, 0);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        nudgeSelectedElements(step, 0);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        nudgeSelectedElements(0, -step);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        nudgeSelectedElements(0, step);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedElements, tourState, deleteSelectedElements, nudgeSelectedElements]);
 
   // ── Export vidéo (une suite de vues) ──────────────────────
   const videoPlans = useMemo<VideoPlan[]>(() => {
@@ -623,15 +766,19 @@ export const SpaceStudio: React.FC = () => {
             furniture={project.furniture}
             freePanels={project.freePanels}
             annexes={project.annexes}
+            activeSpaceId={activeSpaceId === 'main' ? null : activeSpaceId}
             tour={project.tour}
             ambience={project.ambience}
             assetData={assetData}
             commentsPins={feedbackPins}
             selectedPanelId={selectedPanelId}
-            selectedEntityId={selectedElement?.id ?? selectedPanelId}
+            selectedEntityId={selectedElements.length === 1 ? selectedElements[0].id : null}
+            selectedEntityIds={selectedElements.map((el) => el.id)}
+            followSelection={followSelection}
             onSelectPanel={handleSelectPanel}
             onSelectEntity={handleSelectEntity}
             onMoveEntity={handleMoveEntity}
+            onMoveEntities={handleMoveEntities}
             onEntityDragStart={handleEntityDragStart}
             onDropFilesOnPanel={handleDropFilesOnPanel}
             onUserOrbit={() => {
@@ -680,12 +827,60 @@ export const SpaceStudio: React.FC = () => {
           )}
 
           {!tourState && (
+            <div className="mz-camtools">
+              <button
+                type="button"
+                className={`mz-camtool${followSelection ? ' is-on' : ''}`}
+                aria-pressed={followSelection}
+                onClick={() => setFollowSelection((v) => !v)}
+                title="Orbiter et zoomer autour de l’élément sélectionné. Touche F : cadrer la sélection."
+              >
+                <Crosshair aria-hidden="true" />
+                <span>Orbite sélection</span>
+              </button>
+              {selectedElements.length > 0 && (
+                <button
+                  type="button"
+                  className="mz-camtool"
+                  onClick={() => canvasRef.current?.focusSelection(true)}
+                  title="Cadrer la sélection (F)"
+                >
+                  <span>Cadrer</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {!tourState && (
             <div className="mz-hint">
-              <b>Clic</b> sélectionner
-              <span className="mz-hint-sep">·</span>
-              <b>Glisser</b> orbiter
-              <span className="mz-hint-sep">·</span>
-              <b>Molette</b> zoomer
+              {selectedElements.length > 0 ? (
+                <>
+                  <b>
+                    {selectedElements.length} élément{selectedElements.length > 1 ? 's' : ''}{' '}
+                    sélectionné{selectedElements.length > 1 ? 's' : ''}
+                  </b>
+                  <span className="mz-hint-sep">·</span>
+                  <b>Flèches</b> déplacer
+                  <span className="mz-hint-sep">·</span>
+                  <b>Suppr</b> retirer
+                  <span className="mz-hint-sep">·</span>
+                  <b>Maj/Ctrl + clic</b> ajouter
+                  <span className="mz-hint-sep">·</span>
+                  <b>F</b> cadrer
+                </>
+              ) : (
+                <>
+                  <b>Clic</b> sélectionner
+                  <span className="mz-hint-sep">·</span>
+                  <b>Maj/Ctrl + clic</b> multiple
+                  <span className="mz-hint-sep">·</span>
+                  <b>Glisser</b> orbiter, clic molette aussi
+                  <span className="mz-hint-sep">·</span>
+                  <b>Clic droit</b> déplacer la vue
+                  <span className="mz-hint-sep">·</span>
+                  <b>Molette</b> zoomer
+                </>
+              )}
             </div>
           )}
         </main>
@@ -701,6 +896,8 @@ export const SpaceStudio: React.FC = () => {
                   assets={project.assets}
                   assetData={assetData}
                   importFiles={importFiles}
+                  activeSpaceId={activeSpaceId}
+                  onActiveSpaceChange={setActiveSpaceId}
                   onVenue={updateVenue}
                   onAnnexes={(annexes) => updateProject({ annexes })}
                   onReplaceVenue={replaceVenue}
@@ -724,6 +921,9 @@ export const SpaceStudio: React.FC = () => {
                   assetData={assetData}
                   importFiles={importFiles}
                   selectedElement={selectedElement}
+                  selectedElements={selectedElements}
+                  activeSpaceId={activeSpaceId}
+                  onActiveSpaceChange={setActiveSpaceId}
                   onSelectElement={handleSelectElement}
                 />
               )}

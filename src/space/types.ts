@@ -234,6 +234,7 @@ export interface FreePanelItem {
 /** Entité sélectionnable dans la scène. */
 export type SceneEntity =
   | { type: 'panel'; id: string }
+  | { type: 'annex'; id: string }
   | { type: 'furniture'; id: string }
   | { type: 'freePanel'; id: string };
 
@@ -356,6 +357,16 @@ export interface SpaceCommentPin {
   active?: boolean;
 }
 
+export interface AnnexDoor {
+  id: string;
+  /** Mur porteur : n/s/e/w (rectangle), edge-N (polygone), circle (rond). */
+  wall: string;
+  /** Position le long du mur ou du périmètre, de 0 à 1. */
+  offset: number;
+  width: number;
+  height: number;
+}
+
 export interface AnnexSpace {
   id: string;
   name: string;
@@ -372,6 +383,8 @@ export interface AnnexSpace {
   walls: WallMaterialId;
   polygonSides?: number;
   polygonPoints?: PolygonPoint[];
+  /** Portes et ouvertures percées dans les cloisons de l’espace secondaire. */
+  doors?: AnnexDoor[];
 }
 
 export interface SpaceProject {

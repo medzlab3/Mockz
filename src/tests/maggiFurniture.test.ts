@@ -7,7 +7,7 @@ import {
 } from '../space/furniture';
 
 describe('éléments Maggi et mobilier complémentaire', () => {
-  it('expose Buffet, Barrière avec visuels, Lettrage lumineux, Arche d’entrée et Étoile lumineuse', () => {
+  it('expose Buffet, Barrière avec visuels, Lettrage lumineux, Arche d’entrée et Logo lumineux', () => {
     for (const kind of ['buffet', 'barrier', 'sign', 'arche', 'star'] as const) {
       expect(FURNITURE_SPECS[kind]).toBeTruthy();
       expect(FURNITURE_ORDER).toContain(kind);
@@ -16,7 +16,9 @@ describe('éléments Maggi et mobilier complémentaire', () => {
     expect(FURNITURE_SPECS.barrier.label).toBe('Barrière avec visuels');
     expect(FURNITURE_SPECS.sign.label).toBe('Lettrage lumineux');
     expect(FURNITURE_SPECS.arche.label).toBe('Arche d’entrée');
-    expect(FURNITURE_SPECS.star.label).toBe('Étoile lumineuse');
+    expect(FURNITURE_SPECS.star.label).toBe('Logo lumineux');
+    const logo = createFurnitureItem('star', 'star-1', 0, 0, 0);
+    expect(logo.decorAssetId).toBeNull();
   });
 
   it('crée un lettrage et une arche avec le texte MAGGI par défaut', () => {

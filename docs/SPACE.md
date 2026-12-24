@@ -109,7 +109,7 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 - `WallId = 'n' | 'e' | 's' | 'w' | 'circle' | 'edge-<n>'` (`edge-0` = façade sud d'un polygone, puis sens horaire).
 - `PanelRun` par mur : `margin`, `height`, `depth`, `pillar`, `pillarWidth`, `gap`, `panels: Panel[]`.
 - `Panel` : `width`, `height`, `material` (pvc/forex/wood/acrylic/backlit), `trim`, `shape?` (`flat|zigzag|curve|wave|fold`), `visual` (intérieur) et `outerVisual` (extérieur) indépendants (`fit`, `offsetX/Y`, `scale`, `rotation`, `alphaMode: substrate|cutout`).
-- `Stand`, `FurnitureItem` (23 types, voir `furniture.ts`), `FreePanelItem` avec `elevation` (0 à 8 m), `AnnexSpace` et `SpaceProject.annexes` (espaces secondaires : forme, surface, cloisons, position, sol, finition), `Tour`, `SavedView`, `SpaceProject`, `SpaceSnapshot`, `SpaceShare`, commentaires ciblés (`panel`/`stand`/général`) + réponses, BAT. Le **Plan 2D** (`Plan2DModal.tsx`) édite `furniture` et `freePanels` depuis une vue de dessus, affiche les espaces secondaires en contour pointillé ; les côtés de polygone se règlent au clavier dans `geometry/polygonSides.ts`. Voir `docs/PLAN-MAGGI-RAMADAN-2027.md`.
+- `Stand`, `FurnitureItem` (catalogue dans `furniture.ts`), `FreePanelItem` avec `elevation` (0 à 8 m), `AnnexSpace` (`shape`, `area`, `aspect`, `wallHeight`, `x/z`, `floor`, `walls`, `polygonSides`, `polygonPoints`, `doors: AnnexDoor[]` : `wall`, `offset`, `width`, `height`) et `SpaceProject.annexes`. Dans l’étape Espace, le bloc **Espace de travail** sélectionne la pièce principale ou une annexe ; les sections **Espace, Entrées et Finitions** s’adaptent à l’espace actif (les annexes ont jusqu’à 6 portes simples, rendues avec ouverture, cadre, battant et poignée). Un clic sur une annexe en 3D l’active. Le **Plan 2D** (`Plan2DModal.tsx`) édite `furniture`, `freePanels` et la position des annexes depuis une vue de dessus, avec sélection multiple (Maj/Ctrl + clic et cadre de sélection au clic-glissé), réglages groupés des tables, générateur de grille ciblé sur la pièce principale ou une annexe (forme des tables et chaises réglées avant génération) ; les espaces secondaires s’y déplacent à la souris et aux flèches. Les côtés de polygone se règlent au clavier dans `geometry/polygonSides.ts`. Voir `docs/PLAN-MAGGI-RAMADAN-2027.md`.
 - `FurnitureItem` : `kind`, `x/z/rotation/width/depth/height`, `color`, `accent`, et options selon le type : `tableShape`, `chairs`, `levels`, `variant`, `pailloteShape: round|square|rect`, `decorStyle`, `decorAssetId`, `brandMode/brandText/brandAssetId`, `faceBrands[4]`, `posts`.
 
 ---
@@ -162,7 +162,7 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 
 ```bash
 npx tsc --noEmit        # 0 erreur
-npx vitest run          # 9 fichiers, 115 tests
+npx vitest run          # 12 fichiers, 129 tests
 npm run build           # build production Vite
 ```
 
@@ -172,6 +172,9 @@ npm run build           # build production Vite
 - `tests/publish.test.ts` : snapshot, références d'assets (visuels, logos faces de pilier, visuels de kakémonos/logos suspendus), BAT.
 - `tests/projects.test.ts` : multi-projets Espace (CRUD, copie, découverte d'anciens brouillons), bundles `.json` export/import, clés d'espace.
 - `tests/printProjects.test.ts` : multi-projets Print (CRUD, copie sans BAT/retours, découverte d'anciens projets), bundles Print export/import, validation des fichiers.
+- `tests/polygonSides.test.ts` : conversion côté / surface des polygones réguliers, reconstruction fermée convexe d’un quadrilatère, triangles.
+- `tests/maggiFurniture.test.ts` : libellés des éléments Maggi (`Buffet`, `Barrière avec visuels`, `Lettrage lumineux`, `Arche d’entrée`, `Logo lumineux`) et marque par défaut.
+- `tests/annexes.test.ts` : résolution des espaces secondaires, portes d’annexe et instantané client.
 
 QA navigateur effectuée : tableaux de bord Espace et Print (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeurs (polygone + déco + paillote, header projet, statut cloud ; Print avec nom/client), aperçu client, et scénarios « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets Espace **et** Print + visuels restaurés depuis Firestore).
 

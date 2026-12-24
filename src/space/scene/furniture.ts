@@ -4,13 +4,21 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as THREE from 'three';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { FurnitureItem } from '../types';
 import { pillarFaceBrands } from '../furniture';
-import { getCubeBrandTexture, getPanelFrontTexture, getLuminousTextTexture } from './textures';
+import { decodeSvgDataUrl } from '../utils/svg';
+import {
+  getCubeBrandTexture,
+  getPanelFrontTexture,
+  getLuminousTextTexture,
+  getLogoSignTexture
+} from './textures';
 
 export interface SceneBuildHelpers {
   geo: <T extends THREE.BufferGeometry>(g: T) => T;
   mat: <T extends THREE.Material>(m: T) => T;
+  assetData?: Record<string, string>;
 }
 
 function safeColor(value: string, fallback = '#b08a5a'): THREE.Color {
@@ -1264,42 +1272,145 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     }
 
     case 'star': {
-      const w = Math.max(0.3, item.width);
-      const h = Math.max(0.35, item.height);
-      const depth = Math.max(0.045, Math.min(0.4, item.depth));
-      const outer = Math.max(0.2, Math.min(w, h) / 2);
-      const inner = outer * 0.46;
-      const shape = new THREE.Shape();
-      for (let i = 0; i < 10; i += 1) {
-        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-        const rr = i % 2 === 0 ? outer : inner;
-        const px = Math.cos(ang) * rr;
-        const py = Math.sin(ang) * rr;
-        if (i === 0) shape.moveTo(px, py);
-        else shape.lineTo(px, py);
-      }
-      shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
-      geo.translate(0, 0, -depth / 2);
-      const color = safeColor(item.color, '#ffc300');
-      const glowMat = helpers.mat(
+      const w = Math.max(0.4, item.width);
+      const h = Math.max(0.5, item.height);
+      const depth = Math.max(0.06, Math.min(0.6, item.depth));
+      const glowColor = safeColor(item.color, '#ffc300');
+      const glow = helpers.mat(
         new THREE.MeshStandardMaterial({
-          color,
-          emissive: new THREE.Color(color),
-          emissiveIntensity: 0.85,
-          roughness: 0.35,
+          color: glowColor,
+          emissive: glowColor.clone(),
+          emissiveIntensity: 1.05,
+          roughness: 0.32,
           metalness: 0.16
         })
       );
-      const centerY = Math.max(outer, h / 2);
-      const starMesh = new THREE.Mesh(helpers.geo(geo), glowMat);
-      starMesh.position.set(0, centerY, 0);
-      starMesh.castShadow = true;
-      content.add(starMesh);
-      const poleH = Math.max(0, centerY - outer);
-      if (poleH > 0.04) {
-        cyl(content, 0.035, 0.045, poleH, 0, poleH / 2, 0, acc, 12);
-        cyl(content, outer * 0.24, outer * 0.28, 0.035, 0, 0.0175, 0, acc, 24);
+      const baseR = Math.min(0.5, Math.max(0.16, w * 0.18));
+      cyl(content, baseR, baseR * 1.08, 0.04, 0, 0.02, 0, acc, 28);
+
+      const dataUrl =
+        item.decorAssetId && helpers.assetData ? helpers.assetData[item.decorAssetId] : undefined;
+      let placedGraphic = false;
+
+      // SVG : découpe réelle des formes puis extrusion en volume lumineux.
+      const isSvgData =
+        !!dataUrl && (dataUrl.startsWith('data:image/svg') || /<svg[\s>]/i.test(dataUrl));
+      if (dataUrl && isSvgData) {
+        const svgText = decodeSvgDataUrl(dataUrl);
+        if (svgText) {
+          try {
+            const parsed = new SVGLoader().parse(svgText);
+            const shapes: THREE.Shape[] = [];
+            for (const path of parsed.paths) {
+              try {
+                shapes.push(...SVGLoader.createShapes(path));
+              } catch {
+                /* tracé ignoré */
+              }
+            }
+            if (shapes.length > 0) {
+              const geo = new THREE.ExtrudeGeometry(shapes, {
+                depth,
+                bevelEnabled: false,
+                curveSegments: 5
+              });
+              // Redresse le repère SVG (Y vers le bas) sans retourner les faces.
+              geo.rotateX(Math.PI);
+              geo.computeBoundingBox();
+              const bb = geo.boundingBox;
+              if (bb) {
+                const srcW = Math.max(0.001, bb.max.x - bb.min.x);
+                const srcH = Math.max(0.001, bb.max.y - bb.min.y);
+                const scale = Math.min((w * 0.92) / srcW, (h * 0.84) / srcH);
+                geo.scale(scale, scale, 1);
+                geo.computeBoundingBox();
+                const b2 = geo.boundingBox;
+                if (b2) {
+                  geo.translate(
+                    -(b2.min.x + b2.max.x) / 2,
+                    -(b2.min.y + b2.max.y) / 2,
+                    -(b2.min.z + b2.max.z) / 2
+                  );
+                }
+                const centerY = Math.max(h / 2, h * 0.52);
+                const mesh = new THREE.Mesh(helpers.geo(geo), glow);
+                mesh.position.set(0, centerY, 0);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                content.add(mesh);
+                const graphicBottom = centerY - (srcH * scale) / 2;
+                if (graphicBottom > 0.1) {
+                  cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
+                }
+                placedGraphic = true;
+              }
+            }
+          } catch {
+            /* SVG invalide : repli ci-dessous */
+          }
+        }
+      }
+
+      // Image PNG/JPG : plaque lumineuse avec le visuel sur les deux faces.
+      if (!placedGraphic && dataUrl) {
+        const plaqueH = Math.max(0.4, Math.min(h * 0.72, w / 1.4));
+        const plaqueW = Math.max(0.5, Math.min(w, plaqueH * 2.2));
+        const centerY = Math.max(plaqueH / 2 + 0.06, h / 2);
+        const boxD = Math.max(0.06, depth * 0.7);
+        box(content, plaqueW + 0.08, plaqueH + 0.08, boxD, 0, centerY, 0, glow);
+        const tex = item.decorAssetId
+          ? getLogoSignTexture(item.decorAssetId, '#17130c')
+          : null;
+        if (tex) {
+          const mat = helpers.mat(
+            new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+          );
+          add(
+            content,
+            new THREE.PlaneGeometry(plaqueW, plaqueH),
+            mat,
+            0,
+            centerY,
+            boxD / 2 + 0.004,
+            0,
+            0,
+            0,
+            false
+          );
+          add(
+            content,
+            new THREE.PlaneGeometry(plaqueW, plaqueH),
+            mat,
+            0,
+            centerY,
+            -(boxD / 2 + 0.004),
+            0,
+            Math.PI,
+            0,
+            false
+          );
+        }
+        const graphicBottom = centerY - plaqueH / 2;
+        if (graphicBottom > 0.1) {
+          cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
+        }
+        placedGraphic = true;
+      }
+
+      // Sans visuel : cadre lumineux vide, prêt à recevoir un SVG.
+      if (!placedGraphic) {
+        const frameW = Math.max(0.6, w);
+        const frameH = Math.max(0.6, h * 0.7);
+        const centerY = Math.max(frameH / 2 + 0.06, h / 2);
+        const t = 0.055;
+        box(content, frameW + t, t, 0.08, 0, centerY + frameH / 2, 0, glow);
+        box(content, frameW + t, t, 0.08, 0, centerY - frameH / 2, 0, glow);
+        box(content, t, frameH + t, 0.08, -frameW / 2, centerY, 0, glow);
+        box(content, t, frameH + t, 0.08, frameW / 2, centerY, 0, glow);
+        const graphicBottom = centerY - frameH / 2;
+        if (graphicBottom > 0.1) {
+          cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
+        }
       }
       break;
     }
