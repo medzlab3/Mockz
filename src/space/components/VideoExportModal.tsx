@@ -10,6 +10,7 @@ import {
   X
 } from 'lucide-react';
 import { ViewKind } from '../geometry/views';
+import { DRONE_TOTAL_SECONDS } from '../geometry/drone';
 
 export interface VideoPlan {
   id: string;
@@ -17,6 +18,8 @@ export interface VideoPlan {
   detail?: string;
   preset?: ViewKind;
   viewId?: string;
+  /** Vol drone cinématique continu (orbite 360°, entrée, côté, vue d'ensemble). */
+  drone?: boolean;
 }
 
 interface VideoExportModalProps {
@@ -94,7 +97,8 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
 
   const selectedPlans = orderedPlans.filter((p) => selected.has(p.id));
   const totalSeconds = selectedPlans.length
-    ? selectedPlans.length * seconds + Math.max(0, selectedPlans.length - 1) * 0.65
+    ? selectedPlans.reduce((sum, p) => sum + (p.drone ? DRONE_TOTAL_SECONDS : seconds), 0) +
+      Math.max(0, selectedPlans.length - 1) * 0.65
     : 0;
 
   if (!open) return null;
@@ -171,8 +175,8 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             <span className="mz-eyebrow">Présenter</span>
             <h2>Exporter une vidéo</h2>
             <p>
-              Choisissez les vues à montrer. Chaque plan fait un léger mouvement de caméra, sans
-              numéros de panneaux.
+              Choisissez les vues à montrer. Chaque vue fait un léger mouvement de caméra, sans
+              numéros de panneaux ; la vue drone enchaîne un vol complet.
             </p>
           </div>
           <button
@@ -268,6 +272,13 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
                 </button>
               ))}
             </div>
+            {selectedPlans.some((p) => p.drone) && (
+              <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+                Le vol drone dure {Math.round(DRONE_TOTAL_SECONDS)} s : orbite 360° autour de
+                l’espace, travelling depuis l’entrée jusqu’au fond, travelling latéral le long du
+                côté puis vue d’ensemble.
+              </p>
+            )}
             <details className="mzv-adv">
               <summary>Options techniques</summary>
               <p>

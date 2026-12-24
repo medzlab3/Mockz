@@ -11,9 +11,9 @@ import { decodeSvgDataUrl } from '../utils/svg';
 import {
   getCubeBrandTexture,
   getPanelFrontTexture,
-  getLuminousTextTexture,
   getLogoSignTexture
 } from './textures';
+import { getExtrudedTextAssets } from './extrudedText';
 
 export interface SceneBuildHelpers {
   geo: <T extends THREE.BufferGeometry>(g: T) => T;
@@ -178,7 +178,10 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     parent.add(back);
   };
 
-  /** Lettrage lumineux lisible recto/verso, devant ou derrière un support. */
+  /**
+   * Lettrage lumineux 3D : lettres réellement extrudées, recto et verso
+   * distincts (le verso pivoté de 180° reste lisible, jamais en miroir).
+   */
   const addLuminousText = (
     parent: THREE.Object3D,
     text: string | undefined,
@@ -186,27 +189,45 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     w: number,
     h: number,
     y: number,
-    z = 0
+    z = 0,
+    backingColor?: string
   ): void => {
-    const tex = getLuminousTextTexture(text || 'MAGGI', color);
-    const mat = helpers.mat(
-      new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false
-      })
-    );
-    const geo = helpers.geo(new THREE.PlaneGeometry(w, h));
-    const front = new THREE.Mesh(geo, mat);
-    front.position.set(0, y, z + 0.012);
-    front.renderOrder = 4;
+    const assets = getExtrudedTextAssets(text || 'MAGGI', {
+      width: w,
+      height: h,
+      color,
+      luminous: true
+    });
+    if (!assets) return;
+    const plateD = backingColor ? 0.035 : 0;
+    if (backingColor) {
+      const plate = new THREE.Mesh(
+        helpers.geo(new THREE.BoxGeometry(w * 1.04, h * 1.28, plateD)),
+        helpers.mat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(backingColor),
+            roughness: 0.72,
+            metalness: 0.12
+          })
+        )
+      );
+      plate.position.set(0, y, z);
+      plate.castShadow = true;
+      plate.receiveShadow = true;
+      parent.add(plate);
+    }
+    const gap = 0.008;
+    const faceOffset = plateD / 2 + gap + assets.depth / 2;
+    const front = new THREE.Mesh(assets.geometry, assets.material);
+    front.position.set(0, y, z + faceOffset);
+    front.castShadow = true;
+    front.receiveShadow = true;
     parent.add(front);
-    const back = new THREE.Mesh(geo, mat);
-    back.position.set(0, y, z - 0.012);
+    const back = new THREE.Mesh(assets.geometry, assets.material);
+    back.position.set(0, y, z - faceOffset);
     back.rotation.y = Math.PI;
-    back.renderOrder = 4;
+    back.castShadow = true;
+    back.receiveShadow = true;
     parent.add(back);
   };
 
@@ -1227,7 +1248,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         box(content, 0.045, poleH, 0.045, px, poleH / 2, 0, acc);
       }
       box(content, w * 0.82, 0.04, 0.045, 0, poleH, 0, acc);
-      addLuminousText(content, item.brandText, item.color, w, letterH, letterY, 0);
+      addLuminousText(content, item.brandText, item.color, w, letterH, letterY, 0, '#17130c');
       break;
     }
 
@@ -1267,7 +1288,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       add(content, new THREE.SphereGeometry(colT * 0.42, 16, 12), acc, 0, apexY + colT * 0.18, 0);
       const letterH = Math.max(0.24, Math.min(h * 0.13, 0.46));
       const letterY = h - letterH / 2 - 0.02;
-      addLuminousText(content, item.brandText, item.accent, w * 0.72, letterH, letterY, d * 0.42);
+      addLuminousText(content, item.brandText, item.accent, w * 0.72, letterH, letterY, d * 0.42, item.color);
       break;
     }
 

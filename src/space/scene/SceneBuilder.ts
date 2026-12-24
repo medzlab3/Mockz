@@ -37,11 +37,11 @@ import {
   getCommentPinTexture,
   getLogoSignTexture,
   getPanelFrontTexture,
-  getPanelNumberTexture,
-  getSignTexture
+  getPanelNumberTexture
 } from './textures';
 import { decodeSvgDataUrl } from '../utils/svg';
 import { buildFurniture } from './furniture';
+import { getExtrudedTextAssets } from './extrudedText';
 
 // ─────────────────────────────────────────────────────────────
 //  RoomModel — pièce 3D : sol, murs (masquables), entrée designée
@@ -670,8 +670,8 @@ export class RoomModel {
     const signText = door.sign?.trim() ?? '';
     const logoAssetId = door.signAssetId ?? null;
 
-    // Enseigne : deux faces planes (intérieur + extérieur) pour un texte lisible des deux côtés.
-    // Logo/image prioritaire sur le texte ; sinon texte avec couleur choisie.
+    // Enseigne : logo/image sur deux faces planes, ou lettrage texte
+    // réellement extrudé en 3D sur les deux faces (verso lisible, non miroir).
     const addSignFaces = (
       w: number,
       h: number,
@@ -680,24 +680,46 @@ export class RoomModel {
       zCenter: number,
       boxDepth: number
     ) => {
-      let signTex: THREE.Texture | null = null;
-      if (logoAssetId) signTex = getLogoSignTexture(logoAssetId, brandColor);
-      if (!signTex && signText) signTex = getSignTexture(signText, brandColor, door.textColor);
-      if (!signTex) return;
-      const signMat = this.mat(
-        new THREE.MeshStandardMaterial({
-          map: signTex,
-          roughness: 0.5,
-          metalness: 0.05
-        })
-      );
-      const signGeo = this.geo(new THREE.PlaneGeometry(w, h));
-      const inner = new THREE.Mesh(signGeo, signMat);
-      inner.position.set(x, y, zCenter + boxDepth / 2 + 0.003);
+      if (logoAssetId) {
+        const signTex = getLogoSignTexture(logoAssetId, brandColor);
+        if (!signTex) return;
+        const signMat = this.mat(
+          new THREE.MeshStandardMaterial({
+            map: signTex,
+            roughness: 0.5,
+            metalness: 0.05
+          })
+        );
+        const signGeo = this.geo(new THREE.PlaneGeometry(w, h));
+        const inner = new THREE.Mesh(signGeo, signMat);
+        inner.position.set(x, y, zCenter + boxDepth / 2 + 0.003);
+        group.add(inner);
+        const outer = new THREE.Mesh(signGeo, signMat);
+        outer.position.set(x, y, zCenter - boxDepth / 2 - 0.003);
+        outer.rotation.y = Math.PI;
+        group.add(outer);
+        return;
+      }
+      if (!signText) return;
+      const textColor = /^#[0-9a-fA-F]{6}$/.test(door.textColor)
+        ? door.textColor
+        : '#17130c';
+      const assets = getExtrudedTextAssets(signText, {
+        width: w * 0.9,
+        height: h * 0.72,
+        color: textColor
+      });
+      if (!assets) return;
+      const inner = new THREE.Mesh(assets.geometry, assets.material);
+      inner.position.set(x, y, zCenter + boxDepth / 2 + assets.depth / 2 + 0.003);
+      inner.castShadow = true;
+      inner.receiveShadow = true;
       group.add(inner);
-      const outer = new THREE.Mesh(signGeo, signMat);
-      outer.position.set(x, y, zCenter - boxDepth / 2 - 0.003);
+      const outer = new THREE.Mesh(assets.geometry, assets.material);
+      outer.position.set(x, y, zCenter - boxDepth / 2 - assets.depth / 2 - 0.003);
       outer.rotation.y = Math.PI;
+      outer.castShadow = true;
+      outer.receiveShadow = true;
       group.add(outer);
     };
 

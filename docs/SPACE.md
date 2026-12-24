@@ -121,9 +121,10 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 - **Polygone régulier** : côtés `n` bornés 3–12 ; sommets sur un cercle de rayon `R = sqrt(2·aire / (n·sin(2π/n)))` ; aire recalculée exactement par shoelace. Murs `edge-0…edge-(n-1)`, porte par défaut sur `edge-0`.
 - **Polygone personnalisé** : sommets normalisés (ordre horaire, aire signée positive, centrés sur le barycentre, bornés ±120 m, 3–12 sommets), aire = shoelace, périmètre = somme des côtés. `isInsideRoom` teste l'appartenance ; `clampToRoom` projette sur l'arête la plus proche puis rapproche du centre si un sommet rend la projection extérieure. Changer de forme nettoie ou remappe les murs : `normalizeRunsForVenue` réaffecte les runs de panneaux sur les côtés disponibles, les murs disparus sont retirés.
 - **Murs / portes** : `getWallFrame(rv, wall)` donne `origin`, `tangent`, `inward`, `length`, `center` ; `getFreeSpans` soustrait les portes (et marges) ; `getDoorPlacement` / `getDoorOffsetRange` gèrent les encodages cercle (fraction angulaire) et polygone (`edge-0`).
-- **Panneaux** : `layoutRun` répartit les panneaux sur chaque span libre (largeur exacte, gaps, piliers) ; `getPillarPlacements(rv, run)` place les piliers **au centre des jointures réelles** ; sans pilier les panneaux sont jointifs. Les formes `panelShapes.ts` (`panelProfile`, `panelProfileExtent`, `panelSurfaceAt`) restent dans le plan du mur (extrémités `z=0`).
+- **Panneaux** : `layoutRun` répartit les panneaux sur chaque span libre (largeur exacte, gaps, piliers) ; `getPillarPlacements(rv, run)` place les piliers **au centre des jointures réelles** ; sans pilier les panneaux sont jointifs. Les formes `panelShapes.ts` (`panelProfile`, `panelProfileExtent`, `panelSurfaceAt`) restent dans le plan du mur (extrémités `z=0`) et acceptent `shapeCount` (1–16) et `shapeStrength` (0–5) : nombre de zigzags / courbes / vagues / plis et force du relief.
 - **Placement éléments** : `clampPlacement` autorise l'intérieur et jusqu'à 12 m hors enceinte (borné sur l'emprise) ; `entranceCarpetPlacement` pose le tapis au seuil, dans l'axe de la porte.
 - **Vues** : `getViewPreset(rv, kind, aspect)` pour `top`, `face`, `entrance`, `back`, `perspective` ; pour un polygone, « dos » est le côté le plus éloigné du mur d'entrée, « haut » et « entrée » utilisent le rayon/emprise réel.
+- **Vue drone** (`geometry/drone.ts`) : `createSceneDronePlan(venue, annexes)` construit un vol continu de 30,5 s (`orbit` 360°, `entrance` entrée → fond, `transition1`, `side` travelling latéral en retrait du côté droit, `transition2`, `hero` vue d'ensemble, `loop`), toujours au-dessus des murs ; `getDronePoseAt(plan, t)` est une fonction pure utilisée à l'identique par l'aperçu et l'export vidéo.
 
 ---
 
@@ -137,6 +138,7 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
   - **Déco** : pot de fleurs (rond / carré / jardinière), lumière (lampadaire / projecteur sur pied, ampoule émissive + `PointLight`), guirlande (lumineuse / fanions / végétale — portée `width`, flèche `depth`, hauteur d'accroche `height`), kakémono sur pied et logo suspendu (visuel recto/verso via `getPanelFrontTexture`, cordons et câble tendu).
   - **Cube / pilier** : marquage lettre/logo texture canvas ; cube = 6 faces, pilier = 4 faces latérales indépendantes.
 - **Textures** : `getPanelFrontTexture` (visuels panneaux/kakémonos/logos), `getCubeBrandTexture` (lettres/logos), caches avec éviction.
+- **Texte 3D extrudé** (`scene/extrudedText.ts`) : `getExtrudedTextAssets(text, {width, height, color, luminous})` génère un `TextGeometry` (police vectorielle `optimer_bold` embarquée, accents repliés si le glyphe manque), l'ajuste dans la largeur/hauteur, règle l'épaisseur du volume (26 à 90 mm) et met en cache géométrie et matériau. Lettrage lumineux et Arche : deux solides distincts, recto à +Z, verso identique pivoté de `π` à −Z pour rester lisible (jamais en miroir), avec plaque de fond opaque entre les deux faces. Enseignes texte des portes : lettres extrudées sur les deux faces du bandeau ; les logos image restent sur deux plans texturés.
 
 ---
 
@@ -145,8 +147,8 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 | Élément | Bornes |
 |---|---|
 | Aire | 4 → 12 000 m² |
-| Hauteur de murs | 0,5 → 5 m |
-| Portes | 1 → 8 ; largeur 0,3 m → (longueur du mur) ; hauteur 0,5 m → murs |
+| Hauteur de murs | 0,5 → 12 m |
+| Portes | 1 → 8 ; largeur 0,3 m → (longueur du mur) ; hauteur 0,3 → 12 m indépendante de `wallHeight` |
 | Polygone | 3 → 12 côtés ; sommets ±120 m |
 | Panneau | largeur 0,05 → 30 m, hauteur 0,05 → 15 m |
 | Paillote | 0,8 → 12 m / 0,8 → 12 m / 1,2 → 6 m |

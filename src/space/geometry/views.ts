@@ -1,4 +1,5 @@
 import { getDoorWorld, getVenueWallIds, getWallFrame, ResolvedVenue } from './room';
+import { createResolvedDronePlan, getDronePoseAt } from './drone';
 import { WallId } from '../types';
 
 // ─────────────────────────────────────────────────────────────
@@ -7,7 +8,7 @@ import { WallId } from '../types';
 //  la caméra (zoom) au lieu d'un mode transparence automatique.
 // ─────────────────────────────────────────────────────────────
 
-export type ViewKind = 'perspective' | 'entrance' | 'back' | 'top' | 'face';
+export type ViewKind = 'perspective' | 'entrance' | 'back' | 'top' | 'face' | 'drone';
 export type StudioView = ViewKind | 'free';
 
 export interface CameraView {
@@ -20,7 +21,8 @@ export const VIEW_PRESETS: Array<{ kind: ViewKind; label: string }> = [
   { kind: 'face', label: 'Face' },
   { kind: 'entrance', label: 'Entrée' },
   { kind: 'back', label: 'Dos' },
-  { kind: 'perspective', label: 'Perspective' }
+  { kind: 'perspective', label: 'Perspective' },
+  { kind: 'drone', label: 'Drone' }
 ];
 
 const DEG = Math.PI / 180;
@@ -86,6 +88,12 @@ export function getViewPreset(
   fovDeg = 45
 ): CameraView {
   const aspectSafe = Math.max(0.2, aspect);
+
+  if (kind === 'drone') {
+    const plan = createResolvedDronePlan(rv);
+    const pose = getDronePoseAt(plan, 0);
+    return { position: pose.position, target: pose.target };
+  }
 
   if (kind === 'top') {
     const footprint =

@@ -26,6 +26,7 @@ import { ViewsBar } from './components/ViewsBar';
 import { TourHud } from './components/TourHud';
 import { TourLiveState } from './scene/TourController';
 import { StudioView, ViewKind } from './geometry/views';
+import { DRONE_TOTAL_SECONDS } from './geometry/drone';
 import { resolveVenue } from './geometry/room';
 import { clampPlacement } from './geometry/placement';
 import {
@@ -516,12 +517,21 @@ export const SpaceStudio: React.FC = () => {
       { kind: 'back', label: 'Dos' },
       { kind: 'top', label: 'Vue de haut' }
     ];
-    const out: VideoPlan[] = presets.map((p) => ({
-      id: `preset:${p.kind}`,
-      label: p.label,
-      detail: 'Vue automatique',
-      preset: p.kind
-    }));
+    const out: VideoPlan[] = [
+      {
+        id: 'preset:drone',
+        label: 'Vue drone',
+        detail: 'Vol cinématique : orbite 360°, travelling entrée et côté',
+        preset: 'drone',
+        drone: true
+      },
+      ...presets.map((p) => ({
+        id: `preset:${p.kind}`,
+        label: p.label,
+        detail: 'Vue automatique',
+        preset: p.kind
+      }))
+    ];
     for (const v of project.views) {
       out.push({
         id: `view:${v.id}`,
@@ -544,9 +554,18 @@ export const SpaceStudio: React.FC = () => {
       const poses: Array<{
         position: [number, number, number];
         target: [number, number, number];
+        drone?: boolean;
+        duration?: number;
       }> = [];
       for (const plan of selectedPlans) {
-        if (plan.preset) {
+        if (plan.drone) {
+          poses.push({
+            position: [0, 0, 0],
+            target: [0, 0, 0],
+            drone: true,
+            duration: DRONE_TOTAL_SECONDS
+          });
+        } else if (plan.preset) {
           const pose = handle.getViewPose(plan.preset);
           if (pose) poses.push({ position: pose.position, target: pose.target });
         } else if (plan.viewId) {
@@ -861,7 +880,15 @@ export const SpaceStudio: React.FC = () => {
 
           {!tourState && (
             <div className="mz-hint">
-              {selectedElements.length > 0 ? (
+              {viewKind === 'drone' ? (
+                <>
+                  <b>Vue drone</b>
+                  <span className="mz-hint-sep">·</span>
+                  orbite 360°, travelling entrée, côté, vue d’ensemble
+                  <span className="mz-hint-sep">·</span>
+                  <b>Glisser</b> sur la scène pour reprendre la main
+                </>
+              ) : selectedElements.length > 0 ? (
                 <>
                   <b>
                     {selectedElements.length} élément{selectedElements.length > 1 ? 's' : ''}{' '}

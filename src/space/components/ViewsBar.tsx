@@ -6,6 +6,7 @@ import {
   Building2,
   DoorOpen,
   LayoutGrid,
+  Plane,
   RotateCcw,
   X
 } from 'lucide-react';
@@ -34,7 +35,8 @@ const ITEMS: Array<{
   { kind: 'face', label: 'Face', icon: Building2 },
   { kind: 'entrance', label: 'Entrée', icon: DoorOpen },
   { kind: 'back', label: 'Dos', icon: RotateCcw },
-  { kind: 'perspective', label: 'Perspective', icon: Box }
+  { kind: 'perspective', label: 'Perspective', icon: Box },
+  { kind: 'drone', label: 'Drone', icon: Plane }
 ];
 
 export const ViewsBar: React.FC<ViewsBarProps> = ({

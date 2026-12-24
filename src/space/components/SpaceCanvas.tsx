@@ -19,6 +19,7 @@ import { resolveVenue, ResolvedVenue } from '../geometry/room';
 import { getSceneBounds } from '../geometry/annexes';
 import { clampPlacement } from '../geometry/placement';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
+import { createSceneDronePlan, DronePlan, getDronePoseAt } from '../geometry/drone';
 import { prepareTourPlayerData } from '../geometry/tourMath';
 import { RoomModel } from '../scene/SceneBuilder';
 import { TourController, TourLiveState } from '../scene/TourController';
@@ -58,6 +59,8 @@ export interface SpaceCanvasHandle {
     poses: Array<{
       position: [number, number, number];
       target: [number, number, number];
+      drone?: boolean;
+      duration?: number;
     }>;
     secondsPerView?: number;
     onProgress?: (progress: number) => void;
@@ -128,6 +131,12 @@ interface CameraTween {
   toTarget: THREE.Vector3;
 }
 
+interface DronePlayback {
+  plan: DronePlan;
+  startAt: number;
+  pending: boolean;
+}
+
 interface AmbienceConfig {
   background: number;
   exposure: number;
@@ -191,6 +200,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const tweenRef = useRef<CameraTween | null>(null);
     const applyingViewRef = useRef(false);
     const activeViewRef = useRef<StudioView>('perspective');
+    const droneRef = useRef<DronePlayback | null>(null);
     const venueRef = useRef(venue);
     venueRef.current = venue;
     const onUserOrbitRef = useRef(onUserOrbit);
@@ -284,6 +294,34 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const container = containerRef.current;
       if (!camera || !controls || !container) return;
 
+      if (kind === 'drone') {
+        const plan = createSceneDronePlan(venueRef.current, annexesRef.current ?? []);
+        const startPose = getDronePoseAt(plan, 0);
+        activeViewRef.current = 'drone';
+        tweenRef.current = null;
+        controls.enabled = false;
+        if (!animate) {
+          const from = new THREE.Vector3(...startPose.position);
+          const toTarget = new THREE.Vector3(...startPose.target);
+          camera.position.copy(from);
+          controls.target.copy(toTarget);
+          camera.lookAt(toTarget);
+          droneRef.current = { plan, startAt: performance.now(), pending: false };
+          return;
+        }
+        droneRef.current = { plan, startAt: 0, pending: true };
+        tweenRef.current = {
+          start: performance.now(),
+          duration: 520,
+          fromPos: camera.position.clone(),
+          toPos: new THREE.Vector3(...startPose.position),
+          fromTarget: controls.target.clone(),
+          toTarget: new THREE.Vector3(...startPose.target)
+        };
+        return;
+      }
+
+      droneRef.current = null;
       const aspect = (container.clientWidth || 1) / Math.max(1, container.clientHeight || 1);
       const base = resolveVenue(venueRef.current);
       let viewRv: ResolvedVenue = base;
@@ -355,6 +393,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const camera = cameraRef.current;
         const controls = controlsRef.current;
         if (!camera || !controls) return;
+        droneRef.current = null;
         activeViewRef.current = 'free';
         if (!animate) {
           tweenRef.current = null;
@@ -400,6 +439,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       );
       if (!data) return false;
       tweenRef.current = null;
+      droneRef.current = null;
       const controller = new TourController(camera, controls, data, (state) =>
         onTourStateRef.current?.(state)
       );
@@ -533,6 +573,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         poses: Array<{
           position: [number, number, number];
           target: [number, number, number];
+          /** Plan drone continu : ignore position/target et suit le vol cinématique. */
+          drone?: boolean;
+          duration?: number;
         }>;
         secondsPerView?: number;
         onProgress?: (progress: number) => void;
@@ -557,9 +600,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         if (!poses.length) throw new Error('Sélectionnez au moins une vue.');
 
         if (tourRef.current?.isActive()) stopTour();
+        droneRef.current = null;
         const savedPos = camera.position.clone();
         const savedTarget = controls.target.clone();
-        const prevActive = activeViewRef.current;
+        const prevActiveRaw = activeViewRef.current;
+        const prevActive: StudioView = prevActiveRaw === 'drone' ? 'free' : prevActiveRaw;
         activeViewRef.current = 'free';
         tweenRef.current = null;
         controls.enabled = false;
@@ -631,7 +676,37 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const transMs = 650;
         const ease = (t: number) =>
           t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        const segs = poses.map((pose) => {
+        interface ExportSeg {
+          startPos: THREE.Vector3;
+          startTarget: THREE.Vector3;
+          endPos: THREE.Vector3;
+          endTarget: THREE.Vector3;
+          durationMs: number;
+          poseAt: (u: number, outPos: THREE.Vector3, outTarget: THREE.Vector3) => void;
+        }
+        const dronePlan = poses.some((p) => p.drone)
+          ? createSceneDronePlan(venueRef.current, annexesRef.current ?? [])
+          : null;
+        const segs: ExportSeg[] = poses.map((pose) => {
+          if (pose.drone && dronePlan) {
+            const durationSec = Math.max(2, pose.duration ?? dronePlan.totalSeconds);
+            const first = getDronePoseAt(dronePlan, 0);
+            const last = getDronePoseAt(dronePlan, durationSec);
+            const startPos = new THREE.Vector3(...first.position);
+            const startTarget = new THREE.Vector3(...first.target);
+            return {
+              startPos,
+              startTarget,
+              endPos: new THREE.Vector3(...last.position),
+              endTarget: new THREE.Vector3(...last.target),
+              durationMs: durationSec * 1000,
+              poseAt: (u, outPos, outTarget) => {
+                const p = getDronePoseAt(dronePlan, u * durationSec);
+                outPos.set(p.position[0], p.position[1], p.position[2]);
+                outTarget.set(p.target[0], p.target[1], p.target[2]);
+              }
+            };
+          }
           const target = new THREE.Vector3(...pose.target);
           const start = new THREE.Vector3(...pose.position);
           const off = start.clone().sub(target);
@@ -647,9 +722,21 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             target.y + nextR * Math.cos(nextPhi),
             target.z + nextR * Math.sin(nextPhi) * Math.cos(nextTheta)
           );
-          return { start, target, end };
+          return {
+            startPos: start,
+            startTarget: target,
+            endPos: end,
+            endTarget: target,
+            durationMs: durMs,
+            poseAt: (u, outPos, outTarget) => {
+              outPos.lerpVectors(start, end, ease(u));
+              outTarget.copy(target);
+            }
+          };
         });
-        const totalMs = durMs * segs.length + transMs * Math.max(0, segs.length - 1);
+        const totalMs =
+          segs.reduce((sum, seg) => sum + seg.durationMs, 0) +
+          transMs * Math.max(0, segs.length - 1);
         const startTime = performance.now();
         let rafId = 0;
         recordingRef.current = true;
@@ -671,30 +758,30 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               if (i > 0) {
                 if (elapsed < cursor + transMs && !set) {
                   const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / transMs)));
-                  workPos.lerpVectors(prevEndPos, seg.start, k);
-                  workTarget.lerpVectors(prevEndTarget, seg.target, k);
+                  workPos.lerpVectors(prevEndPos, seg.startPos, k);
+                  workTarget.lerpVectors(prevEndTarget, seg.startTarget, k);
                   set = true;
                   break;
                 }
                 cursor += transMs;
               }
-              if (elapsed < cursor + durMs && !set) {
-                const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / durMs)));
-                workPos.lerpVectors(seg.start, seg.end, k);
-                workTarget.lerpVectors(seg.target, seg.target, k);
+              if (elapsed < cursor + seg.durationMs && !set) {
+                const u = Math.min(1, Math.max(0, (elapsed - cursor) / seg.durationMs));
+                seg.poseAt(u, workPos, workTarget);
                 set = true;
                 break;
               }
-              cursor += durMs;
-              prevEndPos.copy(seg.end);
-              prevEndTarget.copy(seg.target);
-              workPos.copy(seg.end);
-              workTarget.copy(seg.target);
+              cursor += seg.durationMs;
+              prevEndPos.copy(seg.endPos);
+              prevEndTarget.copy(seg.endTarget);
+              workPos.copy(seg.endPos);
+              workTarget.copy(seg.endTarget);
               if (i === segs.length - 1) done = true;
             }
             if (!set) {
-              workPos.copy(segs[segs.length - 1].end);
-              workTarget.copy(segs[segs.length - 1].target);
+              const lastSeg = segs[segs.length - 1];
+              workPos.copy(lastSeg.endPos);
+              workTarget.copy(lastSeg.endTarget);
             }
             camera.position.copy(workPos);
             controls.target.copy(workTarget);
@@ -725,6 +812,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         stream.getTracks().forEach((t) => t.stop());
         if (outCanvas.parentNode) outCanvas.parentNode.removeChild(outCanvas);
         recordingRef.current = false;
+        droneRef.current = null;
         camera.position.copy(savedPos);
         controls.target.copy(savedTarget);
         controls.enabled = true;
@@ -810,6 +898,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           Math.min(controls.maxDistance, info.radius * 3.1 + 0.8)
         );
         const toPos = info.target.clone().add(dir.multiplyScalar(dist));
+        droneRef.current = null;
         activeViewRef.current = 'free';
         if (!animate) {
           tweenRef.current = null;
@@ -1086,6 +1175,19 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       };
       container.addEventListener('pointerdown', handleEntityDragDown, true);
 
+      // Toute prise de contact avec la scène interrompt le vol drone et rend
+      // la main à la caméra libre, sans saut de point de vue.
+      const interruptDrone = () => {
+        if (activeViewRef.current !== 'drone' || !droneRef.current) return;
+        droneRef.current = null;
+        activeViewRef.current = 'free';
+        controls.enabled = true;
+        controls.update();
+        onUserOrbitRef.current?.();
+      };
+      container.addEventListener('pointerdown', interruptDrone, true);
+      container.addEventListener('wheel', interruptDrone, { capture: true, passive: true });
+
       const hemi = new THREE.HemisphereLight(0xfff6e8, 0x6b5a44, AMBIENCE.studio.hemi);
       scene.add(hemi);
       hemiRef.current = hemi;
@@ -1115,7 +1217,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
-        if (activeViewRef.current !== 'free' && !tourRef.current?.isActive()) {
+        if (
+          activeViewRef.current !== 'free' &&
+          activeViewRef.current !== 'drone' &&
+          !tourRef.current?.isActive()
+        ) {
           applyViewRef.current(activeViewRef.current, false);
         }
       };
@@ -1147,12 +1253,27 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
             if (t >= 1) justFinished = true;
           }
-          if (justFinished) applyingViewRef.current = true;
-          controls.update();
           if (justFinished) {
             tweenRef.current = null;
-            controls.enabled = true;
             applyingViewRef.current = false;
+            const nextDrone = activeViewRef.current === 'drone' ? droneRef.current : null;
+            if (nextDrone) {
+              nextDrone.startAt = now;
+              nextDrone.pending = false;
+              controls.enabled = false;
+            } else {
+              controls.enabled = true;
+            }
+          }
+          const activeDrone = activeViewRef.current === 'drone' ? droneRef.current : null;
+          if (activeDrone && !activeDrone.pending) {
+            const t = ((now - activeDrone.startAt) / 1000) % activeDrone.plan.totalSeconds;
+            const pose = getDronePoseAt(activeDrone.plan, t);
+            camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+            controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
+            camera.lookAt(controls.target);
+          } else if (!(justFinished && activeDrone)) {
+            controls.update();
           }
         }
 
@@ -1169,6 +1290,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         canvas.removeEventListener('pointerdown', handlePointerDown);
         canvas.removeEventListener('pointerup', handlePointerUp);
         container.removeEventListener('pointerdown', handleEntityDragDown, true);
+        container.removeEventListener('pointerdown', interruptDrone, true);
+        container.removeEventListener('wheel', interruptDrone, { capture: true });
         controls.dispose();
         tourRef.current?.dispose();
         tourRef.current = null;
