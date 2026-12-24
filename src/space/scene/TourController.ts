@@ -72,7 +72,7 @@ export class TourController {
     this.savedPos.copy(this.camera.position);
     this.savedTarget.copy(this.controls.target);
     this.savedFov = this.camera.fov;
-    this.camera.fov = TOUR_FOV;
+    this.camera.fov = this.data.fov ?? TOUR_FOV;
     this.camera.updateProjectionMatrix();
     this.controls.enabled = false;
     this.active = true;
@@ -207,7 +207,13 @@ export class TourController {
       const p = pathPointAt(this.data.path, s);
       x = p.x;
       z = p.z;
-      look = this.data.lookPoints[idx] ?? [p.x + p.tx * 1.4, this.data.eyeHeight, p.z + p.tz * 1.4];
+      look =
+        this.data.lookPoints[idx] ??
+        [
+          p.x + p.tx * (this.data.lookAhead ?? 1.4),
+          this.data.eyeHeight,
+          p.z + p.tz * (this.data.lookAhead ?? 1.4)
+        ];
     }
 
     this.camera.position.set(x, this.data.eyeHeight, z);

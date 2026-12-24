@@ -275,6 +275,10 @@ export interface Waypoint {
 export interface Tour {
   eyeHeight: number;
   speed: number;
+  /** Champ de vision du parcours POV (degrés). */
+  fov?: number;
+  /** Distance du point visé devant la caméra en regard automatique (m). */
+  lookAhead?: number;
   waypoints: Waypoint[];
 }
 

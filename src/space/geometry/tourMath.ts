@@ -65,12 +65,34 @@ export interface TourPlayerData {
   waypointCount: number;
   eyeHeight: number;
   total: number;
+  /** Champ de vision appliqué au lecteur (62° par défaut). */
+  fov?: number;
+  /** Avancée du regard automatique devant la caméra (1,4 m par défaut). */
+  lookAhead?: number;
 }
 
 export const TOUR_EYE_MIN = 0.3;
 export const TOUR_EYE_MAX = 3;
 export const TOUR_SPEED_MIN = 0.3;
 export const TOUR_SPEED_MAX = 5;
+export const TOUR_FOV_DEFAULT = 62;
+export const TOUR_FOV_MIN = 45;
+export const TOUR_FOV_MAX = 95;
+export const TOUR_LOOKAHEAD_DEFAULT = 1.4;
+export const TOUR_LOOKAHEAD_MIN = 0.4;
+export const TOUR_LOOKAHEAD_MAX = 4;
+
+export function normalizeTourFov(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(TOUR_FOV_MIN, Math.min(TOUR_FOV_MAX, value))
+    : TOUR_FOV_DEFAULT;
+}
+
+export function normalizeTourLookAhead(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(TOUR_LOOKAHEAD_MIN, Math.min(TOUR_LOOKAHEAD_MAX, value))
+    : TOUR_LOOKAHEAD_DEFAULT;
+}
 
 // ── Catmull-Rom centripète 2D ──────────────────────────────
 
@@ -313,12 +335,14 @@ export function resolveLookPoints(
   waypoints: Waypoint[],
   path: TourPath,
   eyeHeight: number,
-  ctx: TourContext
+  ctx: TourContext,
+  lookAhead: number = TOUR_LOOKAHEAD_DEFAULT
 ): Vec3[] {
+  const ahead = normalizeTourLookAhead(lookAhead);
   return waypoints.map((wp, i) => {
     const s = path.segmentStarts[i] ?? 0;
     const p = pathPointAt(path, s);
-    const auto: Vec3 = [p.x + p.tx * 1.4, eyeHeight, p.z + p.tz * 1.4];
+    const auto: Vec3 = [p.x + p.tx * ahead, eyeHeight, p.z + p.tz * ahead];
     if (wp.target.kind === 'point') {
       return [
         wp.target.x,
@@ -358,10 +382,14 @@ export function prepareTourPlayerData(
   runs: PanelRun[],
   stands: Stand[],
   eyeHeight: number,
-  speed: number
+  speed: number,
+  fov: number = TOUR_FOV_DEFAULT,
+  lookAhead: number = TOUR_LOOKAHEAD_DEFAULT
 ): TourPlayerData | null {
   if (waypoints.length === 0) return null;
   const eye = Math.max(TOUR_EYE_MIN, Math.min(TOUR_EYE_MAX, eyeHeight || 1.6));
+  const safeFov = normalizeTourFov(fov);
+  const safeLookAhead = normalizeTourLookAhead(lookAhead);
   const clamped = waypoints.map((wp) => {
     const [x, z] = clampWaypointPosition(rv, wp.x, wp.z);
     return { x, z };
@@ -373,7 +401,7 @@ export function prepareTourPlayerData(
     panelCenter: (id) => getPanelCenter(rv, runs, id),
     standCenter: (id) => getStandCenter(stands, id)
   };
-  const lookPoints = resolveLookPoints(waypoints, path, eye, ctx);
+  const lookPoints = resolveLookPoints(waypoints, path, eye, ctx, safeLookAhead);
   const labels = waypoints.map((wp, i) =>
     wp.label && wp.label.trim() ? wp.label.trim() : `Point ${i + 1}`
   );
@@ -385,7 +413,9 @@ export function prepareTourPlayerData(
     labels,
     waypointCount: waypoints.length,
     eyeHeight: eye,
-    total: timeline.total
+    total: timeline.total,
+    fov: safeFov,
+    lookAhead: safeLookAhead
   };
 }
 

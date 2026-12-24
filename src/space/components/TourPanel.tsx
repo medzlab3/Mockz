@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Eye,
   Play,
+  RotateCcw,
   Square,
   Trash2
 } from 'lucide-react';
@@ -11,8 +12,16 @@ import { SavedView, SpaceProject, Tour, Waypoint } from '../types';
 import {
   clampWaypointPosition,
   buildTourPath,
-  wallSegmentToWorld
+  wallSegmentToWorld,
+  TOUR_FOV_DEFAULT,
+  TOUR_FOV_MIN,
+  TOUR_FOV_MAX,
+  TOUR_LOOKAHEAD_DEFAULT,
+  TOUR_LOOKAHEAD_MIN,
+  TOUR_LOOKAHEAD_MAX
 } from '../geometry/tourMath';
+import { FURNITURE_SPECS } from '../furniture';
+import { resolveAnnex } from '../geometry/annexes';
 import {
   getDoorPlacement,
   getRoomBounds,
@@ -80,6 +89,24 @@ export const TourPanel: React.FC<TourPanelProps> = ({
   };
   const markerR = Math.max(0.1, view.w * 0.022);
   const markerFont = markerR * 1.1;
+  const dotR = Math.max(0.04, markerR * 0.34);
+  const furnitureItems = project.furniture ?? [];
+  const freePanels = project.freePanels ?? [];
+  const stands = project.stands ?? [];
+  const annexes = project.annexes ?? [];
+
+  const groupColor: Record<string, string> = {
+    mobilier: '#5fb4ff',
+    scene: '#ff9a55',
+    circulation: '#7cd992',
+    decor: '#c39bff'
+  };
+  const furnitureColor = (kind: string) =>
+    groupColor[FURNITURE_SPECS[kind as keyof typeof FURNITURE_SPECS]?.group ?? 'mobilier'] ??
+    '#5fb4ff';
+  const furnitureLabel = (kind: string) =>
+    FURNITURE_SPECS[kind as keyof typeof FURNITURE_SPECS]?.label ?? kind;
+  const elemsOnMap = furnitureItems.length + freePanels.length + stands.length;
 
   const panelOptions = project.runs.flatMap((run) =>
     layoutRun(rv, run).placed.map((pp) => ({
@@ -359,6 +386,161 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               );
             })}
 
+            {/* Espaces annexes (repères de contexte) */}
+            {annexes.map((anx) => {
+              const arv = resolveAnnex(anx);
+              return (
+                <g
+                  key={`anx-${anx.id}`}
+                  transform={`translate(${anx.x} ${anx.z})`}
+                  pointerEvents="none"
+                >
+                  {arv.shape === 'circle' ? (
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={arv.radius}
+                      fill="rgba(120,150,180,0.04)"
+                      stroke="#4c5a6b"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 4"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ) : arv.shape === 'polygon' && arv.polygonPoints ? (
+                    <polygon
+                      points={arv.polygonPoints.map((p) => `${p.x},${p.z}`).join(' ')}
+                      fill="rgba(120,150,180,0.04)"
+                      stroke="#4c5a6b"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 4"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ) : (
+                    <rect
+                      x={-arv.width / 2}
+                      y={-arv.depth / 2}
+                      width={arv.width}
+                      height={arv.depth}
+                      fill="rgba(120,150,180,0.04)"
+                      stroke="#4c5a6b"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 4"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Éléments de la scène : empreintes et points de repère */}
+            {elemsOnMap > 0 && (
+              <g className="tour-elements">
+                {furnitureItems.map((f) => {
+                  const color = furnitureColor(f.kind);
+                  return (
+                    <g
+                      key={`fur-${f.id}`}
+                      transform={`rotate(${(((f.rotation ?? 0) * 180) / Math.PI).toFixed(1)} ${f.x} ${f.z})`}
+                    >
+                      <title>{furnitureLabel(f.kind)}</title>
+                      <rect
+                        x={f.x - Math.max(0.06, f.width) / 2}
+                        y={f.z - Math.max(0.06, f.depth) / 2}
+                        width={Math.max(0.06, f.width)}
+                        height={Math.max(0.06, f.depth)}
+                        rx={Math.min(0.16, Math.min(f.width, f.depth) * 0.22)}
+                        fill={color}
+                        fillOpacity={0.15}
+                        stroke={color}
+                        strokeOpacity={0.7}
+                        strokeWidth={1}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </g>
+                  );
+                })}
+                {furnitureItems.map((f) => (
+                  <circle
+                    key={`furd-${f.id}`}
+                    cx={f.x}
+                    cy={f.z}
+                    r={dotR}
+                    fill={furnitureColor(f.kind)}
+                    stroke="#12100c"
+                    strokeWidth={1}
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                  />
+                ))}
+                {freePanels.map((fp) => (
+                  <g
+                    key={`fp-${fp.id}`}
+                    transform={`rotate(${(((fp.rotation ?? 0) * 180) / Math.PI).toFixed(1)} ${fp.x} ${fp.z})`}
+                  >
+                    <title>{fp.label?.trim() || 'Panneau libre'}</title>
+                    <rect
+                      x={fp.x - Math.max(0.06, fp.width) / 2}
+                      y={fp.z - Math.max(0.05, fp.depth) / 2}
+                      width={Math.max(0.06, fp.width)}
+                      height={Math.max(0.05, fp.depth)}
+                      fill="#4fd1c5"
+                      fillOpacity={0.2}
+                      stroke="#4fd1c5"
+                      strokeOpacity={0.85}
+                      strokeWidth={1}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                ))}
+                {freePanels.map((fp) => (
+                  <circle
+                    key={`fpd-${fp.id}`}
+                    cx={fp.x}
+                    cy={fp.z}
+                    r={dotR}
+                    fill="#4fd1c5"
+                    stroke="#12100c"
+                    strokeWidth={1}
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                  />
+                ))}
+                {stands.map((st) => (
+                  <g
+                    key={`st-${st.id}`}
+                    transform={`rotate(${(((st.rotation ?? 0) * 180) / Math.PI).toFixed(1)} ${st.x} ${st.z})`}
+                  >
+                    <title>{st.name?.trim() || 'Stand'}</title>
+                    <rect
+                      x={st.x - Math.max(0.08, st.width) / 2}
+                      y={st.z - Math.max(0.08, st.depth) / 2}
+                      width={Math.max(0.08, st.width)}
+                      height={Math.max(0.08, st.depth)}
+                      fill="#f472b6"
+                      fillOpacity={0.16}
+                      stroke="#f472b6"
+                      strokeOpacity={0.8}
+                      strokeWidth={1}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                ))}
+                {stands.map((st) => (
+                  <circle
+                    key={`std-${st.id}`}
+                    cx={st.x}
+                    cy={st.z}
+                    r={dotR}
+                    fill="#f472b6"
+                    stroke="#12100c"
+                    strokeWidth={1}
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                  />
+                ))}
+              </g>
+            )}
+
             {/* Chemin lissé */}
             {path.points.length > 1 && (
               <polyline
@@ -411,8 +593,68 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               );
             })}
           </svg>
-          <p className="px-3.5 py-2 text-[10px] leading-relaxed text-dark-400">
-            Cliquez sur le plan pour ajouter un point, glissez-le pour déplacer.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-dark-800/70 px-3.5 py-2 text-[9px] font-semibold text-dark-400">
+            {furnitureItems.length > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-1.5 w-1.5 rounded-full"
+                  style={{ background: '#5fb4ff' }}
+                />
+                Mobilier
+              </span>
+            )}
+            {freePanels.length > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-1.5 w-1.5 rounded-full"
+                  style={{ background: '#4fd1c5' }}
+                />
+                Panneaux libres
+              </span>
+            )}
+            {stands.length > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-1.5 w-1.5 rounded-full"
+                  style={{ background: '#f472b6' }}
+                />
+                Stands
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="inline-block h-0.5 w-3 rounded-full"
+                style={{ background: '#b89140' }}
+              />
+              Panneaux muraux
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="inline-block h-0.5 w-3 rounded-full"
+                style={{ background: '#e0512e' }}
+              />
+              Entrées
+            </span>
+            {annexes.length > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2 w-2 rounded-sm border border-dashed"
+                  style={{ borderColor: '#4c5a6b' }}
+                />
+                Annexes
+              </span>
+            )}
+          </div>
+          <p className="border-t border-dark-800/70 px-3.5 py-2 text-[10px] leading-relaxed text-dark-400">
+            Cliquez sur le plan pour ajouter un point, glissez-le pour déplacer. Les éléments de
+            la scène sont repérés par leur empreinte et un point coloré : posez vos points autour
+            pour savoir où passer.
           </p>
         </div>
 
@@ -669,7 +911,10 @@ export const TourPanel: React.FC<TourPanelProps> = ({
         {/* Réglages du parcours */}
         <Collapsible
           title="Réglages du parcours"
-          summary={`Œil ${fmtNumber(project.tour.eyeHeight, 2)} m · ${fmtNumber(project.tour.speed, 1)} m/s`}
+          summary={`Œil ${fmtNumber(project.tour.eyeHeight, 2)} m · ${fmtNumber(
+            project.tour.speed,
+            1
+          )} m/s · ${Math.round(project.tour.fov ?? TOUR_FOV_DEFAULT)}°`}
           open={openSettings === 'settings'}
           onToggle={() =>
             setOpenSettings((prev) => (prev === 'settings' ? null : 'settings'))
@@ -694,7 +939,45 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               unit="m/s"
               decimals={1}
             />
+            <NumberField
+              label="Champ de vision"
+              value={project.tour.fov ?? TOUR_FOV_DEFAULT}
+              onChange={(v) => patchTour({ fov: v })}
+              min={TOUR_FOV_MIN}
+              max={TOUR_FOV_MAX}
+              unit="°"
+              decimals={0}
+            />
+            <NumberField
+              label="Regard devant"
+              value={project.tour.lookAhead ?? TOUR_LOOKAHEAD_DEFAULT}
+              onChange={(v) => patchTour({ lookAhead: v })}
+              min={TOUR_LOOKAHEAD_MIN}
+              max={TOUR_LOOKAHEAD_MAX}
+              unit="m"
+              decimals={2}
+            />
           </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+            Champ de vision : plus la valeur est haute, plus la vue est large en POV. Regard
+            devant : distance du point visé devant la caméra quand le regard est automatique.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              patchTour({
+                eyeHeight: 1.6,
+                speed: 1.2,
+                fov: TOUR_FOV_DEFAULT,
+                lookAhead: TOUR_LOOKAHEAD_DEFAULT
+              })
+            }
+            title="Réinitialiser les réglages du parcours POV"
+            className="mt-2.5 inline-flex items-center gap-1 rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            Réinitialiser
+          </button>
         </Collapsible>
 
         {/* Vues enregistrées */}

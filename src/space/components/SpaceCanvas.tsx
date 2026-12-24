@@ -490,7 +490,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         runsRef.current,
         standsRef.current,
         spec.eyeHeight,
-        spec.speed
+        spec.speed,
+        spec.fov,
+        spec.lookAhead
       );
       if (!data) return false;
       tweenRef.current = null;

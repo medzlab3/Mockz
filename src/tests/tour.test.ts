@@ -156,4 +156,21 @@ describe('prepareTourPlayerData', () => {
     expect(data!.lookPoints[0][2]).toBeCloseTo(1, 6);
     expect(data!.lookPoints[0][1]).toBeLessThanOrEqual(1.3);
   });
+
+  it('applique le champ de vision et le regard devant réglés, avec bornes', () => {
+    const rv = resolveVenue(square16);
+    const waypoints = [wp('a', -1, 0), wp('b', 1, 0)];
+    const data = prepareTourPlayerData(waypoints, rv, [], [], 1.6, 1.2, 80, 2.5);
+    expect(data!.fov).toBe(80);
+    expect(data!.lookAhead).toBe(2.5);
+    const auto = data!.lookPoints[0];
+    const p0 = data!.waypoints[0];
+    expect(Math.hypot(auto[0] - p0.x, auto[2] - p0.z)).toBeCloseTo(2.5, 1);
+    const clamped = prepareTourPlayerData(waypoints, rv, [], [], 1.6, 1.2, 200, 99);
+    expect(clamped!.fov).toBe(95);
+    expect(clamped!.lookAhead).toBe(4);
+    const low = prepareTourPlayerData(waypoints, rv, [], [], 1.6, 1.2, 10, 0.01);
+    expect(low!.fov).toBe(45);
+    expect(low!.lookAhead).toBe(0.4);
+  });
 });
