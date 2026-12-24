@@ -56,6 +56,7 @@ export function buildSnapshot(project: SpaceProject): SpaceSnapshot {
 
 type AssetSource = {
   venue: Pick<VenueSpec, 'doors'>;
+  annexes?: SpaceProject['annexes'];
   runs: PanelRun[];
   stands?: Stand[];
   furniture?: FurnitureItem[];
@@ -75,6 +76,12 @@ export function referencedAssetIds(source: AssetSource): string[] {
   for (const door of source.venue?.doors || []) {
     if (door.signAssetId) ids.add(door.signAssetId);
     if (door.svgAssetId) ids.add(door.svgAssetId);
+  }
+  for (const annex of source.annexes || []) {
+    for (const door of annex.doors || []) {
+      if (door.signAssetId) ids.add(door.signAssetId);
+      if (door.svgAssetId) ids.add(door.svgAssetId);
+    }
   }
   for (const stand of source.stands || []) {
     if (stand.branding?.faceAssetId) ids.add(stand.branding.faceAssetId);

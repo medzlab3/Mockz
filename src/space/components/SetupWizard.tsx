@@ -698,8 +698,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 }) => {
   const rv = resolveVenue(venue);
   const [activeDoorIndex, setActiveDoorIndex] = useState(0);
-  const doorIdx = Math.min(activeDoorIndex, Math.max(0, venue.doors.length - 1));
-  const door = venue.doors[doorIdx] ?? venue.doors[0];
   const svgInputRef = useRef<HTMLInputElement>(null);
   const [svgBusy, setSvgBusy] = useState(false);
   const [logoPickerOpen, setLogoPickerOpen] = useState(false);
@@ -726,7 +724,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       x: 0,
       z: 0,
       floor: 'concrete',
-      walls: 'white'
+      walls: 'white',
+      doors: [
+        {
+          ...DEFAULT_DOOR,
+          wall: 'circle',
+          offset: 0.5,
+          width: 1.1,
+          height: Math.max(0.4, Math.min(DEFAULT_DOOR.height, wallHeight - 0.1))
+        }
+      ]
     };
     const arv = resolveAnnex(draft);
     const bounds = getSceneBounds(venue, annexes);
@@ -747,26 +754,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const removeAnnex = (id: string) => onAnnexes(annexes.filter((a) => a.id !== id));
 
   // Espace actif : la pièce principale ou une annexe. Les trois sections
-  // (Espace, Entrées, Finitions) s'adaptent à l'espace sélectionné.
+  // (Espace, Entrées, Finitions) sont exactement les mêmes pour les deux.
   const activeAnnex =
     activeSpaceId !== 'main' ? annexes.find((a) => a.id === activeSpaceId) ?? null : null;
   const activeAnnexRv = activeAnnex ? resolveAnnex(activeAnnex) : null;
-  const activeDoors = activeAnnex?.doors ?? [];
-  const activeDoorWalls = activeAnnex
-    ? activeAnnex.shape === 'circle'
-      ? [{ id: 'circle', label: 'Périmètre' }]
-      : activeAnnex.shape === 'polygon'
-        ? Array.from(
-            { length: activeAnnexRv?.polygonPoints?.length ?? activeAnnex.polygonSides ?? 6 },
-            (_, i) => ({ id: `edge-${i}`, label: `Côté ${i + 1}` })
-          )
-        : [
-            { id: 'n', label: 'Fond' },
-            { id: 's', label: 'Face' },
-            { id: 'w', label: 'Gauche' },
-            { id: 'e', label: 'Droite' }
-          ]
-    : [];
   const editVenue: VenueSpec = activeAnnex
     ? {
         ...DEFAULT_VENUE,
@@ -778,7 +769,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         polygonPoints: activeAnnex.polygonPoints,
         floor: activeAnnex.floor,
         walls: activeAnnex.walls,
-        doors: []
+        doors: activeAnnexRv?.doors ?? [],
+        hiddenWalls: []
       }
     : venue;
   const editRv = activeAnnexRv ?? rv;
@@ -796,60 +788,32 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     if ('polygonPoints' in patch) next.polygonPoints = patch.polygonPoints;
     if (patch.floor !== undefined) next.floor = patch.floor;
     if (patch.walls !== undefined) next.walls = patch.walls;
+    if (patch.doors !== undefined) next.doors = patch.doors;
     patchAnnex(activeAnnex.id, next);
   };
-  const addAnnexEntrance = () => {
-    if (!activeAnnex || activeAnnex.wallHeight < 0.15 || activeDoors.length >= 6) return;
-    const defaultWall =
-      activeAnnex.shape === 'circle'
-        ? 'circle'
-        : activeAnnex.shape === 'polygon'
-          ? 'edge-0'
-          : 's';
-    patchAnnex(activeAnnex.id, {
-      doors: [
-        ...activeDoors,
-        {
-          id: `ad-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-          wall: defaultWall,
-          offset: 0.5,
-          width: 1.1,
-          height: Math.min(2.1, Math.max(0.4, activeAnnex.wallHeight - 0.1))
-        }
-      ]
-    });
-  };
-  const patchActiveDoor = (
-    id: string,
-    patch: Partial<NonNullable<AnnexSpace['doors']>[number]>
-  ) => {
-    if (!activeAnnex) return;
-    patchAnnex(activeAnnex.id, {
-      doors: activeDoors.map((d) => (d.id === id ? { ...d, ...patch } : d))
-    });
-  };
-  const removeActiveDoor = (id: string) => {
-    if (!activeAnnex) return;
-    patchAnnex(activeAnnex.id, { doors: activeDoors.filter((d) => d.id !== id) });
-  };
+
+  const activeDoors = editVenue.doors;
+  const doorIdx = Math.min(activeDoorIndex, Math.max(0, activeDoors.length - 1));
+  const door: DoorSpec = activeDoors[doorIdx] ?? activeDoors[0] ?? DEFAULT_DOOR;
 
   useEffect(() => {
-    if (activeDoorIndex > venue.doors.length - 1) {
-      setActiveDoorIndex(Math.max(0, venue.doors.length - 1));
+    if (activeDoorIndex > activeDoors.length - 1) {
+      setActiveDoorIndex(Math.max(0, activeDoors.length - 1));
     }
-  }, [venue.doors.length, activeDoorIndex]);
+  }, [activeDoors.length, activeDoorIndex]);
 
-  const setDoors = (doors: DoorSpec[]) => onVenue({ doors });
+  const setDoors = (doors: DoorSpec[]) => patchActiveVenue({ doors });
 
   const onDoor = (patch: Partial<DoorSpec>) =>
-    setDoors(venue.doors.map((d, i) => (i === doorIdx ? { ...d, ...patch } : d)));
+    setDoors(editVenue.doors.map((d, i) => (i === doorIdx ? { ...d, ...patch } : d)));
 
   const addDoor = () => {
-    if (venue.doors.length >= LIMITS.maxDoors) return;
+    if (editVenue.doors.length >= LIMITS.maxDoors) return;
+    const shape = editVenue.shape;
     const wall: WallId =
-      venue.shape === 'circle'
+      shape === 'circle'
         ? 'circle'
-        : venue.shape === 'polygon'
+        : shape === 'polygon'
           ? edgeWallId(0)
           : door.wall === 'circle'
             ? 's'
@@ -866,17 +830,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       svgHeight: door.svgHeight ?? 2.6,
       offset: 0.25
     };
-    const testVenue: VenueSpec = { ...venue, doors: [...venue.doors, next] };
+    const testVenue: VenueSpec = { ...editVenue, doors: [...editVenue.doors, next] };
     const range = getDoorOffsetRange(resolveVenue(testVenue), next);
     const spots = [0.25, 0.75, 0.5, 0.15, 0.85, 0.35, 0.65];
-    next.offset = clamp(spots[venue.doors.length % spots.length] ?? 0.5, range.min, range.max);
-    setDoors([...venue.doors, next]);
-    setActiveDoorIndex(venue.doors.length);
+    next.offset = clamp(spots[editVenue.doors.length % spots.length] ?? 0.5, range.min, range.max);
+    setDoors([...editVenue.doors, next]);
+    setActiveDoorIndex(editVenue.doors.length);
   };
 
   const removeDoor = () => {
-    if (venue.doors.length <= 1) return;
-    const next = venue.doors.filter((_, i) => i !== doorIdx);
+    if (editVenue.doors.length <= 1) return;
+    const next = editVenue.doors.filter((_, i) => i !== doorIdx);
     setDoors(next);
     setActiveDoorIndex(Math.max(0, Math.min(doorIdx, next.length - 1)));
   };
@@ -891,7 +855,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         onDoor({
           design: 'svg',
           svgAssetId: metas[0].id,
-          svgHeight: door.svgHeight ?? Math.max(2.4, venue.wallHeight)
+          svgHeight: door.svgHeight ?? Math.max(2.4, editVenue.wallHeight)
         });
       }
     } finally {
@@ -912,45 +876,34 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     }
   };
 
-  const range = getDoorOffsetRange(rv, door);
+  const range = getDoorOffsetRange(editRv, door);
   const offsetRatio = (door.offset - range.min) / Math.max(0.0001, range.max - range.min);
 
   const setShape = (shape: SpaceShape) => {
     if (shape === editVenue.shape) return;
-    if (activeAnnex) {
-      const remappedDoors = (activeAnnex.doors ?? []).map((d) => ({
-        ...d,
-        wall:
-          shape === 'circle'
-            ? 'circle'
-            : shape === 'polygon'
-              ? 'edge-0'
-              : ['n', 's', 'e', 'w'].includes(d.wall)
-                ? d.wall
-                : 's'
-      }));
-      patchAnnex(activeAnnex.id, {
-        shape,
-        aspect:
-          shape === 'square'
-            ? 1
-            : shape === 'circle'
-              ? 1
-              : shape === 'rect'
-                ? activeAnnex.aspect && activeAnnex.aspect > 0.05
-                  ? activeAnnex.aspect
-                  : 1.4
-                : activeAnnex.aspect,
-        polygonSides: shape === 'polygon' ? activeAnnex.polygonSides ?? 6 : activeAnnex.polygonSides,
-        polygonPoints: shape === 'polygon' ? activeAnnex.polygonPoints : undefined,
-        doors: remappedDoors
-      });
-      return;
-    }
+    const remappedDoors = editVenue.doors.map((d) => ({
+      ...d,
+      wall:
+        shape === 'circle'
+          ? ('circle' as WallId)
+          : shape === 'polygon'
+            ? edgeWallId(0)
+            : ['n', 's', 'e', 'w'].includes(d.wall)
+              ? d.wall
+              : 's'
+    }));
     patchActiveVenue({
       shape,
       ...(shape === 'square' ? { aspect: 1 } : {}),
-      ...(shape === 'polygon' ? { polygonSides: venue.polygonSides ?? 5 } : {})
+      ...(shape === 'rect' && activeAnnex
+        ? { aspect: editVenue.aspect > 0.05 ? editVenue.aspect : 1.4 }
+        : {}),
+      ...(shape === 'circle' ? { aspect: 1 } : {}),
+      ...(shape === 'polygon'
+        ? { polygonSides: editVenue.polygonSides ?? (activeAnnex ? 6 : 5) }
+        : {}),
+      ...(shape !== 'polygon' ? { polygonPoints: undefined } : {}),
+      doors: remappedDoors
     });
   };
 
@@ -966,7 +919,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const setDiameter = (dia: number) =>
     patchActiveVenue({ area: round2(Math.PI * (dia / 2) * (dia / 2)) });
 
-  const isCircle = venue.shape === 'circle';
+  const isCircle = editVenue.shape === 'circle';
   const isPolygon = editVenue.shape === 'polygon';
   const isPolygonCustom =
     isPolygon && !!(editVenue.polygonPoints && editVenue.polygonPoints.length >= 3);
@@ -978,33 +931,24 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
   const doorWall: WallId = isCircle
     ? 'circle'
-    : getVenueWallIds(rv).includes(door.wall)
+    : getVenueWallIds(editRv).includes(door.wall)
       ? door.wall
       : isPolygon
         ? edgeWallId(0)
         : 's';
   const maxDoorWidth = isCircle
-    ? Math.max(0.4, rv.perimeter * 0.8)
-    : Math.max(0.4, Math.min(LIMITS.doorWidthMax, getWallLength(rv, doorWall) - 0.24));
+    ? Math.max(0.4, editRv.perimeter * 0.8)
+    : Math.max(0.4, Math.min(LIMITS.doorWidthMax, getWallLength(editRv, doorWall) - 0.24));
   const designLabel = DOOR_DESIGNS.find((d) => d.id === door.design)?.label ?? door.design;
-  const dimsSummary = activeAnnex
-    ? activeAnnex.shape === 'rect'
-      ? `${fmt(editRv.width, 2)} × ${fmt(editRv.depth, 2)} m`
-      : activeAnnex.shape === 'square'
-        ? `${fmt(editRv.width, 2)} m de côté`
-        : activeAnnex.shape === 'polygon'
-          ? `${isPolygonCustom ? 'Personnalisé' : 'Régulier'} · ${editRv.polygonSides ?? 5} côtés · ${fmt(editRv.width, 1)} × ${fmt(editRv.depth, 1)} m`
-          : `Ø ${fmt(editRv.radius * 2, 2)} m`
-    : editVenue.shape === 'rect'
+  const dimsSummary =
+    editVenue.shape === 'rect'
       ? `${fmt(editRv.width, 2)} × ${fmt(editRv.depth, 2)} m`
       : editVenue.shape === 'square'
         ? `${fmt(editRv.width, 2)} m de côté`
         : editVenue.shape === 'polygon'
           ? `${isPolygonCustom ? 'Personnalisé' : 'Régulier'} · ${editRv.polygonSides ?? 5} côtés · ${fmt(editRv.width, 1)} × ${fmt(editRv.depth, 1)} m`
           : `Ø ${fmt(editRv.radius * 2, 2)} m`;
-  const doorsSummary = activeAnnex
-    ? `${activeDoors.length} entrée${activeDoors.length > 1 ? 's' : ''} · Porte simple`
-    : `${venue.doors.length} entrée${venue.doors.length > 1 ? 's' : ''} · ${designLabel}`;
+  const doorsSummary = `${editVenue.doors.length} entrée${editVenue.doors.length > 1 ? 's' : ''} · ${designLabel}`;
 
   return (
     <div className="flex flex-col">
@@ -1095,6 +1039,41 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               </button>
             )}
           </div>
+          {activeAnnex && (
+            <div className="mt-2 space-y-2 rounded-xl border border-dark-700/60 bg-dark-950/30 p-2">
+              <label className="block">
+                <span className="text-[10px] font-semibold text-dark-400">Nom de l’espace</span>
+                <input
+                  type="text"
+                  value={activeAnnex.name}
+                  onChange={(e) => patchAnnex(activeAnnex.id, { name: e.target.value })}
+                  aria-label="Nom de l’espace secondaire"
+                  placeholder="Nom de l’espace"
+                  className="mt-1 h-8 w-full rounded-lg border border-dark-800 bg-dark-950/50 px-2.5 text-[11px] font-semibold text-dark-50 outline-none transition-colors focus:border-gold-400/60"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField
+                  label="Position X"
+                  value={activeAnnex.x}
+                  onChange={(v) => patchAnnex(activeAnnex.id, { x: round2(v) })}
+                  min={-100}
+                  max={100}
+                  unit="m"
+                  decimals={2}
+                />
+                <NumberField
+                  label="Position Z"
+                  value={activeAnnex.z}
+                  onChange={(v) => patchAnnex(activeAnnex.id, { z: round2(v) })}
+                  min={-100}
+                  max={100}
+                  unit="m"
+                  decimals={2}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Espace */}
@@ -1104,21 +1083,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           open={openSection === 'space'}
           onToggle={sectionToggle('space')}
         >
-          {activeAnnex && (
-            <div className="mb-3">
-              <label className="block">
-                <span className="text-[10px] font-semibold text-dark-400">Nom de l’espace</span>
-                <input
-                  type="text"
-                  value={activeAnnex.name}
-                  onChange={(e) => patchAnnex(activeAnnex.id, { name: e.target.value })}
-                  aria-label="Nom de l’espace secondaire"
-                  placeholder="Nom de l’espace"
-                  className="mt-1 h-9 w-full rounded-xl border border-dark-800 bg-dark-950/50 px-3 text-xs font-semibold text-dark-50 outline-none transition-colors focus:border-gold-400/60"
-                />
-              </label>
-            </div>
-          )}
           <div className="grid grid-cols-4 gap-1.5">
             {SHAPES.map((shape) => {
               const Icon = shape.icon;
@@ -1156,22 +1120,18 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 label="Surface au sol"
                 value={editVenue.area}
                 onChange={(v) => patchActiveVenue({ area: v })}
-                min={activeAnnex ? 0.5 : LIMITS.areaMin}
+                min={LIMITS.areaMin}
                 max={LIMITS.areaMax}
                 unit="m²"
                 decimals={1}
               />
             )}
             <NumberField
-              label={activeAnnex ? 'Hauteur des cloisons' : 'Hauteur des murs'}
+              label="Hauteur des murs"
               value={editVenue.wallHeight}
-              onChange={(v) =>
-                patchActiveVenue({
-                  wallHeight: activeAnnex ? Math.max(0, Math.min(4, v)) : v
-                })
-              }
-              min={activeAnnex ? 0 : LIMITS.wallHeightMin}
-              max={activeAnnex ? 4 : LIMITS.wallHeightMax}
+              onChange={(v) => patchActiveVenue({ wallHeight: v })}
+              min={LIMITS.wallHeightMin}
+              max={LIMITS.wallHeightMax}
               unit="m"
               decimals={2}
             />
@@ -1184,7 +1144,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   label="Largeur"
                   value={editRv.width}
                   onChange={setWidth}
-                  min={activeAnnex ? 0.5 : 0.8}
+                  min={0.8}
                   max={120}
                   unit="m"
                   decimals={2}
@@ -1193,7 +1153,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   label="Profondeur"
                   value={editRv.depth}
                   onChange={setDepth}
-                  min={activeAnnex ? 0.5 : 0.8}
+                  min={0.8}
                   max={120}
                   unit="m"
                   decimals={2}
@@ -1206,7 +1166,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   label="Côté"
                   value={editRv.width}
                   onChange={setSide}
-                  min={activeAnnex ? 0.5 : 2}
+                  min={2}
                   max={110}
                   unit="m"
                   decimals={2}
@@ -1219,7 +1179,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   label="Diamètre"
                   value={editRv.radius * 2}
                   onChange={setDiameter}
-                  min={activeAnnex ? 0.8 : 2.2}
+                  min={2.2}
                   max={110}
                   unit="m"
                   decimals={2}
@@ -1270,34 +1230,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   : `Rayon ${fmt(editRv.radius, 2)} m · périmètre ${fmt(editRv.perimeter, 1)} m`}
           </p>
 
-          {activeAnnex && (
-            <>
-              <div className="mt-3 grid grid-cols-2 gap-2.5">
-                <NumberField
-                  label="Position X"
-                  value={activeAnnex.x}
-                  onChange={(v) => patchAnnex(activeAnnex.id, { x: round2(v) })}
-                  min={-100}
-                  max={100}
-                  unit="m"
-                  decimals={2}
-                />
-                <NumberField
-                  label="Position Z"
-                  value={activeAnnex.z}
-                  onChange={(v) => patchAnnex(activeAnnex.id, { z: round2(v) })}
-                  min={-100}
-                  max={100}
-                  unit="m"
-                  decimals={2}
-                />
-              </div>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                Cloisons à 0 : simple plateau au sol. 0,60 m : cloison basse. 2,60 m : volume fermé.
-                L’espace se déplace aussi à la souris et aux flèches dans le Plan 2D.
-              </p>
-            </>
-          )}
         </Collapsible>
 
         {/* Entrées */}
@@ -1307,124 +1239,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           open={openSection === 'doors'}
           onToggle={sectionToggle('doors')}
         >
-          {activeAnnex ? (
-            <>
-              <p className="text-[10px] leading-relaxed text-dark-400">
-                Portes de « {activeAnnex.name || 'cet espace'} » : ajoutez une entrée, choisissez
-                le mur et réglez sa position.
-              </p>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold text-dark-400">Entrées de l’espace</span>
-                <button
-                  type="button"
-                  onClick={addAnnexEntrance}
-                  disabled={activeAnnex.wallHeight < 0.15 || activeDoors.length >= 6}
-                  title="Ajouter une entrée"
-                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-dark-600 px-2.5 py-1.5 text-[10px] font-bold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Plus className="h-3 w-3" />
-                  Ajouter
-                </button>
-              </div>
-              {activeAnnex.wallHeight < 0.15 && (
-                <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
-                  Montez les cloisons au-dessus de 0,15 m pour percer une porte.
-                </p>
-              )}
-              {activeDoors.length === 0 ? (
-                <div className="mt-2 rounded-xl border border-dashed border-dark-700/80 bg-dark-950/30 px-3 py-4 text-center">
-                  <p className="text-[11px] font-semibold text-dark-300">Aucune entrée</p>
-                  <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
-                    Ajoutez une porte pour cet espace secondaire ; elle s’ouvre dans la scène 3D.
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-2 space-y-2">
-                  {activeDoors.map((d, idx) => {
-                    const wallValue = activeDoorWalls.some((w) => w.id === d.wall)
-                      ? d.wall
-                      : activeDoorWalls[0]?.id ?? 's';
-                    return (
-                      <div
-                        key={d.id}
-                        className="rounded-xl border border-dark-700/70 bg-dark-950/40 p-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-dark-100">
-                            Entrée {idx + 1}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Retirer l’entrée ${idx + 1}`}
-                            onClick={() => removeActiveDoor(d.id)}
-                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-dark-700/70 text-dark-400 transition-colors hover:border-red-400/40 hover:bg-red-400/10 hover:text-red-300"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                          <label className="block min-w-0">
-                            <span className="block text-[9px] text-dark-400">Mur</span>
-                            <select
-                              value={wallValue}
-                              onChange={(e) => patchActiveDoor(d.id, { wall: e.target.value })}
-                              aria-label={`Mur de l’entrée ${idx + 1}`}
-                              className="mt-0.5 h-7 w-full rounded-lg border border-dark-700/70 bg-dark-950/60 px-1.5 text-[10px] text-dark-100 outline-none focus:border-gold-400/60"
-                            >
-                              {activeDoorWalls.map((w) => (
-                                <option key={w.id} value={w.id}>
-                                  {w.label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <NumberField
-                            label="Position"
-                            value={d.offset * 100}
-                            onChange={(v) =>
-                              patchActiveDoor(d.id, {
-                                offset: Math.max(0.05, Math.min(0.95, v / 100))
-                              })
-                            }
-                            min={5}
-                            max={95}
-                            unit="%"
-                            decimals={0}
-                          />
-                          <NumberField
-                            label="Largeur de porte"
-                            value={d.width}
-                            onChange={(v) =>
-                              patchActiveDoor(d.id, { width: Math.max(0.5, Math.min(4, v)) })
-                            }
-                            min={0.5}
-                            max={4}
-                            unit="m"
-                            decimals={2}
-                          />
-                          <NumberField
-                            label="Hauteur de porte"
-                            value={d.height}
-                            onChange={(v) =>
-                              patchActiveDoor(d.id, { height: Math.max(0.35, Math.min(4, v)) })
-                            }
-                            min={0.35}
-                            max={4}
-                            unit="m"
-                            decimals={2}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
           {/* Liste des portes */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {venue.doors.map((d, i) => {
+            {editVenue.doors.map((d, i) => {
               const active = i === doorIdx;
               return (
                 <button
@@ -1446,7 +1263,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 </button>
               );
             })}
-            {venue.doors.length < LIMITS.maxDoors && (
+            {editVenue.doors.length < LIMITS.maxDoors && (
               <button
                 type="button"
                 onClick={addDoor}
@@ -1457,7 +1274,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 Ajouter
               </button>
             )}
-            {venue.doors.length > 1 && (
+            {editVenue.doors.length > 1 && (
               <button
                 type="button"
                 onClick={removeDoor}
@@ -1471,7 +1288,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
           <div className="mt-3">
             <DoorPlanPicker
-              venue={venue}
+              venue={editVenue}
               activeIndex={doorIdx}
               onSelectDoor={setActiveDoorIndex}
               onDoor={onDoor}
@@ -1484,7 +1301,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
           {!isCircle && (
             <div className="mt-3 grid grid-cols-4 gap-1.5">
-              {getVenueWallIds(rv).map((wallId) => {
+              {getVenueWallIds(editRv).map((wallId) => {
                 const active = door.wall === wallId;
                 return (
                   <button
@@ -1743,8 +1560,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               label="Hauteur de porte"
               value={door.height}
               onChange={(v) => onDoor({ height: v })}
-              min={Math.min(LIMITS.doorHeightMin, Math.max(0.1, venue.wallHeight - 0.02))}
-              max={Math.max(0.1, venue.wallHeight - 0.02)}
+              min={Math.min(LIMITS.doorHeightMin, Math.max(0.1, editVenue.wallHeight - 0.02))}
+              max={Math.max(0.1, editVenue.wallHeight - 0.02)}
               unit="m"
               decimals={2}
             />
@@ -1766,8 +1583,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               aria-label="Position de la porte sur le mur"
             />
           </div>
-            </>
-          )}
         </Collapsible>
 
         {/* Finitions */}
@@ -1820,7 +1635,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-semibold text-dark-400">
-                Ambiance lumineuse{activeAnnex ? ' (commune à la scène)' : ''}
+                Ambiance lumineuse
               </span>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {AMBIENCES.map((item) => {
@@ -1873,7 +1688,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               walls: 'white',
               polygonSides: undefined,
               polygonPoints: undefined,
-              doors: []
+              doors: [{ ...DEFAULT_DOOR, wall: 'circle', offset: 0.5, width: 1.1, height: Math.min(DEFAULT_DOOR.height, activeAnnex.wallHeight) }]
             });
           } else {
             onReplaceVenue({

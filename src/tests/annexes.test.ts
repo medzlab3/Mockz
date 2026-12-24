@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultSpaceProject, AnnexSpace } from '../space/types';
-import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../space/geometry/annexes';
+import { createDefaultSpaceProject, AnnexSpace, DEFAULT_DOOR } from '../space/types';
+import {
+  getAnnexBounds,
+  getAnnexDoors,
+  getSceneBounds,
+  resolveAnnex
+} from '../space/geometry/annexes';
 import { createFreePanelItem } from '../space/furniture';
-import { buildSnapshot } from '../space/cloud/snapshot';
+import { buildSnapshot, referencedAssetIds } from '../space/cloud/snapshot';
 
 const prayer: AnnexSpace = {
   id: 'anx-1',
@@ -56,6 +61,59 @@ describe('espaces secondaires et élévation', () => {
       expect(rv.area).toBeCloseTo(24, 1);
       expect(rv.width).toBeGreaterThan(0);
     }
+  });
+
+  it('utilise les mêmes entrées complètes (DoorSpec) que la pièce principale', () => {
+    const annex: AnnexSpace = {
+      ...prayer,
+      doors: [
+        {
+          ...DEFAULT_DOOR,
+          wall: 'circle',
+          design: 'portal',
+          color: '#112233',
+          sign: 'PRIÈRE',
+          signAssetId: 'asset-annex-sign',
+          svgAssetId: 'asset-annex-svg'
+        }
+      ]
+    };
+    const rv = resolveAnnex(annex);
+    expect(rv.doors).toHaveLength(1);
+    expect(rv.doors[0].design).toBe('portal');
+    expect(rv.doors[0].color).toBe('#112233');
+    expect(rv.doors[0].sign).toBe('PRIÈRE');
+    // Une annexe sans porte reçoit une entrée par défaut, comme la pièce principale.
+    expect(getAnnexDoors(prayer)).toHaveLength(1);
+    const project = createDefaultSpaceProject('spc-test');
+    project.annexes = [annex];
+    const snap = buildSnapshot(project);
+    expect(snap.annexes?.[0].doors?.[0].design).toBe('portal');
+    const ids = referencedAssetIds({
+      venue: project.venue,
+      annexes: project.annexes,
+      runs: [],
+      assets: [
+        {
+          id: 'asset-annex-sign',
+          name: 'logo',
+          mime: 'image/png',
+          width: 64,
+          height: 64,
+          hasAlpha: true
+        },
+        {
+          id: 'asset-annex-svg',
+          name: 'portail',
+          mime: 'image/svg+xml',
+          width: 100,
+          height: 100,
+          hasAlpha: true
+        }
+      ]
+    });
+    expect(ids).toContain('asset-annex-sign');
+    expect(ids).toContain('asset-annex-svg');
   });
 
   it('élève un panneau libre et conserve l’élévation dans l’instantané client', () => {

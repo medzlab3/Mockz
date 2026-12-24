@@ -357,16 +357,6 @@ export interface SpaceCommentPin {
   active?: boolean;
 }
 
-export interface AnnexDoor {
-  id: string;
-  /** Mur porteur : n/s/e/w (rectangle), edge-N (polygone), circle (rond). */
-  wall: string;
-  /** Position le long du mur ou du périmètre, de 0 à 1. */
-  offset: number;
-  width: number;
-  height: number;
-}
-
 export interface AnnexSpace {
   id: string;
   name: string;
@@ -374,7 +364,7 @@ export interface AnnexSpace {
   /** Surface au sol en m² (source de vérité pour les formes régulières). */
   area: number;
   aspect?: number;
-  /** Hauteur des cloisons ; 0 = simple plateau au sol sans cloison. */
+  /** Hauteur des murs ; 0 = simple plateau au sol sans mur. */
   wallHeight: number;
   /** Position du centre de l’annexe dans le projet (m). */
   x: number;
@@ -383,8 +373,8 @@ export interface AnnexSpace {
   walls: WallMaterialId;
   polygonSides?: number;
   polygonPoints?: PolygonPoint[];
-  /** Portes et ouvertures percées dans les cloisons de l’espace secondaire. */
-  doors?: AnnexDoor[];
+  /** Mêmes entrées (design, enseigne, SVG, dimensions) que la pièce principale. */
+  doors?: DoorSpec[];
 }
 
 export interface SpaceProject {

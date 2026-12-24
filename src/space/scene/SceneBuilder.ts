@@ -12,7 +12,8 @@ import {
   PanelVisual,
   SceneEntity,
   SpaceCommentPin,
-  VenueSpec
+  VenueSpec,
+  WallId
 } from '../types';
 import {
   DoorPlacement,
@@ -124,82 +125,7 @@ export class RoomModel {
     this.buildFloor(rv);
     this.buildAnnexes(annexes, options.activeSpaceId ?? null);
 
-    const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
-
-    if (rv.shape === 'circle') {
-      if (!hidden.has('circle')) {
-        const circleMat = this.mat(
-          new THREE.MeshStandardMaterial({
-            color: wallColor,
-            roughness: 0.92,
-            metalness: 0,
-            side: THREE.DoubleSide
-          })
-        );
-        this.buildCircleWall(rv, circleMat);
-      }
-      for (const door of rv.doors) {
-        const dp = getDoorPlacement(rv, door);
-        const g = new THREE.Group();
-        const th = dp.theta ?? 0;
-        g.position.set(rv.radius * Math.sin(th), 0, -rv.radius * Math.cos(th));
-        g.rotation.y = -th;
-        this.buildDoorDesign(g, 0, dp, rv, door);
-        this.root.add(g);
-      }
-    } else {
-      getVenueWallIds(rv).forEach((wall) => {
-        const frame = getWallFrame(rv, wall);
-        const group = new THREE.Group();
-        group.position.set(frame.origin[0], 0, frame.origin[1]);
-        group.rotation.y = frame.rotationY;
-
-        const wallDoors = rv.doors
-          .map((door) => ({ door, dp: getDoorPlacement(rv, door) }))
-          .filter((entry) => entry.dp.wall === wall)
-          .sort((a, b) => a.dp.start - b.dp.start);
-
-        if (!hidden.has(wall)) {
-          const wallMat = this.mat(
-            new THREE.MeshStandardMaterial({
-              color: wallColor,
-              roughness: 0.92,
-              metalness: 0
-            })
-          );
-          const extra =
-            rv.shape === 'polygon' ? WALL_T : wall === 'n' || wall === 's' ? WALL_T : 0;
-          const xMin = -extra;
-          const xMax = frame.length + extra;
-
-          const piece = (x0: number, x1: number, y0: number, y1: number) => {
-            const w = x1 - x0;
-            const h = y1 - y0;
-            if (w <= 0.002 || h <= 0.002) return;
-            const mesh = new THREE.Mesh(this.geo(new THREE.BoxGeometry(w, h, WALL_T)), wallMat);
-            mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, -WALL_T / 2);
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            group.add(mesh);
-          };
-
-          let cursor = xMin;
-          for (const { dp } of wallDoors) {
-            const s0 = Math.max(0, Math.min(frame.length, dp.start));
-            const s1 = Math.max(s0, Math.min(frame.length, dp.end));
-            piece(cursor, s0, 0, rv.wallHeight);
-            piece(s0, s1, dp.height, rv.wallHeight);
-            cursor = Math.max(cursor, s1);
-          }
-          piece(cursor, xMax, 0, rv.wallHeight);
-        }
-
-        for (const { door, dp } of wallDoors) {
-          this.buildDoorDesign(group, dp.center, dp, rv, door);
-        }
-        if (group.children.length > 0) this.root.add(group);
-      });
-    }
+    this.buildWallsAndDoors(rv, this.root, hidden);
 
     if (options.runs && options.runs.length > 0) {
       this.buildPanelRuns(rv, options.runs, options.selectedPanelId ?? null);
@@ -494,297 +420,98 @@ export class RoomModel {
         g.add(slab);
       }
 
-      const h = Math.max(0, rv.wallHeight);
-      if (h <= 0.03) continue;
-      const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
-      const wallMat = this.mat(
-        new THREE.MeshStandardMaterial({
-          color: wallColor,
-          roughness: 0.92,
-          metalness: 0,
-          side: THREE.DoubleSide
-        })
-      );
-
-      const annexDoors = annex.doors ?? [];
-      const doorMat = this.mat(
-        new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.62, metalness: 0.06 })
-      );
-      const frameMat = this.mat(
-        new THREE.MeshStandardMaterial({ color: 0x201812, roughness: 0.55, metalness: 0.08 })
-      );
-      const brassMat = this.mat(
-        new THREE.MeshStandardMaterial({ color: 0xffc300, roughness: 0.3, metalness: 0.65 })
-      );
-      const addDoorAssembly = (
-        px: number,
-        pz: number,
-        angle: number,
-        dw: number,
-        dh: number
-      ) => {
-        const grp = new THREE.Group();
-        grp.position.set(px, 0, pz);
-        grp.rotation.y = angle;
-        const leaf = new THREE.Mesh(
-          this.geo(new THREE.BoxGeometry(dw, dh, 0.05)),
-          doorMat
-        );
-        leaf.position.set(0, dh / 2, 0);
-        leaf.castShadow = true;
-        leaf.receiveShadow = true;
-        grp.add(leaf);
-        const jambW = 0.065;
-        const jambH = Math.min(h, dh + 0.07);
-        const jambD = 0.13;
-        for (const sx of [-1, 1]) {
-          const jamb = new THREE.Mesh(
-            this.geo(new THREE.BoxGeometry(jambW, jambH, jambD)),
-            frameMat
-          );
-          jamb.position.set(sx * (dw / 2 + jambW / 2), jambH / 2, 0);
-          jamb.castShadow = true;
-          grp.add(jamb);
-        }
-        const lintel = new THREE.Mesh(
-          this.geo(new THREE.BoxGeometry(dw + jambW * 2, 0.075, jambD)),
-          frameMat
-        );
-        lintel.position.set(0, Math.min(h, dh + 0.075 / 2 + 0.01), 0);
-        grp.add(lintel);
-        const knob = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.036, 10, 8)), brassMat);
-        knob.position.set(dw * 0.32, Math.min(dh * 0.5, 0.95), 0.055);
-        grp.add(knob);
-        g.add(grp);
-      };
-      const addFlatWall = (
-        p0x: number,
-        p0z: number,
-        p1x: number,
-        p1z: number,
-        wallId: string
-      ) => {
-        const dx = p1x - p0x;
-        const dz = p1z - p0z;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.05) return;
-        const ux = dx / len;
-        const uz = dz / len;
-        const angle = Math.atan2(-dz, dx);
-        const openings = annexDoors
-          .filter((d) => d.wall === wallId)
-          .map((d) => {
-            const w = Math.max(0.5, Math.min(d.width, len - 0.25));
-            const dh = Math.max(0.35, Math.min(d.height, Math.max(0.35, h - 0.1)));
-            const c = Math.max(w / 2, Math.min(len - w / 2, d.offset * len));
-            return { s0: c - w / 2, s1: c + w / 2, c, w, dh };
-          })
-          .sort((a, b) => a.s0 - b.s0);
-        const addPiece = (s0: number, s1: number, y0: number, y1: number) => {
-          const pw = s1 - s0;
-          const ph = y1 - y0;
-          if (pw <= 0.002 || ph <= 0.002) return;
-          const mesh = new THREE.Mesh(this.geo(new THREE.BoxGeometry(pw, ph, WALL_T)), wallMat);
-          const mid = (s0 + s1) / 2;
-          mesh.position.set(p0x + ux * mid, (y0 + y1) / 2, p0z + uz * mid);
-          mesh.rotation.y = angle;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          g.add(mesh);
-        };
-        if (openings.length === 0) {
-          addPiece(0, len, 0, h);
-          return;
-        }
-        let cursor = 0;
-        for (const op of openings) {
-          if (op.s0 > cursor) addPiece(cursor, op.s0, 0, h);
-          if (op.dh < h) addPiece(op.s0, op.s1, op.dh, h);
-          cursor = Math.max(cursor, op.s1);
-          addDoorAssembly(p0x + ux * op.c, p0z + uz * op.c, angle, op.w, op.dh);
-        }
-        if (cursor < len) addPiece(cursor, len, 0, h);
-      };
-
-      if (rv.shape === 'circle') {
-        const circleDoors = annexDoors.filter((d) => d.wall === 'circle');
-        if (circleDoors.length === 0) {
-          const ring = new THREE.Mesh(
-            this.geo(
-              new THREE.CylinderGeometry(
-                rv.radius + WALL_T / 2,
-                rv.radius + WALL_T / 2,
-                h,
-                96,
-                1,
-                true
-              )
-            ),
-            wallMat
-          );
-          ring.position.y = h / 2;
-          ring.castShadow = true;
-          ring.receiveShadow = true;
-          g.add(ring);
-        } else {
-          const P = Math.PI * 2;
-          const blocked: Array<[number, number]> = [];
-          const arcs = circleDoors.map((d) => {
-            const dh = Math.max(0.35, Math.min(d.height, Math.max(0.35, h - 0.1)));
-            const w = Math.max(0.5, Math.min(d.width, rv.radius * 1.75));
-            const half = w / 2 / Math.max(0.1, rv.radius);
-            const theta = ((d.offset % 1) + 1) % 1 * P;
-            let a = theta - half;
-            let b = theta + half;
-            if (a < 0) {
-              blocked.push([a + P, P]);
-              blocked.push([0, b]);
-            } else if (b > P) {
-              blocked.push([a, P]);
-              blocked.push([0, b - P]);
-            } else {
-              blocked.push([a, b]);
-            }
-            return { theta, half, w, dh };
-          });
-          blocked.sort((x, y) => x[0] - y[0]);
-          const merged: Array<[number, number]> = [];
-          for (const [a, b] of blocked) {
-            const last = merged[merged.length - 1];
-            if (last && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
-            else merged.push([a, b]);
-          }
-          const free: Array<[number, number]> = [];
-          let cur = 0;
-          for (const [a, b] of merged) {
-            if (a - cur > 1e-4) free.push([cur, a]);
-            cur = Math.max(cur, b);
-          }
-          if (P - cur > 1e-4) free.push([cur, P]);
-          const ringR = rv.radius + WALL_T / 2;
-          for (const [a, b] of free) {
-            const len = b - a;
-            if (len < 0.002) continue;
-            const seg = Math.max(6, Math.min(180, Math.ceil(len * Math.max(8, rv.radius * 1.5))));
-            const ring = new THREE.Mesh(
-              this.geo(
-                new THREE.CylinderGeometry(ringR, ringR, h, seg, 1, true, a, len)
-              ),
-              wallMat
-            );
-            ring.position.y = h / 2;
-            ring.castShadow = true;
-            ring.receiveShadow = true;
-            g.add(ring);
-          }
-          for (const arc of arcs) {
-            if (arc.dh < h - 0.02) {
-              const seg = Math.max(4, Math.ceil(arc.half * 2 * rv.radius * 10));
-              const lintel = new THREE.Mesh(
-                this.geo(
-                  new THREE.CylinderGeometry(
-                    ringR,
-                    ringR,
-                    h - arc.dh,
-                    seg,
-                    1,
-                    true,
-                    arc.theta - arc.half,
-                    arc.half * 2
-                  )
-                ),
-                wallMat
-              );
-              lintel.position.y = arc.dh + (h - arc.dh) / 2;
-              lintel.castShadow = true;
-              lintel.receiveShadow = true;
-              g.add(lintel);
-            }
-            addDoorAssembly(
-              rv.radius * Math.sin(arc.theta),
-              rv.radius * Math.cos(arc.theta),
-              arc.theta,
-              arc.w,
-              arc.dh
-            );
-          }
-        }
-      } else if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
-        const pts = rv.polygonPoints;
-        for (let i = 0; i < pts.length; i += 1) {
-          const a = pts[i];
-          const b = pts[(i + 1) % pts.length];
-          const wallId = `edge-${i}`;
-          if (annexDoors.some((d) => d.wall === wallId)) {
-            addFlatWall(a.x, a.z, b.x, b.z, wallId);
-            continue;
-          }
-          const dx = b.x - a.x;
-          const dz = b.z - a.z;
-          const len = Math.max(0.1, Math.hypot(dx, dz));
-          const wall = new THREE.Mesh(
-            this.geo(new THREE.BoxGeometry(len, h, WALL_T)),
-            wallMat
-          );
-          wall.position.set((a.x + b.x) / 2, h / 2, (a.z + b.z) / 2);
-          wall.rotation.y = Math.atan2(-dz, dx);
-          wall.castShadow = true;
-          wall.receiveShadow = true;
-          g.add(wall);
-        }
-      } else {
-        const w = rv.width;
-        const d = rv.depth;
-        const addBox = (bw: number, bd: number, px: number, pz: number) => {
-          const wall = new THREE.Mesh(this.geo(new THREE.BoxGeometry(bw, h, bd)), wallMat);
-          wall.position.set(px, h / 2, pz);
-          wall.castShadow = true;
-          wall.receiveShadow = true;
-          g.add(wall);
-        };
-        const rectWalls: Array<{
-          id: string;
-          box: [number, number, number, number];
-          p0: [number, number];
-          p1: [number, number];
-        }> = [
-          {
-            id: 'n',
-            box: [w + WALL_T * 2, WALL_T, 0, -d / 2 - WALL_T / 2],
-            p0: [-w / 2, -d / 2],
-            p1: [w / 2, -d / 2]
-          },
-          {
-            id: 's',
-            box: [w + WALL_T * 2, WALL_T, 0, d / 2 + WALL_T / 2],
-            p0: [-w / 2, d / 2],
-            p1: [w / 2, d / 2]
-          },
-          {
-            id: 'w',
-            box: [WALL_T, d, -w / 2 - WALL_T / 2, 0],
-            p0: [-w / 2, -d / 2],
-            p1: [-w / 2, d / 2]
-          },
-          {
-            id: 'e',
-            box: [WALL_T, d, w / 2 + WALL_T / 2, 0],
-            p0: [w / 2, -d / 2],
-            p1: [w / 2, d / 2]
-          }
-        ];
-        for (const rw of rectWalls) {
-          if (annexDoors.some((door) => door.wall === rw.id)) {
-            addFlatWall(rw.p0[0], rw.p0[1], rw.p1[0], rw.p1[1], rw.id);
-          } else {
-            addBox(rw.box[0], rw.box[1], rw.box[2], rw.box[3]);
-          }
-        }
-      }
+      if (rv.wallHeight > 0.03) this.buildWallsAndDoors(rv, g, new Set<WallId>());
     }
   }
 
-  private buildCircleWall(rv: ResolvedVenue, wallMat: THREE.MeshStandardMaterial): void {
+  /** Murs et entrées complets d’un espace (pièce principale ou annexe). */
+  private buildWallsAndDoors(
+    rv: ResolvedVenue,
+    parent: THREE.Group,
+    hidden: Set<WallId>
+  ): void {
+    const wallColor = rv.walls === 'warm' ? 0xe6d9c4 : 0xefeae1;
+    if (rv.shape === 'circle') {
+      if (!hidden.has('circle')) {
+        const circleMat = this.mat(
+          new THREE.MeshStandardMaterial({
+            color: wallColor,
+            roughness: 0.92,
+            metalness: 0,
+            side: THREE.DoubleSide
+          })
+        );
+        this.buildCircleWall(rv, circleMat, parent);
+      }
+      for (const door of rv.doors) {
+        const dp = getDoorPlacement(rv, door);
+        const g = new THREE.Group();
+        const th = dp.theta ?? 0;
+        g.position.set(rv.radius * Math.sin(th), 0, -rv.radius * Math.cos(th));
+        g.rotation.y = -th;
+        this.buildDoorDesign(g, 0, dp, rv, door);
+        parent.add(g);
+      }
+      return;
+    }
+    getVenueWallIds(rv).forEach((wall) => {
+      const frame = getWallFrame(rv, wall);
+      const group = new THREE.Group();
+      group.position.set(frame.origin[0], 0, frame.origin[1]);
+      group.rotation.y = frame.rotationY;
+
+      const wallDoors = rv.doors
+        .map((door) => ({ door, dp: getDoorPlacement(rv, door) }))
+        .filter((entry) => entry.dp.wall === wall)
+        .sort((a, b) => a.dp.start - b.dp.start);
+
+      if (!hidden.has(wall)) {
+        const wallMat = this.mat(
+          new THREE.MeshStandardMaterial({
+            color: wallColor,
+            roughness: 0.92,
+            metalness: 0
+          })
+        );
+        const extra =
+          rv.shape === 'polygon' ? WALL_T : wall === 'n' || wall === 's' ? WALL_T : 0;
+        const xMin = -extra;
+        const xMax = frame.length + extra;
+
+        const piece = (x0: number, x1: number, y0: number, y1: number) => {
+          const w = x1 - x0;
+          const h = y1 - y0;
+          if (w <= 0.002 || h <= 0.002) return;
+          const mesh = new THREE.Mesh(this.geo(new THREE.BoxGeometry(w, h, WALL_T)), wallMat);
+          mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, -WALL_T / 2);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          group.add(mesh);
+        };
+
+        let cursor = xMin;
+        for (const { dp } of wallDoors) {
+          const s0 = Math.max(0, Math.min(frame.length, dp.start));
+          const s1 = Math.max(s0, Math.min(frame.length, dp.end));
+          piece(cursor, s0, 0, rv.wallHeight);
+          piece(s0, s1, dp.height, rv.wallHeight);
+          cursor = Math.max(cursor, s1);
+        }
+        piece(cursor, xMax, 0, rv.wallHeight);
+      }
+
+      for (const { door, dp } of wallDoors) {
+        this.buildDoorDesign(group, dp.center, dp, rv, door);
+      }
+      if (group.children.length > 0) parent.add(group);
+    });
+  }
+
+  private buildCircleWall(
+    rv: ResolvedVenue,
+    wallMat: THREE.MeshStandardMaterial,
+    parent: THREE.Group = this.root
+  ): void {
     const P = Math.PI * 2;
     const blocked: Array<[number, number]> = [];
     for (const door of rv.doors) {
@@ -863,7 +590,7 @@ export class RoomModel {
       const mesh = new THREE.Mesh(geo, wallMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      this.root.add(mesh);
+      parent.add(mesh);
     }
   }
 
