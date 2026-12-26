@@ -1,5 +1,6 @@
 import { DoorDesign, DoorSpec, PolygonPoint, SpaceShape, VenueSpec, WallId } from '../types';
 import { DEFAULT_DOOR } from '../types';
+import { polygonTemplatePoints, sanitizePolygonTemplate } from './polygonTemplates';
 
 // ─────────────────────────────────────────────────────────────
 //  Géométrie pure de la pièce — aucune dépendance Three.js
@@ -178,6 +179,76 @@ export function polygonCentroid(points: PolygonPoint[]): PolygonPoint {
   return { x: cx / (6 * sa), z: cz / (6 * sa) };
 }
 
+function distancePointToSegment(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 > 1e-12 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2)) : 0;
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+/** Distance minimale d'un point aux côtés (segments) d'un polygone. */
+export function distanceToPolygonEdges(points: PolygonPoint[], x: number, z: number): number {
+  let min = Infinity;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    min = Math.min(min, distancePointToSegment(x, z, a.x, a.z, b.x, b.z));
+  }
+  return min;
+}
+
+/**
+ * Point intérieur sûr d'un polygone (même non convexe en L, U ou T).
+ * Le centroïde d'un U tombe dans le creux : on échantillonne alors la
+ * boîte englobante et on garde le point intérieur le plus dégagé des bords.
+ */
+export function polygonInteriorPoint(points: PolygonPoint[]): PolygonPoint {
+  if (!Array.isArray(points) || points.length < 3) return { x: 0, z: 0 };
+  const c = polygonCentroid(points);
+  if (pointInPolygon(points, c.x, c.z) && distanceToPolygonEdges(points, c.x, c.z) > 0.02) {
+    return c;
+  }
+  const xs = points.map((p) => p.x);
+  const zs = points.map((p) => p.z);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  let best: PolygonPoint | null = null;
+  let bestScore = -Infinity;
+  const N = 24;
+  for (let i = 0; i < N; i += 1) {
+    for (let j = 0; j < N; j += 1) {
+      const x = minX + ((i + 0.5) / N) * (maxX - minX);
+      const z = minZ + ((j + 0.5) / N) * (maxZ - minZ);
+      if (!pointInPolygon(points, x, z)) continue;
+      const clearance = distanceToPolygonEdges(points, x, z);
+      const score = clearance - 0.001 * Math.hypot(x - c.x, z - c.z);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x, z };
+      }
+    }
+  }
+  return best ?? c;
+}
+
+/** Centre d'intérêt d'une pièce : toujours à l'intérieur, même en L ou en U. */
+export function getRoomCenter(rv: ResolvedVenue): PolygonPoint {
+  if (rv.shape === 'polygon' && rv.polygonPoints && rv.polygonPoints.length >= 3) {
+    return polygonInteriorPoint(rv.polygonPoints);
+  }
+  return { x: 0, z: 0 };
+}
+
 /** Nettoie un polygone personnalisé : ordre horaire, centré, aire non nulle. */
 export function normalizePolygonPoints(raw: PolygonPoint[] | undefined): PolygonPoint[] | null {
   if (!Array.isArray(raw) || raw.length < 3) return null;
@@ -197,7 +268,7 @@ export function normalizePolygonPoints(raw: PolygonPoint[] | undefined): Polygon
   if (points.length < 3) return null;
   if (polygonSignedArea(points) < 0) points.reverse();
   if (polygonArea(points) < 0.05) return null;
-  const c = polygonCentroid(points);
+  const c = polygonInteriorPoint(points);
   return points.map((p) => ({ x: round(p.x - c.x, 3), z: round(p.z - c.z, 3) }));
 }
 
@@ -704,15 +775,7 @@ export function getRoomBounds(rv: ResolvedVenue): RoomBounds {
     const maxX = Math.max(...xs);
     const minZ = Math.min(...zs);
     const maxZ = Math.max(...zs);
-    let inradius = Infinity;
-    for (let i = 0; i < pts.length; i += 1) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len < 1e-6) continue;
-      const dist = Math.abs(a.x * b.z - b.x * a.z) / len;
-      inradius = Math.min(inradius, dist);
-    }
+    const inradius = distanceToPolygonEdges(pts, 0, 0);
     return {
       minX,
       maxX,
@@ -750,18 +813,8 @@ export function isInsideRoom(rv: ResolvedVenue, x: number, z: number, inset = 0)
   if (rv.shape === 'polygon' && rv.polygonPoints) {
     if (pointInPolygon(rv.polygonPoints, x, z)) {
       if (inset <= 0) return true;
-      // Vérifie aussi la distance minimale aux arêtes
-      const pts = rv.polygonPoints;
-      for (let i = 0; i < pts.length; i += 1) {
-        const a = pts[i];
-        const b = pts[(i + 1) % pts.length];
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.max(1e-6, Math.hypot(dx, dz));
-        const d = Math.abs((x - a.x) * dz - (z - a.z) * dx) / len;
-        if (d < inset) return false;
-      }
-      return true;
+      // Distance minimale aux côtés (segments), fiable aussi pour un L ou un U.
+      return distanceToPolygonEdges(rv.polygonPoints, x, z) >= inset;
     }
     return false;
   }
@@ -804,18 +857,31 @@ export function clampToRoom(rv: ResolvedVenue, x: number, z: number, inset = 0):
         bestZ = pz + inwardZ * push;
       }
     }
-    // Si le point projeté est près d'un sommet, il peut rester hors du polygone :
-    // on rapproche doucement du centre (toujours intérieur pour un polygone convexe).
-    if (isInsideRoom(rv, bestX, bestZ, Math.min(0.05, inset))) return [bestX, bestZ];
-    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-    const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
-    for (let k = 1; k <= 40; k += 1) {
-      const f = k / 40;
-      const nx = bestX + (cx - bestX) * f;
-      const nz = bestZ + (cz - bestZ) * f;
-      if (isInsideRoom(rv, nx, nz, Math.min(0.05, inset))) return [nx, nz];
+    if (isInsideRoom(rv, bestX, bestZ, inset)) return [bestX, bestZ];
+    // Repli fiable pour les polygones non convexes : on échantillonne la
+    // boîte englobante et on garde le point intérieur le plus proche du point
+    // demandé (le centre moyen peut tomber dans le creux d'un U).
+    const bx = getRoomBounds(rv);
+    let nearX = 0;
+    let nearZ = 0;
+    let nearD = Infinity;
+    const N = 24;
+    for (let i = 0; i < N; i += 1) {
+      for (let j = 0; j < N; j += 1) {
+        const gx = bx.minX + ((i + 0.5) / N) * (bx.maxX - bx.minX);
+        const gz = bx.minZ + ((j + 0.5) / N) * (bx.maxZ - bx.minZ);
+        if (!isInsideRoom(rv, gx, gz, inset)) continue;
+        const d = Math.hypot(gx - x, gz - z);
+        if (d < nearD) {
+          nearD = d;
+          nearX = gx;
+          nearZ = gz;
+        }
+      }
     }
-    return [cx, cz];
+    if (Number.isFinite(nearD)) return [nearX, nearZ];
+    const c = polygonInteriorPoint(pts);
+    return [c.x, c.z];
   }
   const b = getRoomBounds(rv);
   return [
@@ -861,12 +927,19 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
   let area = inputArea;
   let polygonSides: number | undefined;
   let polygonPoints: PolygonPoint[] | undefined;
+  let polygonTemplate = undefined as VenueSpec['polygonTemplate'];
   let validWalls: WallId[];
   let wallLen: (wall: WallId) => number;
 
   if (shape === 'polygon') {
     const sides = clampPolygonSides(input.polygonSides);
-    const resolved = resolvePolygonPoints(shape, sides, input.polygonPoints, inputArea);
+    if (input.polygonTemplate) {
+      polygonTemplate = sanitizePolygonTemplate(input.polygonTemplate);
+    }
+    const rawPoints =
+      input.polygonPoints ??
+      (polygonTemplate && polygonTemplate.kind ? polygonTemplatePoints(polygonTemplate) : undefined);
+    const resolved = resolvePolygonPoints(shape, sides, rawPoints, inputArea);
     polygonSides = resolved.sides;
     if (resolved.custom) {
       polygonPoints = resolved.points;
@@ -923,7 +996,8 @@ export function sanitizeVenue(input: VenueSpec): VenueSpec {
     walls: input.walls,
     hiddenWalls,
     ...(shape === 'polygon' && polygonSides !== undefined ? { polygonSides } : {}),
-    ...(shape === 'polygon' && polygonPoints ? { polygonPoints } : {})
+    ...(shape === 'polygon' && polygonPoints ? { polygonPoints } : {}),
+    ...(shape === 'polygon' && polygonTemplate ? { polygonTemplate } : {})
   };
 
   const rv = resolveVenue(draft);

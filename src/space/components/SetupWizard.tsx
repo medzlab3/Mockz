@@ -22,6 +22,8 @@ import {
   DoorDesign,
   DoorSpec,
   PolygonPoint,
+  PolygonTemplateKind,
+  PolygonTemplateSpec,
   SpaceShape,
   VenueSpec,
   WallId
@@ -37,9 +39,20 @@ import {
   getWallFrame,
   getWallLength,
   LIMITS,
+  polygonArea,
   resolveVenue,
   ResolvedVenue
 } from '../geometry/room';
+import {
+  POLYGON_TEMPLATE_FIELD_LABELS,
+  POLYGON_TEMPLATE_HINTS,
+  POLYGON_TEMPLATE_LABELS,
+  POLYGON_TEMPLATE_ORDER,
+  defaultPolygonTemplate,
+  polygonTemplatePoints,
+  sanitizePolygonTemplate,
+  type PolygonTemplateField
+} from '../geometry/polygonTemplates';
 import { DOOR_DESIGNS } from '../panelMaterials';
 import {
   polygonFromSideLengths,
@@ -326,6 +339,154 @@ const DoorPlanPicker: React.FC<{
   );
 };
 
+// ── Modèles de formes rapides (L, U, T) + éditeur de sommets ──
+
+const TEMPLATE_ICON_PATHS: Record<PolygonTemplateKind, string> = {
+  // En L : barre au dos, jambe à gauche (comme le plan client)
+  l: 'M4 3h16v6H10v12H4z',
+  // En U : deux jambes reliées par le fond, creux ouvert côté entrée
+  u: 'M4 3h5v13h6V3h5v18H4z',
+  // En T : tige centrale et barre large au dos
+  t: 'M9 3h6v8h5v6h-5v4H9v-4H4V11h5z'
+};
+
+const PolygonTemplateIcon: React.FC<{ kind: PolygonTemplateKind }> = ({ kind }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4">
+    <path d={TEMPLATE_ICON_PATHS[kind]} fill="currentColor" />
+  </svg>
+);
+
+const PolygonTemplatePicker: React.FC<{
+  template?: PolygonTemplateSpec;
+  custom: boolean;
+  onRegular: () => void;
+  onApply: (kind: PolygonTemplateKind) => void;
+  onField: (patch: Partial<PolygonTemplateSpec>) => void;
+}> = ({ template, custom, onRegular, onApply, onField }) => {
+  const labels = template ? POLYGON_TEMPLATE_FIELD_LABELS[template.kind] : null;
+  const fieldDefs: Array<{ key: PolygonTemplateField; min: number; max: number }> = [
+    { key: 'entryWidth', min: 1, max: 120 },
+    { key: 'backWidth', min: 1, max: 120 },
+    { key: 'length', min: 1, max: 120 },
+    { key: 'backDepth', min: 0.3, max: 120 }
+  ];
+  return (
+    <div className="mt-3 rounded-2xl border border-dark-800/90 bg-dark-950/40 p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-200">
+          Forme rapide
+        </span>
+        <span className="text-[9px] font-semibold text-dark-400">
+          {template
+            ? POLYGON_TEMPLATE_LABELS[template.kind]
+            : custom
+              ? 'Personnalisée'
+              : 'Polygone régulier'}
+        </span>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-1.5">
+        <button
+          type="button"
+          onClick={onRegular}
+          aria-pressed={!custom}
+          title="Polygone régulier à côtés égaux"
+          className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-1.5 text-[9px] font-bold transition-colors active:scale-95 ${
+            !custom
+              ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+              : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4">
+            <path
+              d="M12 3l8.5 6.2-3.2 10H6.7l-3.2-10z"
+              fill="currentColor"
+              fillRule="evenodd"
+            />
+          </svg>
+          Régulier
+        </button>
+        {POLYGON_TEMPLATE_ORDER.map((kind) => {
+          const active = template?.kind === kind;
+          return (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => onApply(kind)}
+              aria-pressed={active}
+              title={POLYGON_TEMPLATE_HINTS[kind]}
+              className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-1.5 text-[9px] font-bold transition-colors active:scale-95 ${
+                active
+                  ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                  : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+              }`}
+            >
+              <PolygonTemplateIcon kind={kind} />
+              {POLYGON_TEMPLATE_LABELS[kind]}
+            </button>
+          );
+        })}
+      </div>
+      {template && labels && (
+        <>
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+            {fieldDefs.map((f) => (
+              <NumberField
+                key={f.key}
+                label={labels[f.key]}
+                value={template[f.key]}
+                onChange={(v) => onField({ [f.key]: v })}
+                min={f.min}
+                max={f.max}
+                unit="m"
+                decimals={2}
+              />
+            ))}
+          </div>
+          {template.kind === 'l' && (
+            <div className="mt-2">
+              <span className="text-[10px] font-semibold text-dark-400">Côté du retour</span>
+              <div className="mt-1 flex gap-1 rounded-xl border border-dark-800 bg-dark-950/50 p-1">
+                {[
+                  { id: 'right', label: 'Retour à droite (image)' },
+                  { id: 'left', label: 'Retour à gauche' }
+                ].map((o) => {
+                  const active = (template.flip ? 'left' : 'right') === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onField({ flip: o.id === 'left' })}
+                      className={`flex-1 rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition-colors ${
+                        active
+                          ? 'bg-gold-400 text-dark-950'
+                          : 'text-dark-300 hover:bg-dark-800/80 hover:text-dark-100'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+            {POLYGON_TEMPLATE_HINTS[template.kind]} L’entrée par défaut est sur le côté 1 (bas du
+            plan). Les dimensions se modifient au clavier ; glissez un sommet pour personnaliser
+            la forme.
+          </p>
+        </>
+      )}
+      {!template && (
+        <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+          Choisissez un modèle En L, En U ou En T pour saisir des dimensions simples au lieu de
+          tirer les sommets à la main.
+        </p>
+      )}
+    </div>
+  );
+};
+
 // ── Éditeur de polygone (polygone régulier ou sommets personnalisés) ──
 
 const POLY_W = 230;
@@ -388,10 +549,13 @@ const SideLengthField: React.FC<{
 const PolygonVertexEditor: React.FC<{
   rv: ResolvedVenue;
   custom: boolean;
+  /** Forme pilotée par un modèle L/U/T : dimensions verrouillées par le modèle. */
+  templateActive?: boolean;
+  templateLabel?: string;
   onPoints: (points: PolygonPoint[]) => void;
   onRegularArea: (area: number) => void;
   onReset: () => void;
-}> = ({ rv, custom, onPoints, onRegularArea, onReset }) => {
+}> = ({ rv, custom, templateActive = false, templateLabel, onPoints, onRegularArea, onReset }) => {
   const points = rv.polygonPoints ?? [];
   const [draft, setDraft] = useState<PolygonPoint[] | null>(null);
   const draftRef = useRef<PolygonPoint[] | null>(null);
@@ -519,7 +683,9 @@ const PolygonVertexEditor: React.FC<{
     <div className="mt-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold text-dark-400">
-          {custom ? 'Polygone personnalisé' : 'Polygone régulier'} · {points.length} côtés
+          {templateActive && templateLabel
+            ? `${templateLabel} · ${points.length} côtés`
+            : `${custom ? 'Polygone personnalisé' : 'Polygone régulier'} · ${points.length} côtés`}
         </span>
         <span className="text-[10px] text-dark-400">Touchez un sommet pour le déplacer</span>
       </div>
@@ -578,7 +744,24 @@ const PolygonVertexEditor: React.FC<{
       </svg>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {!custom ? (
+        {templateActive ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onPoints(points.map((p) => ({ ...p })))}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Personnaliser les sommets
+            </button>
+            <button
+              type="button"
+              onClick={onReset}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-400 transition-colors hover:border-dark-500 hover:text-dark-100"
+            >
+              Revenir au régulier
+            </button>
+          </>
+        ) : !custom ? (
           <button
             type="button"
             onClick={() => onPoints(points.map((p) => ({ ...p })))}
@@ -617,34 +800,41 @@ const PolygonVertexEditor: React.FC<{
           </>
         )}
       </div>
-      <div className="mt-2 rounded-xl border border-dark-800/80 bg-dark-950/40 p-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold text-dark-300">Dimensions des côtés</span>
-          <span className="text-[9px] text-dark-400">
-            {custom ? 'Polygone fermé recalculé' : 'Côtés égaux, surface ajustée'}
-          </span>
-        </div>
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-          {sideLengths.map((len, i) => (
-            <SideLengthField
-              key={i}
-              index={i}
-              value={len}
-              onCommit={(v) => commitSide(i, v)}
-            />
-          ))}
-        </div>
-        {sideError && (
-          <p role="alert" className="mt-1.5 text-[10px] leading-relaxed text-red-300">
-            {sideError}
-          </p>
-        )}
-        <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-          {custom
-            ? 'Entrez la longueur de chaque côté en mètres : le polygone reste fermé et convexe, puis les sommets restent déplaçables à la main.'
-            : 'Un polygone régulier garde tous ses côtés égaux : changer une longueur ajuste la surface et les autres côtés.'}
+      {templateActive ? (
+        <p className="mt-2 rounded-xl border border-dark-800/80 bg-dark-950/40 px-2.5 py-2 text-[10px] leading-relaxed text-dark-400">
+          Forme générée par le modèle : modifiez les dimensions ci-dessus pour l’ajuster. Glissez
+          un sommet ou cliquez « Personnaliser les sommets » pour passer en tracé libre.
         </p>
-      </div>
+      ) : (
+        <div className="mt-2 rounded-xl border border-dark-800/80 bg-dark-950/40 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-semibold text-dark-300">Dimensions des côtés</span>
+            <span className="text-[9px] text-dark-400">
+              {custom ? 'Polygone fermé recalculé' : 'Côtés égaux, surface ajustée'}
+            </span>
+          </div>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            {sideLengths.map((len, i) => (
+              <SideLengthField
+                key={i}
+                index={i}
+                value={len}
+                onCommit={(v) => commitSide(i, v)}
+              />
+            ))}
+          </div>
+          {sideError && (
+            <p role="alert" className="mt-1.5 text-[10px] leading-relaxed text-red-300">
+              {sideError}
+            </p>
+          )}
+          <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+            {custom
+              ? 'Entrez la longueur de chaque côté en mètres : le polygone reste fermé et convexe, puis les sommets restent déplaçables à la main.'
+              : 'Un polygone régulier garde tous ses côtés égaux : changer une longueur ajuste la surface et les autres côtés.'}
+          </p>
+        </div>
+      )}
     </div>
   );
 };
@@ -767,6 +957,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         wallHeight: activeAnnex.wallHeight,
         polygonSides: activeAnnex.polygonSides,
         polygonPoints: activeAnnex.polygonPoints,
+        polygonTemplate: activeAnnex.polygonTemplate,
         floor: activeAnnex.floor,
         walls: activeAnnex.walls,
         doors: activeAnnexRv?.doors ?? [],
@@ -786,6 +977,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     if (patch.wallHeight !== undefined) next.wallHeight = patch.wallHeight;
     if (patch.polygonSides !== undefined) next.polygonSides = patch.polygonSides;
     if ('polygonPoints' in patch) next.polygonPoints = patch.polygonPoints;
+    if ('polygonTemplate' in patch) next.polygonTemplate = patch.polygonTemplate;
     if (patch.floor !== undefined) next.floor = patch.floor;
     if (patch.walls !== undefined) next.walls = patch.walls;
     if (patch.doors !== undefined) next.doors = patch.doors;
@@ -902,8 +1094,53 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       ...(shape === 'polygon'
         ? { polygonSides: editVenue.polygonSides ?? (activeAnnex ? 6 : 5) }
         : {}),
-      ...(shape !== 'polygon' ? { polygonPoints: undefined } : {}),
+      ...(shape !== 'polygon'
+        ? { polygonPoints: undefined, polygonTemplate: undefined }
+        : {}),
       doors: remappedDoors
+    });
+  };
+
+  const remapDoorsForPolygon = (pointCount: number, doors: DoorSpec[]): DoorSpec[] => {
+    const valid = Array.from({ length: pointCount }, (_, i) => edgeWallId(i));
+    return doors.map((d) => ({
+      ...d,
+      wall: valid.includes(d.wall) ? d.wall : edgeWallId(0)
+    }));
+  };
+
+  const applyPolygonTemplate = (kind: PolygonTemplateKind) => {
+    const tmpl = defaultPolygonTemplate(kind);
+    const pts = polygonTemplatePoints(tmpl);
+    patchActiveVenue({
+      polygonTemplate: tmpl,
+      polygonPoints: pts,
+      polygonSides: pts.length,
+      area: Math.round(polygonArea(pts) * 100) / 100,
+      doors: remapDoorsForPolygon(pts.length, editVenue.doors)
+    });
+  };
+
+  const patchPolygonTemplate = (patch: Partial<PolygonTemplateSpec>) => {
+    if (!editVenue.polygonTemplate) return;
+    const next = sanitizePolygonTemplate({ ...editVenue.polygonTemplate, ...patch });
+    const pts = polygonTemplatePoints(next);
+    patchActiveVenue({
+      polygonTemplate: next,
+      polygonPoints: pts,
+      polygonSides: pts.length,
+      area: Math.round(polygonArea(pts) * 100) / 100,
+      doors: remapDoorsForPolygon(pts.length, editVenue.doors)
+    });
+  };
+
+  const resetPolygonRegular = () => {
+    const n = Math.max(3, Math.min(12, Math.round(editVenue.polygonSides ?? (activeAnnex ? 6 : 5))));
+    patchActiveVenue({
+      polygonTemplate: undefined,
+      polygonPoints: undefined,
+      polygonSides: n,
+      doors: remapDoorsForPolygon(n, editVenue.doors)
     });
   };
 
@@ -1207,17 +1444,41 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           </div>
 
           {editVenue.shape === 'polygon' && (
-            <PolygonVertexEditor
-              rv={editRv}
-              custom={isPolygonCustom}
-              onPoints={(points) =>
-                patchActiveVenue({ polygonPoints: points, polygonSides: points.length })
-              }
-              onRegularArea={(area) =>
-                patchActiveVenue({ area, polygonPoints: undefined, polygonSides })
-              }
-              onReset={() => patchActiveVenue({ polygonPoints: undefined, polygonSides })}
-            />
+            <>
+              <PolygonTemplatePicker
+                template={editVenue.polygonTemplate}
+                custom={isPolygonCustom}
+                onRegular={resetPolygonRegular}
+                onApply={applyPolygonTemplate}
+                onField={patchPolygonTemplate}
+              />
+              <PolygonVertexEditor
+                rv={editRv}
+                custom={isPolygonCustom}
+                templateActive={!!editVenue.polygonTemplate}
+                templateLabel={
+                  editVenue.polygonTemplate
+                    ? POLYGON_TEMPLATE_LABELS[editVenue.polygonTemplate.kind]
+                    : undefined
+                }
+                onPoints={(points) =>
+                  patchActiveVenue({
+                    polygonPoints: points,
+                    polygonSides: points.length,
+                    polygonTemplate: undefined
+                  })
+                }
+                onRegularArea={(area) =>
+                  patchActiveVenue({
+                    area,
+                    polygonPoints: undefined,
+                    polygonTemplate: undefined,
+                    polygonSides
+                  })
+                }
+                onReset={resetPolygonRegular}
+              />
+            </>
           )}
 
           <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
@@ -1688,6 +1949,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               walls: 'white',
               polygonSides: undefined,
               polygonPoints: undefined,
+              polygonTemplate: undefined,
               doors: [{ ...DEFAULT_DOOR, wall: 'circle', offset: 0.5, width: 1.1, height: Math.min(DEFAULT_DOOR.height, activeAnnex.wallHeight) }]
             });
           } else {

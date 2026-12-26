@@ -10,6 +10,25 @@ export interface PolygonPoint {
   z: number;
 }
 
+export type PolygonTemplateKind = 'l' | 'u' | 't';
+
+/**
+ * Modèle paramétrable de pièce en polygone non convexe : L, U ou T.
+ * Les dimensions sont en mètres ; `entryWidth` est la largeur de l'entrée
+ * (jambe du L, tige du T, largeur d'une jambe du U), `backWidth` la largeur
+ * du dos / de la barre, `length` la longueur totale et `backDepth` la
+ * profondeur du retour / de la barre / du fond.
+ */
+export interface PolygonTemplateSpec {
+  kind: PolygonTemplateKind;
+  entryWidth: number;
+  backWidth: number;
+  length: number;
+  backDepth: number;
+  /** L : retour du côté gauche au lieu de la droite (vu depuis l'entrée). */
+  flip?: boolean;
+}
+
 /**
  * n = fond (z-), s = façade porte (z+), w = gauche (x-), e = droite (x+),
  * circle = mur continu, edge-N = côté N d'un polygone (0 = façade sud, puis horaire).
@@ -62,6 +81,8 @@ export interface VenueSpec {
   polygonSides?: number;
   /** Polygone personnalisé : sommets en mètres (centre 0,0), prioritaire sur polygonSides */
   polygonPoints?: PolygonPoint[];
+  /** Modèle paramétrable (L, U, T) à l'origine des sommets, pour réédition rapide */
+  polygonTemplate?: PolygonTemplateSpec;
 }
 
 // ── Entités prévues pour les phases suivantes (déjà typées) ──
@@ -400,6 +421,7 @@ export interface AnnexSpace {
   walls: WallMaterialId;
   polygonSides?: number;
   polygonPoints?: PolygonPoint[];
+  polygonTemplate?: PolygonTemplateSpec;
   /** Mêmes entrées (design, enseigne, SVG, dimensions) que la pièce principale. */
   doors?: DoorSpec[];
 }

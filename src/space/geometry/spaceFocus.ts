@@ -1,5 +1,5 @@
 import { AnnexSpace, VenueSpec } from '../types';
-import { getDoorWorld, getRoomBounds, resolveVenue, RoomBounds } from './room';
+import { getDoorWorld, getRoomBounds, getRoomCenter, resolveVenue, RoomBounds } from './room';
 import { getAnnexBounds, resolveAnnex } from './annexes';
 
 /** Espace ciblé (pièce principale ou annexe) pour le cadrage, la vue drone et l'immersion. */
@@ -32,6 +32,8 @@ export function resolveFocusSpace(
   let doorX: number;
   let doorZ: number;
   let outward: [number, number];
+  let centerX: number;
+  let centerZ: number;
   if (annex) {
     const arv = resolveAnnex(annex);
     bounds = getAnnexBounds(annex);
@@ -40,6 +42,9 @@ export function resolveFocusSpace(
     doorX = localDoor.x + annex.x;
     doorZ = localDoor.z + annex.z;
     outward = localDoor.outward;
+    const localCenter = getRoomCenter(arv);
+    centerX = localCenter.x + annex.x;
+    centerZ = localCenter.z + annex.z;
   } else {
     const rv = resolveVenue(venue);
     bounds = getRoomBounds(rv);
@@ -48,13 +53,14 @@ export function resolveFocusSpace(
     doorX = door.x;
     doorZ = door.z;
     outward = door.outward;
+    const center = getRoomCenter(rv);
+    centerX = center.x;
+    centerZ = center.z;
   }
   const len = Math.hypot(outward[0], outward[1]) || 1;
   const out: [number, number] = [outward[0] / len, outward[1] / len];
   const inward: [number, number] = [-out[0], -out[1]];
   const right: [number, number] = [-inward[1], inward[0]];
-  const centerX = (bounds.minX + bounds.maxX) / 2;
-  const centerZ = (bounds.minZ + bounds.maxZ) / 2;
   const halfX = Math.max(0.25, (bounds.maxX - bounds.minX) / 2);
   const halfZ = Math.max(0.25, (bounds.maxZ - bounds.minZ) / 2);
   return {
