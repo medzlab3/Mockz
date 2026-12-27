@@ -1800,9 +1800,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 </div>
               )}
               <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
-                Dans Illustrator : textes convertis en contours, contours développés (formes
-                pleines). Les dégradés et images bitmap ne sont pas extrudés (la couleur de
-                marque prend le relais).
+                Dans Illustrator : textes convertis en contours. Les vides transparents, les
+                motifs et les masques restent ajourés : le volume extrudé laisse voir à travers
+                le motif. Une image bitmap est rendue par son contour et sa couleur dominante.
               </p>
             </div>
           )}

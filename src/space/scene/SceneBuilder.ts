@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+import { getSvgExtrusion } from './svgOpenwork';
 import {
   AnnexSpace,
   DoorSpec,
@@ -843,51 +843,30 @@ export class RoomModel {
     const svgText = decodeSvgDataUrl(dataUrl);
     if (!svgText) return;
 
-    let parsed: ReturnType<SVGLoader['parse']>;
-    try {
-      parsed = new SVGLoader().parse(svgText);
-    } catch {
-      return;
-    }
-
-    const brandColor = new THREE.Color(door.color || '#ffc300');
-    const byColor = new Map<string, THREE.Shape[]>();
-    for (const path of parsed.paths) {
-      const style = path.userData?.style as
-        | { fill?: string; fillOpacity?: number }
-        | undefined;
-      const fill = style?.fill;
-      if (!fill || fill === 'none') continue;
-      let shapes: THREE.Shape[] = [];
-      try {
-        shapes = SVGLoader.createShapes(path);
-      } catch {
-        shapes = [];
-      }
-      if (!shapes.length) continue;
-      const key = fill.startsWith('url(') ? '#fallback' : fill;
-      const existing = byColor.get(key) ?? [];
-      existing.push(...shapes);
-      byColor.set(key, existing);
-    }
-    if (byColor.size === 0) return;
+    const extrusion = getSvgExtrusion(svgText);
+    if (!extrusion || extrusion.layers.length === 0) return;
 
     const depth = 0.18;
     const zLocal = -WALL_T / 2 + 0.03;
     const targetHeight = THREE.MathUtils.clamp(door.svgHeight ?? dp.height + 0.5, 1.6, 5);
-
-    const built: Array<{ geo: THREE.ExtrudeGeometry; color: string }> = [];
+    const brandColor = new THREE.Color(door.color || '#ffc300');
+    const built: Array<{ geo: THREE.ExtrudeGeometry; color: string | null }> = [];
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
-    for (const [colorKey, shapes] of byColor) {
-      const geo = new THREE.ExtrudeGeometry(shapes, {
-        depth,
-        bevelEnabled: false,
-        curveSegments: 6
-      });
-      built.push({ geo, color: colorKey });
+    for (const layer of extrusion.layers) {
+      let geo: THREE.ExtrudeGeometry;
+      try {
+        geo = new THREE.ExtrudeGeometry(layer.shapes, {
+          depth,
+          bevelEnabled: false,
+          curveSegments: 6
+        });
+      } catch {
+        continue;
+      }
+      built.push({ geo, color: layer.color });
       geo.computeBoundingBox();
       const bb = geo.boundingBox;
       if (!bb) continue;
@@ -896,6 +875,7 @@ export class RoomModel {
       minY = Math.min(minY, bb.min.y);
       maxY = Math.max(maxY, bb.max.y);
     }
+    if (!built.length) return;
     const srcH = Math.max(0.001, maxY - minY);
     const scale = targetHeight / srcH;
     const centerX = ((minX + maxX) / 2) * scale;
@@ -915,7 +895,7 @@ export class RoomModel {
       this.geometries.push(geo);
 
       let c = brandColor;
-      if (color !== '#fallback') {
+      if (color) {
         try {
           const parsedColor = new THREE.Color(color);
           if (

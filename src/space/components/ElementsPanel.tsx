@@ -1110,7 +1110,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                             : 'Aucun SVG choisi'}
                         </span>
                         <span className="block text-[9px] text-dark-400">
-                          Forme découpée et extrudée, couleurs conservées
+                          Forme découpée et extrudée, les vides transparents restent ajourés
                         </span>
                       </div>
                       {selectedFurniture.archeSvgAssetId && (
@@ -1355,7 +1355,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 </div>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
                   {selectedFurniture.kind === 'star'
-                    ? 'Un SVG est découpé et extrudé en volume lumineux, teinté par la couleur du lumineux ci-dessus. Un PNG ou JPG s’affiche sur une plaque lumineuse.'
+                    ? 'Un SVG est découpé et extrudé en volume lumineux, teinté par la couleur du lumineux ci-dessus ; ses vides transparents restent ajourés (motif visible à travers). Un PNG ou JPG s’affiche sur une plaque lumineuse.'
                     : selectedFurniture.kind === 'arche'
                       ? 'Le logo est affiché sur une plaque au sommet, sur les deux faces (ou recto seul selon l’option Verso). Un SVG est préférable pour un rendu net.'
                       : 'Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG transparent laisse apparaître le fond de la toile.'}

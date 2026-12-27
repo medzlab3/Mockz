@@ -30,6 +30,7 @@ import {
 import { resolveFocusSpace, focusSpaceSphere } from '../geometry/spaceFocus';
 import { prepareTourPlayerData } from '../geometry/tourMath';
 import { RoomModel } from '../scene/SceneBuilder';
+import { SVG_EXTRUSION_READY_EVENT } from '../scene/svgOpenwork';
 import { TourController, TourLiveState } from '../scene/TourController';
 import { ensureImagesLoaded } from '../scene/textures';
 
@@ -322,6 +323,14 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [assetKeys]);
+
+    // SVG complexes (motifs, masques) : la vectorisation raster est asynchrone,
+    // une reconstruction est déclenchée dès qu'un résultat arrive en cache.
+    useEffect(() => {
+      const onReady = (): void => setAssetTick((t) => t + 1);
+      window.addEventListener(SVG_EXTRUSION_READY_EVENT, onReady);
+      return () => window.removeEventListener(SVG_EXTRUSION_READY_EVENT, onReady);
+    }, []);
 
     // ── Changement de vue (preset) ───────────────────────────
     const applyView = useCallback((kind: ViewKind, animate = true) => {

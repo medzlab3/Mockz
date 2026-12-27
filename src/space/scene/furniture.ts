@@ -4,8 +4,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as THREE from 'three';
-import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { FurnitureItem } from '../types';
+import { getSvgExtrusion } from './svgOpenwork';
 import { pillarFaceBrands } from '../furniture';
 import { decodeSvgDataUrl } from '../utils/svg';
 import {
@@ -1335,25 +1335,8 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
           const svgText = decodeSvgDataUrl(dataUrl);
           if (svgText) {
             try {
-              const parsed = new SVGLoader().parse(svgText);
-              const byColor = new Map<string, THREE.Shape[]>();
-              for (const path of parsed.paths) {
-                let shapes: THREE.Shape[] = [];
-                try {
-                  shapes = SVGLoader.createShapes(path);
-                } catch {
-                  continue;
-                }
-                if (shapes.length === 0) continue;
-                let rawColor = path.userData?.style?.fill;
-                if (typeof rawColor !== 'string' || !rawColor || rawColor === 'none') {
-                  rawColor = item.color;
-                }
-                const arr = byColor.get(rawColor) ?? [];
-                arr.push(...shapes);
-                byColor.set(rawColor, arr);
-              }
-              if (byColor.size > 0) {
+              const extrusion = getSvgExtrusion(svgText);
+              if (extrusion && extrusion.layers.length > 0) {
                 const layers: Array<{
                   geo: THREE.ExtrudeGeometry;
                   mat: THREE.Material;
@@ -1362,8 +1345,8 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
                 let maxX = -Infinity;
                 let minY = Infinity;
                 let maxY = -Infinity;
-                byColor.forEach((shapes, color) => {
-                  const geo = new THREE.ExtrudeGeometry(shapes, {
+                for (const layer of extrusion.layers) {
+                  const geo = new THREE.ExtrudeGeometry(layer.shapes, {
                     depth: depthArch,
                     bevelEnabled: false,
                     curveSegments: 5
@@ -1372,7 +1355,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
                   geo.rotateX(Math.PI);
                   geo.computeBoundingBox();
                   const bb = geo.boundingBox;
-                  if (!bb) return;
+                  if (!bb) continue;
                   geo.translate(0, 0, -(bb.min.z + bb.max.z) / 2);
                   minX = Math.min(minX, bb.min.x);
                   maxX = Math.max(maxX, bb.max.x);
@@ -1380,13 +1363,13 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
                   maxY = Math.max(maxY, bb.max.y);
                   const mat = helpers.mat(
                     new THREE.MeshStandardMaterial({
-                      color: safeColor(color, item.color),
+                      color: safeColor(layer.color ?? item.color, item.color),
                       roughness: 0.5,
                       metalness: 0.12
                     })
                   );
                   layers.push({ geo, mat });
-                });
+                }
                 if (layers.length > 0 && Number.isFinite(minX) && Number.isFinite(minY)) {
                   const srcW = Math.max(0.001, maxX - minX);
                   const srcH = Math.max(0.001, maxY - minY);
@@ -1558,15 +1541,10 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         const svgText = decodeSvgDataUrl(dataUrl);
         if (svgText) {
           try {
-            const parsed = new SVGLoader().parse(svgText);
-            const shapes: THREE.Shape[] = [];
-            for (const path of parsed.paths) {
-              try {
-                shapes.push(...SVGLoader.createShapes(path));
-              } catch {
-                /* tracé ignoré */
-              }
-            }
+            const extrusion = getSvgExtrusion(svgText);
+            const shapes: THREE.Shape[] = extrusion
+              ? extrusion.layers.flatMap((layer) => layer.shapes)
+              : [];
             if (shapes.length > 0) {
               const geo = new THREE.ExtrudeGeometry(shapes, {
                 depth,
