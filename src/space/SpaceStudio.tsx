@@ -30,6 +30,7 @@ import { StudioView, ViewKind } from './geometry/views';
 import { DRONE_TOTAL_SECONDS, droneFlightSettings } from './geometry/drone';
 import { IMMERSION_TOTAL_SECONDS, immersionFlightSettings } from './geometry/immersion';
 import { resolveVenue } from './geometry/room';
+import { prepareTourPlayerData } from './geometry/tourMath';
 import { clampPlacement } from './geometry/placement';
 import {
   SceneEntity,
@@ -536,6 +537,20 @@ export const SpaceStudio: React.FC = () => {
     ];
     const droneSec = droneFlightSettings(project.droneSettings);
     const immersionSec = immersionFlightSettings(project.immersionSettings);
+    const tourData =
+      project.tour.waypoints.length > 0
+        ? prepareTourPlayerData(
+            project.tour.waypoints,
+            resolveVenue(project.venue),
+            project.runs,
+            project.stands,
+            project.tour.eyeHeight,
+            project.tour.speed,
+            project.tour.fov,
+            project.tour.lookAhead
+          )
+        : null;
+    const tourDuration = tourData ? Math.max(2, tourData.total) : 0;
     const out: VideoPlan[] = [
       {
         id: 'preset:drone',
@@ -557,6 +572,21 @@ export const SpaceStudio: React.FC = () => {
         immersion: true,
         durationSec: immersionSec.duration
       },
+      ...(tourData
+        ? [
+            {
+              id: 'tour:pov',
+              label: 'Parcours POV',
+              detail: `${tourData.waypointCount} point${
+                tourData.waypointCount > 1 ? 's' : ''
+              } de passage · caméra à ${tourData.eyeHeight.toFixed(2).replace('.', ',')} m · ${Math.round(
+                tourDuration
+              )} s`,
+              tour: true,
+              durationSec: tourDuration
+            } satisfies VideoPlan
+          ]
+        : []),
       ...presets.map((p) => ({
         id: `preset:${p.kind}`,
         label: p.label,
@@ -573,7 +603,15 @@ export const SpaceStudio: React.FC = () => {
       });
     }
     return out;
-  }, [project.views, project.droneSettings, project.immersionSettings]);
+  }, [
+    project.views,
+    project.droneSettings,
+    project.immersionSettings,
+    project.tour,
+    project.venue,
+    project.runs,
+    project.stands
+  ]);
 
   const handleExportVideo = useCallback(
     async (
@@ -588,6 +626,7 @@ export const SpaceStudio: React.FC = () => {
         target: [number, number, number];
         drone?: boolean;
         immersion?: boolean;
+        tour?: boolean;
         duration?: number;
       }> = [];
       for (const plan of selectedPlans) {
@@ -604,6 +643,13 @@ export const SpaceStudio: React.FC = () => {
             target: [0, 0, 0],
             immersion: true,
             duration: plan.durationSec ?? IMMERSION_TOTAL_SECONDS
+          });
+        } else if (plan.tour) {
+          poses.push({
+            position: [0, 0, 0],
+            target: [0, 0, 0],
+            tour: true,
+            duration: plan.durationSec
           });
         } else if (plan.preset) {
           const pose = handle.getViewPose(plan.preset);

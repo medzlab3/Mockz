@@ -28,7 +28,7 @@ import {
   ImmersionPlan
 } from '../geometry/immersion';
 import { resolveFocusSpace, focusSpaceSphere } from '../geometry/spaceFocus';
-import { prepareTourPlayerData } from '../geometry/tourMath';
+import { evaluateTourPoseAt, prepareTourPlayerData } from '../geometry/tourMath';
 import { RoomModel } from '../scene/SceneBuilder';
 import { SVG_EXTRUSION_READY_EVENT } from '../scene/svgOpenwork';
 import { TourController, TourLiveState } from '../scene/TourController';
@@ -70,6 +70,7 @@ export interface SpaceCanvasHandle {
       target: [number, number, number];
       drone?: boolean;
       immersion?: boolean;
+      tour?: boolean;
       duration?: number;
     }>;
     secondsPerView?: number;
@@ -643,6 +644,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           drone?: boolean;
           /** Plan immersion continu : vol bas entre les éléments de l'espace sélectionné. */
           immersion?: boolean;
+          /** Parcours POV : suit le chemin, les pauses et les regards du parcours. */
+          tour?: boolean;
           duration?: number;
         }>;
         secondsPerView?: number;
@@ -671,6 +674,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         droneRef.current = null;
         const savedPos = camera.position.clone();
         const savedTarget = controls.target.clone();
+        const prevFov = camera.fov;
         const prevActiveRaw = activeViewRef.current;
         const prevActive: StudioView =
           prevActiveRaw === 'drone' || prevActiveRaw === 'immersion' ? 'free' : prevActiveRaw;
@@ -751,8 +755,23 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           endPos: THREE.Vector3;
           endTarget: THREE.Vector3;
           durationMs: number;
+          /** Champ de vision à appliquer pendant ce plan (parcours POV). */
+          fov?: number;
           poseAt: (u: number, outPos: THREE.Vector3, outTarget: THREE.Vector3) => void;
         }
+        const tourSpec = tourSpecRef.current;
+        const tourPlan = poses.some((p) => p.tour)
+          ? prepareTourPlayerData(
+              tourSpec.waypoints,
+              resolveVenue(venueRef.current),
+              runsRef.current,
+              standsRef.current,
+              tourSpec.eyeHeight,
+              tourSpec.speed,
+              tourSpec.fov,
+              tourSpec.lookAhead
+            )
+          : null;
         const dronePlan = poses.some((p) => p.drone)
           ? createSceneDronePlan(
               venueRef.current,
@@ -772,6 +791,27 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             )
           : null;
         const segs: ExportSeg[] = poses.map((pose) => {
+          if (pose.tour) {
+            if (!tourPlan) {
+              throw new Error('Parcours POV indisponible : ajoutez des points de passage.');
+            }
+            const durationSec = Math.max(2, pose.duration ?? Math.max(2, tourPlan.total));
+            const first = evaluateTourPoseAt(tourPlan, 0);
+            const last = evaluateTourPoseAt(tourPlan, durationSec);
+            return {
+              startPos: new THREE.Vector3(...first.position),
+              startTarget: new THREE.Vector3(...first.target),
+              endPos: new THREE.Vector3(...last.position),
+              endTarget: new THREE.Vector3(...last.target),
+              durationMs: durationSec * 1000,
+              fov: tourPlan.fov ?? 62,
+              poseAt: (u, outPos, outTarget) => {
+                const p = evaluateTourPoseAt(tourPlan, u * durationSec);
+                outPos.set(p.position[0], p.position[1], p.position[2]);
+                outTarget.set(p.target[0], p.target[1], p.target[2]);
+              }
+            };
+          }
           if (pose.drone && dronePlan) {
             const durationSec = Math.max(2, pose.duration ?? dronePlan.totalSeconds);
             const first = getDronePoseAt(dronePlan, 0);
@@ -856,6 +896,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             let cursor = 0;
             let done = false;
             let set = false;
+            let frameFov = prevFov;
             for (let i = 0; i < segs.length; i += 1) {
               const seg = segs[i];
               if (i > 0) {
@@ -863,6 +904,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
                   const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / transMs)));
                   workPos.lerpVectors(prevEndPos, seg.startPos, k);
                   workTarget.lerpVectors(prevEndTarget, seg.startTarget, k);
+                  frameFov = seg.fov ?? prevFov;
                   set = true;
                   break;
                 }
@@ -871,6 +913,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               if (elapsed < cursor + seg.durationMs && !set) {
                 const u = Math.min(1, Math.max(0, (elapsed - cursor) / seg.durationMs));
                 seg.poseAt(u, workPos, workTarget);
+                frameFov = seg.fov ?? prevFov;
                 set = true;
                 break;
               }
@@ -885,9 +928,14 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               const lastSeg = segs[segs.length - 1];
               workPos.copy(lastSeg.endPos);
               workTarget.copy(lastSeg.endTarget);
+              frameFov = lastSeg.fov ?? prevFov;
             }
             camera.position.copy(workPos);
             controls.target.copy(workTarget);
+            if (Math.abs(camera.fov - frameFov) > 0.01) {
+              camera.fov = frameFov;
+              camera.updateProjectionMatrix();
+            }
             camera.lookAt(workTarget);
             model.updateTextPairVisibility(camera);
             // Rendu WebGL puis copie immédiate dans le canvas 2D enregistré
@@ -919,6 +967,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         droneRef.current = null;
         camera.position.copy(savedPos);
         controls.target.copy(savedTarget);
+        if (Math.abs(camera.fov - prevFov) > 0.01) {
+          camera.fov = prevFov;
+          camera.updateProjectionMatrix();
+        }
         controls.enabled = true;
         controls.update();
         activeViewRef.current = prevActive;

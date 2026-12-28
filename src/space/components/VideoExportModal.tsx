@@ -23,6 +23,8 @@ export interface VideoPlan {
   drone?: boolean;
   /** Vol immersion bas (≈ 1,9 m) entre les éléments de l'espace sélectionné. */
   immersion?: boolean;
+  /** Vue POV suivant le parcours : hauteur, vitesse, champ de vision et regard réglés dans le parcours. */
+  tour?: boolean;
   /** Durée réglée dans les réglages des vols (secondes). */
   durationSec?: number;
 }
@@ -103,8 +105,10 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   const selectedPlans = orderedPlans.filter((p) => selected.has(p.id));
   const dronePlan = selectedPlans.find((p) => p.drone);
   const immersionPlan = selectedPlans.find((p) => p.immersion);
+  const tourPlan = selectedPlans.find((p) => p.tour);
   const droneSec = dronePlan?.durationSec ?? DRONE_TOTAL_SECONDS;
   const immersionSec = immersionPlan?.durationSec ?? IMMERSION_TOTAL_SECONDS;
+  const tourSec = tourPlan?.durationSec ?? 0;
   const totalSeconds = selectedPlans.length
     ? selectedPlans.reduce(
         (sum, p) =>
@@ -113,7 +117,9 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             ? p.durationSec ?? DRONE_TOTAL_SECONDS
             : p.immersion
               ? p.durationSec ?? IMMERSION_TOTAL_SECONDS
-              : seconds),
+              : p.tour
+                ? p.durationSec ?? 0
+                : seconds),
         0
       ) +
       Math.max(0, selectedPlans.length - 1) * 0.65
@@ -194,7 +200,8 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             <h2>Exporter une vidéo</h2>
             <p>
               Choisissez les vues à montrer. Chaque vue fait un léger mouvement de caméra, sans
-              numéros de panneaux ; la vue drone enchaîne un vol complet.
+              numéros de panneaux ; la vue drone et le parcours POV enchaînent un mouvement
+              complet.
             </p>
           </div>
           <button
@@ -303,6 +310,13 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
                 La vue immersion dure {Math.round(immersionSec)} s : vol bas à l’intérieur de
                 l’espace sélectionné, qui passe entre les éléments. Hauteur, marge, regard, sens
                 et durée se règlent dans les réglages des vols.
+              </p>
+            )}
+            {selectedPlans.some((p) => p.tour) && (
+              <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+                Le parcours POV dure {Math.round(tourSec)} s : la caméra part du premier point de
+                passage, marque les pauses et suit le tracé jusqu’au dernier point. Hauteur, vitesse,
+                champ de vision et regard se règlent dans les réglages du parcours POV.
               </p>
             )}
             <details className="mzv-adv">

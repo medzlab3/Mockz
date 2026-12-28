@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
+  evaluateTourPoseAt,
   evaluateTourTimeline,
-  pathPointAt,
-  TourPlayerData,
-  Vec3
+  TourPlayerData
 } from '../geometry/tourMath';
 
 // ─────────────────────────────────────────────────────────────
@@ -182,42 +181,9 @@ export class TourController {
   // ── Application caméra ────────────────────────────────────
 
   private apply(): void {
-    const ev = evaluateTourTimeline(this.data.timeline, this.time);
-    const lastIdx = Math.max(0, this.data.waypoints.length - 1);
-    let x: number;
-    let z: number;
-    let look: Vec3;
-
-    if (ev.phase === 'travel') {
-      const step = this.data.timeline.steps[ev.stepIndex];
-      const p = pathPointAt(this.data.path, ev.distance);
-      x = p.x;
-      z = p.z;
-      const a = this.data.lookPoints[step.from] ?? this.data.lookPoints[step.to];
-      const b = this.data.lookPoints[step.to] ?? a;
-      const k = ev.progress;
-      look = [
-        a[0] + (b[0] - a[0]) * k,
-        a[1] + (b[1] - a[1]) * k,
-        a[2] + (b[2] - a[2]) * k
-      ];
-    } else {
-      const idx = Math.max(0, Math.min(lastIdx, ev.waypointIndex));
-      const s = this.data.path.segmentStarts[idx] ?? 0;
-      const p = pathPointAt(this.data.path, s);
-      x = p.x;
-      z = p.z;
-      look =
-        this.data.lookPoints[idx] ??
-        [
-          p.x + p.tx * (this.data.lookAhead ?? 1.4),
-          this.data.eyeHeight,
-          p.z + p.tz * (this.data.lookAhead ?? 1.4)
-        ];
-    }
-
-    this.camera.position.set(x, this.data.eyeHeight, z);
-    this.tmpTarget.set(look[0], look[1], look[2]);
+    const pose = evaluateTourPoseAt(this.data, this.time);
+    this.camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+    this.tmpTarget.set(pose.target[0], pose.target[1], pose.target[2]);
     this.camera.lookAt(this.tmpTarget);
     this.controls.target.copy(this.tmpTarget);
   }

@@ -5,6 +5,7 @@ import { autoFillRun } from '../space/geometry/panels';
 import {
   buildTourPath,
   buildTourTimeline,
+  evaluateTourPoseAt,
   evaluateTourTimeline,
   getPanelCenter,
   pathPointAt,
@@ -172,5 +173,36 @@ describe('prepareTourPlayerData', () => {
     const low = prepareTourPlayerData(waypoints, rv, [], [], 1.6, 1.2, 10, 0.01);
     expect(low!.fov).toBe(45);
     expect(low!.lookAhead).toBe(0.4);
+  });
+
+  it('évalue une pose POV par instant (export vidéo) : pause, trajet, arrivée et FOV', () => {
+    const rv = resolveVenue(square16);
+    const waypoints = [wp('a', -1, 0, 500), wp('b', 1, 0, 0)];
+    const data = prepareTourPlayerData(waypoints, rv, [], [], 1.7, 1.2, 72, 1.2)!;
+    expect(data).not.toBeNull();
+    const start = evaluateTourPoseAt(data, 0);
+    expect(start.position[1]).toBeCloseTo(1.7, 5);
+    expect(start.position[0]).toBeCloseTo(data.waypoints[0].x, 4);
+    expect(start.position[2]).toBeCloseTo(data.waypoints[0].z, 4);
+    expect(start.target[0]).toBeCloseTo(data.lookPoints[0][0], 4);
+    expect(start.fov).toBe(72);
+
+    const travelStep = data.timeline.steps.find((s) => s.kind === 'travel')!;
+    const mid = evaluateTourPoseAt(
+      data,
+      travelStep.start + travelStep.duration * 0.5
+    );
+    expect(mid.position[1]).toBeCloseTo(1.7, 5);
+    expect(mid.position[0]).toBeGreaterThan(data.waypoints[0].x - 0.01);
+    expect(mid.position[0]).toBeLessThan(data.waypoints[1].x + 0.01);
+    // Le regard interpole entre les deux points de visée.
+    const expectedX = (data.lookPoints[0][0] + data.lookPoints[1][0]) / 2;
+    expect(mid.target[0]).toBeCloseTo(expectedX, 3);
+
+    const end = evaluateTourPoseAt(data, data.timeline.total + 10);
+    expect(end.position[0]).toBeCloseTo(data.waypoints[1].x, 4);
+    expect(end.position[2]).toBeCloseTo(data.waypoints[1].z, 4);
+    expect(end.target[0]).toBeCloseTo(data.lookPoints[1][0], 4);
+    expect(end.fov).toBe(72);
   });
 });

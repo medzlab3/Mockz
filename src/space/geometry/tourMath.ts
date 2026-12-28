@@ -82,6 +82,54 @@ export const TOUR_LOOKAHEAD_DEFAULT = 1.4;
 export const TOUR_LOOKAHEAD_MIN = 0.4;
 export const TOUR_LOOKAHEAD_MAX = 4;
 
+export interface TourPose {
+  position: Vec3;
+  target: Vec3;
+  fov: number;
+}
+
+/**
+ * Pose caméra du lecteur POV à un instant donné (secondes, borné à la timeline).
+ * Même logique que TourController : pauses aux points, déplacement le long du
+ * chemin lissé, regard interpolé entre les points visés.
+ */
+export function evaluateTourPoseAt(data: TourPlayerData, time: number): TourPose {
+  const total = data.timeline.total;
+  const t = Math.max(0, Math.min(total, time));
+  const ev = evaluateTourTimeline(data.timeline, t);
+  const lastIdx = Math.max(0, data.waypoints.length - 1);
+  let x: number;
+  let z: number;
+  let look: Vec3;
+  if (ev.phase === 'travel') {
+    const step = data.timeline.steps[ev.stepIndex];
+    const p = pathPointAt(data.path, ev.distance);
+    x = p.x;
+    z = p.z;
+    const a = data.lookPoints[step.from] ?? data.lookPoints[step.to];
+    const b = data.lookPoints[step.to] ?? a;
+    const k = ev.progress;
+    look = [
+      a[0] + (b[0] - a[0]) * k,
+      a[1] + (b[1] - a[1]) * k,
+      a[2] + (b[2] - a[2]) * k
+    ];
+  } else {
+    const idx = Math.max(0, Math.min(lastIdx, ev.waypointIndex));
+    const s = data.path.segmentStarts[idx] ?? 0;
+    const p = pathPointAt(data.path, s);
+    x = p.x;
+    z = p.z;
+    const ahead = data.lookAhead ?? TOUR_LOOKAHEAD_DEFAULT;
+    look = data.lookPoints[idx] ?? [p.x + p.tx * ahead, data.eyeHeight, p.z + p.tz * ahead];
+  }
+  return {
+    position: [x, data.eyeHeight, z],
+    target: look,
+    fov: data.fov ?? TOUR_FOV_DEFAULT
+  };
+}
+
 export function normalizeTourFov(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(TOUR_FOV_MIN, Math.min(TOUR_FOV_MAX, value))
