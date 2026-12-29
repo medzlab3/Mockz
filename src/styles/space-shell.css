@@ -1473,7 +1473,8 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   .cs-head { gap: 8px; }
   .cs-title { font-size: 19px; }
   .cs-head-actions { gap: 5px; }
-  .cs-icon { width: 32px; height: 32px; }
+  /* Cible tactile de 44 px : le titre se tronque déjà sur une ligne. */
+  .cs-icon { width: 44px; height: 44px; }
 }
 @media (max-width: 520px) {
   .bat-backdrop { padding: 10px; align-items: flex-end; }

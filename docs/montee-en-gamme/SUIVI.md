@@ -86,4 +86,5 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Ancien lien client Espace `s=4d62SWiXqCnMzKEm` rouvert à 390 px après la montée en gamme : version 2, commentaire, BAT, vues libellées à 44 px, accueil de première visite, dock complet, aucune erreur console.
 - Ancien projet Print « Livret Ramadan » : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
-- Reste : deuxième passe nouvel utilisateur complète.
+- Deuxième passe nouvel utilisateur (stockage et IndexedDB vidés, 1440 et 390 px) : tableau de bord vide sans filtres, création Espace puis Print, « Habiller les murs » (15 panneaux), démo, ajout d'élément, Plan 2D (portes et panneaux), hub Présenter, modales image / lien / vidéo / Papiers / Partager / Commentaires (rôle, focus, Échap), export HD, renommage, recherche, duplication, suppression, aperçu client local avec accueil de première visite une seule fois, miniatures réelles ; aucune erreur console.
+- Plein écran de la vue client : cible tactile portée à 44 px sur mobile (dernière cible sous 44 px mesurée).
