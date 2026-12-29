@@ -739,7 +739,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
                   </div>
                   <span className="ud-client">{row.clientName || 'Sans client'}</span>
                   <div className="ud-meta">
-                    <b>{row.meta}</b>
+                    <b title={row.meta}>{row.meta}</b>
                     <span className="ud-sep">·</span>
                     <span>Modifié {relativeTime(row.updatedAt)}</span>
                   </div>

@@ -12,8 +12,8 @@ export interface PanelMaterialSpec {
 }
 
 export const PANEL_MATERIALS: Record<Panel['material'], PanelMaterialSpec> = {
-  pvc: { label: 'PVC', baseColor: '#f2eee6', roughness: 0.82, metalness: 0.02 },
-  forex: { label: 'Forex', baseColor: '#d9d6ce', roughness: 0.7, metalness: 0.03 },
+  pvc: { label: 'PVC', baseColor: '#e3ddd0', roughness: 0.82, metalness: 0.02 },
+  forex: { label: 'Forex', baseColor: '#cdc9c0', roughness: 0.7, metalness: 0.03 },
   wood: { label: 'Bois', baseColor: '#a87a4b', roughness: 0.68, metalness: 0.02 },
   acrylic: { label: 'Acrylique', baseColor: '#e9eef1', roughness: 0.16, metalness: 0.06 },
   backlit: { label: 'Rétroéclairé', baseColor: '#3a3226', roughness: 0.6, metalness: 0.02 }

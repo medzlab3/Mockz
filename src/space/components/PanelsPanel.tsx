@@ -457,8 +457,9 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
       }));
       setActiveWall('n');
       setActiveFace('inner');
-      const firstId = runs[0]?.panels[0]?.id ?? null;
-      if (firstId) onSelectPanel(firstId);
+      // Démo chargée : aucun panneau sélectionné, la caméra reste sur la vue
+      // d'ensemble au lieu de suivre le panneau 1.
+      onSelectPanel(null);
     } finally {
       setDemoBusy(false);
     }
