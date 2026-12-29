@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import * as THREE from 'three';
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
@@ -928,11 +929,170 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const totalMs =
           segs.reduce((sum, seg) => sum + seg.durationMs, 0) +
           transMs * Math.max(0, segs.length - 1);
+
+        // ── Chemin hors temps réel : WebCodecs + muxeur MP4 ────────────
+        // Chaque image est rendue à son instant exact (30 i/s), indépendamment
+        // de la vitesse de la machine : plus d'images perdues ni dupliquées.
+        const encodeMp4Offline = async (): Promise<Blob | null> => {
+          if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+          const bitrate = videoBitrate('mp4', resolution);
+          const candidates = ['avc1.640033', 'avc1.640028', 'avc1.4D4028', 'avc1.42001F'];
+          let chosen: string | null = null;
+          for (const c of candidates) {
+            try {
+              const res = await VideoEncoder.isConfigSupported({
+                codec: c,
+                width: outW,
+                height: outH,
+                bitrate,
+                framerate: 30
+              });
+              if (res.supported) {
+                chosen = c;
+                break;
+              }
+            } catch {
+              /* codec suivant */
+            }
+          }
+          if (!chosen) return null;
+
+          const muxer = new Muxer({
+            target: new ArrayBufferTarget(),
+            video: { codec: 'avc', width: outW, height: outH },
+            fastStart: 'in-memory'
+          });
+          let encodeError: unknown = null;
+          const encoder = new VideoEncoder({
+            output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+            error: (e) => {
+              encodeError = e;
+            }
+          });
+          encoder.configure({ codec: chosen, width: outW, height: outH, bitrate, framerate: 30 });
+
+          const fps = 30;
+          const totalFrames = Math.max(1, Math.round((totalMs / 1000) * fps));
+          const workPos = new THREE.Vector3();
+          const workTarget = new THREE.Vector3();
+          const prevEndPos = new THREE.Vector3();
+          const prevEndTarget = new THREE.Vector3();
+
+          const poseAt = (elapsed: number): number => {
+            let cursor = 0;
+            let set = false;
+            let frameFov = prevFov;
+            for (let i = 0; i < segs.length; i += 1) {
+              const seg = segs[i];
+              if (i > 0) {
+                if (elapsed < cursor + transMs && !set) {
+                  const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / transMs)));
+                  workPos.lerpVectors(prevEndPos, seg.startPos, k);
+                  const liftDist = prevEndPos.distanceTo(seg.startPos);
+                  workPos.y += Math.sin(k * Math.PI) * (liftDist > 0.6 ? Math.min(3.2, liftDist * 0.22) : 0);
+                  workTarget.lerpVectors(prevEndTarget, seg.startTarget, k);
+                  frameFov = seg.fov ?? prevFov;
+                  set = true;
+                  break;
+                }
+                cursor += transMs;
+              }
+              if (elapsed < cursor + seg.durationMs && !set) {
+                const u = Math.min(1, Math.max(0, (elapsed - cursor) / seg.durationMs));
+                seg.poseAt(u, workPos, workTarget);
+                frameFov = seg.fov ?? prevFov;
+                set = true;
+                break;
+              }
+              cursor += seg.durationMs;
+              prevEndPos.copy(seg.endPos);
+              prevEndTarget.copy(seg.endTarget);
+              workPos.copy(seg.endPos);
+              workTarget.copy(seg.endTarget);
+            }
+            if (!set) {
+              const lastSeg = segs[segs.length - 1];
+              workPos.copy(lastSeg.endPos);
+              workTarget.copy(lastSeg.endTarget);
+              frameFov = lastSeg.fov ?? prevFov;
+            }
+            return frameFov;
+          };
+
+          for (let f = 0; f < totalFrames; f += 1) {
+            if (encodeError) throw encodeError;
+            const elapsed = (f * 1000) / fps;
+            const frameFov = poseAt(elapsed);
+            camera.position.copy(workPos);
+            controls.target.copy(workTarget);
+            if (Math.abs(camera.fov - frameFov) > 0.01) {
+              camera.fov = frameFov;
+              camera.updateProjectionMatrix();
+            }
+            camera.lookAt(workTarget);
+            model.updateTextPairVisibility(camera);
+            renderer.render(scene, camera);
+
+            const frame = new VideoFrame(canvas, {
+              timestamp: Math.round((f * 1e6) / fps),
+              duration: Math.round(1e6 / fps)
+            });
+            encoder.encode(frame, { keyFrame: f % 60 === 0 });
+            frame.close();
+            while (encoder.encodeQueueSize > 6) {
+              await new Promise((r) => setTimeout(r, 4));
+            }
+            if (f % 3 === 0) {
+              onProgress?.(Math.min(1, elapsed / totalMs));
+              await new Promise((r) => setTimeout(r, 0));
+            }
+          }
+          await encoder.flush();
+          encoder.close();
+          if (encodeError) throw encodeError;
+          muxer.finalize();
+          const buffer = (muxer.target as ArrayBufferTarget).buffer;
+          if (!buffer || !buffer.byteLength) return null;
+          onProgress?.(1);
+          return new Blob([buffer], { type: 'video/mp4' });
+        };
         // Rendu WebGL à la résolution et au cadrage de sortie choisis.
         renderer.setPixelRatio(1);
         renderer.setSize(outW, outH, false);
         camera.aspect = targetAspect;
         camera.updateProjectionMatrix();
+
+        // MP4 hors temps réel : images exactes et débit maîtrisé.
+        if (format === 'mp4') {
+          try {
+            const offline = await encodeMp4Offline();
+            if (offline) {
+              stream.getTracks().forEach((t) => t.stop());
+              if (outCanvas.parentNode) outCanvas.parentNode.removeChild(outCanvas);
+              recordingRef.current = false;
+              droneRef.current = null;
+              camera.position.copy(savedPos);
+              controls.target.copy(savedTarget);
+              renderer.setPixelRatio(savedPixelRatio);
+              renderer.setSize(baseW, baseH);
+              camera.aspect = savedAspect;
+              camera.fov = prevFov;
+              camera.updateProjectionMatrix();
+              controls.enabled = true;
+              controls.update();
+              activeViewRef.current = prevActive;
+              model.setEditorOverlaysVisible(true);
+              renderer.shadowMap.autoUpdate = prevShadowAuto;
+              onProgress?.(1);
+              return offline;
+            }
+          } catch (err) {
+            console.warn(
+              "Encodage MP4 hors temps réel indisponible, repli sur l'enregistrement en direct.",
+              err
+            );
+          }
+        }
         const startTime = performance.now();
         let rafId = 0;
         recordingRef.current = true;
@@ -956,6 +1116,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
                 if (elapsed < cursor + transMs && !set) {
                   const k = ease(Math.min(1, Math.max(0, (elapsed - cursor) / transMs)));
                   workPos.lerpVectors(prevEndPos, seg.startPos, k);
+                  const liftDist = prevEndPos.distanceTo(seg.startPos);
+                  workPos.y += Math.sin(k * Math.PI) * (liftDist > 0.6 ? Math.min(3.2, liftDist * 0.22) : 0);
                   workTarget.lerpVectors(prevEndTarget, seg.startTarget, k);
                   frameFov = seg.fov ?? prevFov;
                   set = true;
@@ -1549,6 +1711,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             const t = Math.min(1, (now - tw.start) / tw.duration);
             const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+            const twDist = tw.fromPos.distanceTo(tw.toPos);
+            if (twDist > 0.6) {
+              camera.position.y += Math.sin(e * Math.PI) * Math.min(2.8, twDist * 0.2);
+            }
             controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
             if (t >= 1) justFinished = true;
           }
