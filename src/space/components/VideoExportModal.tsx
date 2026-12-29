@@ -81,6 +81,7 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   const [resolution, setResolution] = useState<VideoResolution>('1080');
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [dragId, setDragId] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, open);
 
@@ -181,6 +182,19 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
     setOrderIds(next.map((p) => p.id));
   };
 
+  // Glisser-déposer : on insère la vue tirée juste avant la vue survolée.
+  const reorderBefore = (fromId: string, beforeId: string) => {
+    if (fromId === beforeId) return;
+    const ids = orderedPlans.map((p) => p.id);
+    const from = ids.indexOf(fromId);
+    const to = ids.indexOf(beforeId);
+    if (from < 0 || to < 0) return;
+    ids.splice(from, 1);
+    ids.splice(ids.indexOf(beforeId), 0, fromId);
+    setOrderIds(ids);
+    setBlob(null);
+  };
+
   const download = (b: Blob) => {
     const url = URL.createObjectURL(b);
     const a = document.createElement('a');
@@ -263,7 +277,30 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
               {orderedPlans.map((plan, index) => {
                 const isSel = selected.has(plan.id);
                 return (
-                  <div key={plan.id} className={`mzv-plan${isSel ? ' is-on' : ''}`}>
+                  <div
+                    key={plan.id}
+                    className={`mzv-plan${isSel ? ' is-on' : ''}${dragId === plan.id ? ' is-dragging' : ''}`}
+                    draggable={!exporting}
+                    onDragStart={(e) => {
+                      setDragId(plan.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      try {
+                        e.dataTransfer.setData('text/plain', plan.id);
+                      } catch {
+                        /* ignore */
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragId || dragId === plan.id) return;
+                      e.preventDefault();
+                      reorderBefore(dragId, plan.id);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragId(null);
+                    }}
+                    onDragEnd={() => setDragId(null)}
+                  >
                     <button
                       type="button"
                       role="checkbox"

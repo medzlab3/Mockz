@@ -36,7 +36,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] P1a démo unique (en-tête masqué à vide, confirmation partout)
 - [x] P1b sauvegarde cloud, aperçu local, bibliothèque : doublons restants
 - [x] P2 modale vidéo plus simple (3 vues simples par défaut, MP4/WebM sans jargon, textes courts)
-- [ ] P2b ordre des vues au glisser-déposer
+- [x] P2b ordre des vues au glisser-déposer
 - [x] P3 nouveau projet Print vierge, exemple toujours disponible
 - [x] P4 raccourcis dupliquer, pivoter, étapes, aide `?`
 - [ ] P5 filtres masqués à zéro projet et écran mobile resserré ; miniatures réelles restantes
@@ -66,7 +66,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 ### Lot F : vue client
 - [x] C1 vues libellées, cibles 44 px
-- [ ] C2 cadrage adapté au portrait
+- [x] C2 cadrage adapté au portrait
 - [x] C3 nom du client, aide adaptée souris ou tactile
 - [x] C4 client Print : nom du projet et du client
 - [x] C5 accueil de première visite

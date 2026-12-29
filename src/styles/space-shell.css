@@ -2177,3 +2177,8 @@ p, li, blockquote, .mz-selectable {
   .ud-hero p { display: none; }
   .ud-hero .ud-new-btn { width: 100%; justify-content: center; }
 }
+
+/* Modale vidéo : glisser une vue pour changer l'ordre */
+.mzv-plan { cursor: grab; }
+.mzv-plan.is-dragging { opacity: .45; }
+.mzv-plan:active { cursor: grabbing; }
