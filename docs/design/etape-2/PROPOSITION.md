@@ -55,7 +55,7 @@ La refonte corrige ces points sans changer les données, les routes, les liens c
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│  Mockz Espace · Stand Orange · Orange Togo      ↶ ↷  ● Enregistré  Partager │
+│  Mockz Espace · Stand Salon · Client Test      ↶ ↷  ● Enregistré  Partager │
 ├──────────┬────────────────────────────────────────────┬──────────────┤
 │ 01 Espace│                                            │  Inspecteur  │
 │ 02 Habiller│            SCÈNE 3D                    │  contextuel  │
@@ -109,7 +109,7 @@ Une fois publié : « Lien prêt · version 1 », bouton **Copier le lien**, bou
 
 - Même coque, mêmes composants, mêmes états, mêmes modales, même hub Présenter.
 - Trois temps : **Pages**, **Finitions**, **Présenter**. Le temps Pages contient format, import PDF, pages et aperçu 3D ; Finitions réunit papiers, grammages, couchés, dorure, vernis, sans modale sans rôle de dialogue ; Présenter est le hub commun (lien, retours, BAT, exports).
-- Un nouveau projet Print demande **Vierge** ou **Charger un exemple**. On ne démarre plus sur quatre pages « L'Élégance » sans l'avoir choisi.
+- Un nouveau projet Print demande **Vierge** ou **Charger un exemple**. On ne démarre plus sur quatre pages « L’Invitation » sans l'avoir choisi.
 - L'en-tête tient sur une seule ligne à 1440, 1024 et 390 px. Le titre du projet est visible. Les contrôles ne passent plus sous 32 px de hauteur sur ordinateur et 44 px sur mobile.
 - Le canvas se redimensionne avec la fenêtre (observateur de taille), ce qui corrige la rotation d'écran et le redimensionnement.
 - Le moteur Print, les clés `localStorage`, les bundles `.json`, les documents cloud `projects/<id>` et les liens clients existants ne changent pas.

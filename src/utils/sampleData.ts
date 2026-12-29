@@ -55,7 +55,7 @@ export function generateSampleInvitationPages(): string[] {
     ctx.font = '600 78px "Didot", "Playfair Display", Georgia, serif';
     ctx.letterSpacing = '4px';
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText("L'ÉLÉGANCE", width / 2, 740);
+    ctx.fillText("L'INVITATION", width / 2, 740);
 
     // Date & Place
     ctx.font = '400 28px "Didot", Georgia, serif';
@@ -64,7 +64,7 @@ export function generateSampleInvitationPages(): string[] {
 
     ctx.font = '300 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('PAVILLON GABRIEL • PARIS', width / 2, 980);
+    ctx.fillText('GRANDE SALLE • 19 H 30', width / 2, 980);
 
     pages.push(canvas.toDataURL('image/jpeg', 0.94));
   }
@@ -162,7 +162,7 @@ export function generateSampleInvitationPages(): string[] {
 
     ctx.font = '400 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#64748b';
-    ctx.fillText('Contact : rsvp@galadeprestige.com • Tél : 01 42 68 00 00', width / 2, 990);
+    ctx.fillText('Contact : rsvp@votre-evenement.com • Tél : 01 23 45 67 89', width / 2, 990);
     ctx.fillText('Tenue de soirée exigée (Black Tie)', width / 2, 1050);
 
     pages.push(canvas.toDataURL('image/jpeg', 0.94));

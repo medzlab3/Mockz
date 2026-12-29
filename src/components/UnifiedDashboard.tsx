@@ -909,7 +909,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
                     type="text"
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="Ex. Stand Orange"
+                    placeholder="Ex. Stand Salon"
                     aria-label="Nom du projet"
                   />
                 </label>
@@ -919,7 +919,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
                     type="text"
                     value={form.clientName}
                     onChange={(e) => setForm({ ...form, clientName: e.target.value })}
-                    placeholder="Ex. Orange Togo"
+                    placeholder="Ex. Nom du client"
                     aria-label="Nom du client"
                   />
                 </label>

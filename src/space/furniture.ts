@@ -381,7 +381,7 @@ export function createFurnitureItem(
     ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier' || kind === 'star' || kind === 'arche'
       ? { decorAssetId: null }
       : {}),
-    ...(kind === 'sign' || kind === 'arche' ? { brandText: 'MAGGI' } : {}),
+    ...(kind === 'sign' || kind === 'arche' ? { brandText: 'MARQUE' } : {}),
     ...(kind === 'sign' || kind === 'arche' || kind === 'star'
       ? { support: true, verso: true }
       : {}),

@@ -217,7 +217,7 @@ const luminousTexCache = new Map<string, THREE.CanvasTexture>();
 
 /** Texte lumineux sur fond transparent, pour enseignes et lettrages 3D. */
 export function getLuminousTextTexture(text: string, color = '#ffc300'): THREE.CanvasTexture {
-  const clean = (text.trim() || 'MAGGI').toUpperCase().slice(0, 32);
+  const clean = (text.trim() || 'MARQUE').toUpperCase().slice(0, 32);
   const key = `${clean}|${color}`;
   const cached = luminousTexCache.get(key);
   if (cached) return cached;

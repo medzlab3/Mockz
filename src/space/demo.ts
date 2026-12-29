@@ -42,7 +42,7 @@ const hero = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" widt
   <circle cx="400" cy="340" r="160" fill="#fff6e2"/>
   <text x="400" y="322" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="92" fill="#c8102e">VOTRE</text>
   <text x="400" y="408" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="92" fill="#c8102e">MARQUE</text>
-  <text x="400" y="690" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="52" fill="#fff6e2">Village gourmand</text>
+  <text x="400" y="690" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="52" fill="#fff6e2">Votre événement</text>
   <text x="400" y="742" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="600" font-size="26" letter-spacing="6" fill="#ffd95e">DEPUIS 1998</text>
 </svg>`;
 

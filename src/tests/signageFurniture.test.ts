@@ -6,7 +6,7 @@ import {
   furnitureLimits
 } from '../space/furniture';
 
-describe('éléments Maggi et mobilier complémentaire', () => {
+describe('éléments scénographiques et mobilier complémentaire', () => {
   it('expose Buffet, Barrière avec visuels, Lettrage lumineux, Arche d’entrée et Logo lumineux', () => {
     for (const kind of ['buffet', 'barrier', 'sign', 'arche', 'star'] as const) {
       expect(FURNITURE_SPECS[kind]).toBeTruthy();
@@ -21,11 +21,11 @@ describe('éléments Maggi et mobilier complémentaire', () => {
     expect(logo.decorAssetId).toBeNull();
   });
 
-  it('crée un lettrage et une arche avec le texte MAGGI par défaut', () => {
+  it('crée un lettrage et une arche avec le texte MARQUE par défaut', () => {
     const sign = createFurnitureItem('sign', 's1', 0, 0, 0);
     const arche = createFurnitureItem('arche', 'a1', 0, 0, 0);
-    expect(sign.brandText).toBe('MAGGI');
-    expect(arche.brandText).toBe('MAGGI');
+    expect(sign.brandText).toBe('MARQUE');
+    expect(arche.brandText).toBe('MARQUE');
     expect(sign.decorAssetId).toBeUndefined();
     expect(arche.width).toBeGreaterThan(2);
     expect(arche.height).toBeGreaterThan(3);

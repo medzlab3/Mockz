@@ -4,7 +4,7 @@ import { getExtrudedTextAssets } from '../space/scene/extrudedText';
 
 describe('texte 3D extrudé', () => {
   it('produit un volume fermé aux dimensions demandées', () => {
-    const assets = getExtrudedTextAssets('MAGGI', {
+    const assets = getExtrudedTextAssets('MARQUE', {
       width: 2,
       height: 0.6,
       color: '#ffc300',

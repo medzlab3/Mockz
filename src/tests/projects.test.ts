@@ -62,24 +62,24 @@ beforeEach(() => {
 
 describe('multi-projets locaux (Mes projets)', () => {
   it('crée, liste, renomme, duplique et supprime des projets isolés', () => {
-    const a = createSpaceProject('Stand Orange', 'Orange Togo');
+    const a = createSpaceProject('Stand Salon', 'Client Test');
     const b = createSpaceProject('Salon Beauté', 'Belle Co');
     expect(a.id).not.toBe(b.id);
     let list = listSpaceProjects();
     expect(list).toHaveLength(2);
-    expect(list.map((p) => p.name)).toEqual(expect.arrayContaining(['Stand Orange', 'Salon Beauté']));
-    expect(list.find((p) => p.id === a.id)?.clientName).toBe('Orange Togo');
+    expect(list.map((p) => p.name)).toEqual(expect.arrayContaining(['Stand Salon', 'Salon Beauté']));
+    expect(list.find((p) => p.id === a.id)?.clientName).toBe('Client Test');
 
-    renameSpaceProject(a.id, 'Stand Orange — v2');
+    renameSpaceProject(a.id, 'Stand Salon — v2');
     updateSpaceProjectClient(a.id, 'Orange');
-    expect(loadDraft(a.id)?.name).toBe('Stand Orange — v2');
+    expect(loadDraft(a.id)?.name).toBe('Stand Salon — v2');
     expect(loadDraft(a.id)?.clientName).toBe('Orange');
 
     const copyId = duplicateSpaceProject(a.id);
     expect(copyId).toBeTruthy();
     expect(copyId).not.toBe(a.id);
     const copy = loadDraft(copyId!);
-    expect(copy?.name).toBe('Stand Orange — v2 (copie)');
+    expect(copy?.name).toBe('Stand Salon — v2 (copie)');
     expect(copy?.share).toBeUndefined();
     expect(copy?.clientName).toBe('Orange');
 

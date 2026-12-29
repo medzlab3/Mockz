@@ -4,7 +4,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 ## Point de retour
 
-- Branche de départ : `feat/plan-2d-maggi`, commit `d3b05d0`.
+- Branche de départ : branche de plan 2D, commit `d3b05d0`.
 - Tag local : `retour/avant-montee-en-gamme` → `d3b05d0`.
 - Branche de travail : `refonte/montee-en-gamme` (poussée sur `origin`). Dernier état : voir `git log` sur la branche.
 
@@ -78,6 +78,10 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] G4 Print : l'indicateur « synchronisation… » ne reste plus bloqué hors ligne (`try/finally`)
 - [x] G5 vue client : plein écran à 44 px sur mobile
 - [x] G6 balayage automatisé 1440 / 1024 / 390 / 360 px : tableau de bord, 4 étapes Espace, modales (aide, bibliothèque, partage, vidéo, image, plan 2D), studio Print et ses modales, espace cloud, aperçu client — 0 débordement de page, 0 texte hors bouton, 0 conteneur coupé, noms très longs tronqués proprement, aucun groupe de boutons hétérogène
+- [x] G7 parcours POV : le contrôle « Regard » (Auto / Panneau / Point) occupe toute la largeur et les champs s'empilent — plus de chevauchement ni de bouton coupé (vérifié 1440, 1024, 390)
+- [x] G8 Plan 2D mobile : la note sous le plan ne passe plus sous le panneau latéral (lignes de grille en `max-content`, défilement du corps)
+- [x] G9 nommage neutre : marque par défaut « MARQUE » (lettrage, arche, logo lumineux), démo « Votre événement », placeholders et exemples sans nom de client, exemple d'invitation Print neutre, `signageFurniture.test.ts`, document client retiré et références nettoyées
+- [x] G10 audit profond des états sélectionnés : sections Espace dépliées, panneau sélectionné et ses volets, 8 types d'éléments et leurs options, point de parcours et ses 3 cibles, Plan 2D à 1440 et 390 — aucun débordement
 
 ## Commits
 
@@ -93,6 +97,6 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 ## Recette
 
 - Ancien lien client Espace `s=4d62SWiXqCnMzKEm` rouvert à 390 px après la montée en gamme : version 2, commentaire, BAT, vues libellées à 44 px, accueil de première visite, dock complet, aucune erreur console.
-- Ancien projet Print « Livret Ramadan » : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
+- Ancien projet Print d'exemple : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
 - Deuxième passe nouvel utilisateur (stockage et IndexedDB vidés, 1440 et 390 px) : tableau de bord vide sans filtres, création Espace puis Print, « Habiller les murs » (15 panneaux), démo, ajout d'élément, Plan 2D (portes et panneaux), hub Présenter, modales image / lien / vidéo / Papiers / Partager / Commentaires (rôle, focus, Échap), export HD, renommage, recherche, duplication, suppression, aperçu client local avec accueil de première visite une seule fois, miniatures réelles ; aucune erreur console.
 - Plein écran de la vue client : cible tactile portée à 44 px sur mobile (dernière cible sous 44 px mesurée).

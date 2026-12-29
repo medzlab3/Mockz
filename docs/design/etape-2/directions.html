@@ -817,9 +817,9 @@ svg { display: block; }
           <span class="product">Espace</span>
         </div>
         <div class="proj">
-          <span class="proj-name">Stand Orange</span>
+          <span class="proj-name">Stand Salon</span>
           <span class="proj-sep" aria-hidden="true">·</span>
-          <span class="proj-meta">Orange Togo · 24 m²</span>
+          <span class="proj-meta">Client Test · 24 m²</span>
         </div>
         <div class="top-actions">
           <div class="hist">
@@ -1026,7 +1026,7 @@ function buildScene() {
   // petit présentoir bas à gauche
   s += box(0.95, 1.38, 1.55, 1.98, 0.55, '#d7b17a', '#5a3c25', '#3c2819');
 
-  return `<svg viewBox="0 0 900 650" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Stand Orange en 3D isométrique">${s}</svg>`;
+  return `<svg viewBox="0 0 900 650" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Stand Salon en 3D isométrique">${s}</svg>`;
 }
 $('#sceneHost').innerHTML = buildScene();
 
@@ -1040,7 +1040,7 @@ const STEP_META = {
   espace: { eyebrow: 'Espace · configuration', title: 'Espace & entrées', sub: 'Rectangle · 24 m² · 6 × 4 m', tag: '' },
   habiller: { eyebrow: 'Habiller · Panneau 3', title: 'Panneau 3', sub: 'Fond · 158 × 105 cm', tag: 'Panneau 3 · 158 × 105' },
   amenager: { eyebrow: 'Aménager · Bibliothèque', title: 'Ajouter un élément', sub: '19 éléments · mobilier, stand, déco', tag: '' },
-  presenter: { eyebrow: 'Présenter · Version 1', title: 'Partager et exporter', sub: 'Stand Orange · Orange Togo', tag: '' }
+  presenter: { eyebrow: 'Présenter · Version 1', title: 'Partager et exporter', sub: 'Stand Salon · Client Test', tag: '' }
 };
 
 function panelMeta(n) {
@@ -1202,7 +1202,7 @@ function templatePresenter() {
   <div class="outcomes">
     <button type="button" class="outcome primary-outcome" data-act="publish">
       <span class="outcome-ico" aria-hidden="true">${I.link}</span>
-      <span class="outcome-txt"><strong>Envoyer un lien</strong><span>Publier la version 1 pour Orange Togo</span></span>
+      <span class="outcome-txt"><strong>Envoyer un lien</strong><span>Publier la version 1 pour Client Test</span></span>
       ${I.arrow}
     </button>
     <button type="button" class="outcome" data-act="export-png">

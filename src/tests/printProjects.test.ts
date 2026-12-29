@@ -77,11 +77,11 @@ const pagesFixture = (): PageSlot[] =>
 
 describe('multi-projets Mockz Print', () => {
   it('crée, écrit, liste, renomme, duplique et supprime un projet Print', () => {
-    const meta = createPrintProject('Livret Orange', 'Orange Togo');
-    expect(meta.name).toBe('Livret Orange');
+    const meta = createPrintProject('Livret Test', 'Client Test');
+    expect(meta.name).toBe('Livret Test');
     let list = listPrintProjects();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ id: meta.id, name: 'Livret Orange', clientName: 'Orange Togo' });
+    expect(list[0]).toMatchObject({ id: meta.id, name: 'Livret Test', clientName: 'Client Test' });
 
     writePrintProjectLocal(meta.id, {
       settings: SETTINGS,
@@ -116,13 +116,13 @@ describe('multi-projets Mockz Print', () => {
     expect(list.find((p) => p.id === meta.id)?.commentsCount).toBe(1);
     expect(list.find((p) => p.id === meta.id)?.batApproved).toBe(true);
 
-    renamePrintProject(meta.id, 'Livret Orange — v2', 'Orange');
-    expect(loadPrintMeta(meta.id).name).toBe('Livret Orange — v2');
+    renamePrintProject(meta.id, 'Livret Test — v2', 'Orange');
+    expect(loadPrintMeta(meta.id).name).toBe('Livret Test — v2');
 
     const copyId = duplicatePrintProject(meta.id);
     expect(copyId).toBeTruthy();
     const copy = readPrintProject(copyId!);
-    expect(loadPrintMeta(copyId!).name).toBe('Livret Orange — v2 (copie)');
+    expect(loadPrintMeta(copyId!).name).toBe('Livret Test — v2 (copie)');
     expect(copy?.pages).toHaveLength(4);
     expect(copy?.comments).toEqual([]);
     expect(copy?.batApproval).toBeNull();

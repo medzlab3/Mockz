@@ -916,7 +916,7 @@ export const ProjectsDashboard: React.FC = () => {
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Ex. Stand Orange · Salon de Lomé"
+                  placeholder="Ex. Stand Salon · Foire annuelle"
                   maxLength={80}
                   autoFocus
                   aria-label="Nom du projet"
@@ -931,7 +931,7 @@ export const ProjectsDashboard: React.FC = () => {
                   type="text"
                   value={form.clientName}
                   onChange={(e) => setForm({ ...form, clientName: e.target.value })}
-                  placeholder="Ex. Orange Togo"
+                  placeholder="Ex. Nom du client"
                   maxLength={80}
                   aria-label="Nom du client"
                   className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/60 px-3 py-2.5 text-sm text-dark-50 outline-none transition-colors placeholder:text-dark-500 focus:border-gold-400/50"

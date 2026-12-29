@@ -1705,7 +1705,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       type="text"
                       value={door.sign}
                       maxLength={42}
-                      placeholder="Ex. VILLAGE MAGGI"
+                      placeholder="Ex. VOTRE MARQUE"
                       onChange={(e) => onDoor({ sign: e.target.value })}
                       className="mt-2 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-[13px] font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-400 focus:border-gold-400/60"
                     />

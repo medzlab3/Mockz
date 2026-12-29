@@ -2120,7 +2120,7 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   .p2d-title h2 { font-size: 24px; }
   .p2d-title p { font-size: 10px; }
   .p2d-toolbar { padding: 8px 14px; }
-  .p2d-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .p2d-body { grid-template-columns: 1fr; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
   .p2d-canvas-wrap { overflow: visible; padding: 10px 12px 6px; }
   .p2d-side { overflow: visible; border-left: 0; border-top: 1px solid var(--mz-line); padding: 12px; }
   .p2d-meta { margin-left: 0; }

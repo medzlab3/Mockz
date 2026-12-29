@@ -690,7 +690,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   : selectedFurniture.kind === 'barrier'
                     ? 'Barrière avec visuels'
                     : selectedFurniture.kind === 'sign' || selectedFurniture.kind === 'arche'
-                      ? `Lettrage « ${selectedFurniture.brandText || 'MAGGI'} »`
+                      ? `Lettrage « ${selectedFurniture.brandText || 'MARQUE'} »`
                       : FURNITURE_SPECS[selectedFurniture.kind].label;
 
   return (
@@ -1012,7 +1012,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   <input
                     type="text"
                     aria-label="Texte du lettrage lumineux"
-                    value={selectedFurniture.brandText ?? 'MAGGI'}
+                    value={selectedFurniture.brandText ?? 'MARQUE'}
                     maxLength={24}
                     onChange={(e) =>
                       updateFurniture(selectedFurniture.id, { brandText: e.target.value })
@@ -1169,7 +1169,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     <input
                       type="text"
                       aria-label="Texte du sommet de l’arche"
-                      value={selectedFurniture.brandText ?? 'MAGGI'}
+                      value={selectedFurniture.brandText ?? 'MARQUE'}
                       maxLength={24}
                       onChange={(e) =>
                         updateFurniture(selectedFurniture.id, { brandText: e.target.value })

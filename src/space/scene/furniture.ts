@@ -1477,7 +1477,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
 
       const zTop = d * 0.42;
       if (topMode === 'text') {
-        const txt = item.brandText ?? 'MAGGI';
+        const txt = item.brandText ?? 'MARQUE';
         if (txt.trim()) {
           const letterY = h - letterH / 2 - 0.02;
           addLuminousText(

@@ -764,20 +764,18 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               </span>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-              <div className="col-span-2">
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-dark-400">Libellé (optionnel)</span>
-                  <input
-                    type="text"
-                    value={selectedWp.label ?? ''}
-                    maxLength={32}
-                    placeholder={`Point ${selectedIndex + 1}`}
-                    onChange={(e) => patchSelected({ label: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
-                  />
-                </label>
-              </div>
+            <div className="mt-2.5 flex flex-col gap-2.5">
+              <label className="block">
+                <span className="text-[10px] font-semibold text-dark-400">Libellé (optionnel)</span>
+                <input
+                  type="text"
+                  value={selectedWp.label ?? ''}
+                  maxLength={32}
+                  placeholder={`Point ${selectedIndex + 1}`}
+                  onChange={(e) => patchSelected({ label: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+                />
+              </label>
               <NumberField
                 label="Pause sur ce point"
                 value={selectedWp.pauseMs / 1000}
@@ -787,9 +785,9 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                 unit="s"
                 decimals={1}
               />
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] font-semibold text-dark-400">Regard</span>
-                <div className="mt-1.5 grid grid-cols-3 gap-1">
+                <div className="mt-1.5 flex flex-wrap gap-1">
                   {(
                     [
                       ['auto', 'Auto', true],
@@ -827,7 +825,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                               });
                           }}
                           aria-pressed={active}
-                          className={`rounded-lg border px-1.5 py-1.5 text-[10px] font-semibold transition-colors ${
+                          className={`min-w-0 flex-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition-colors ${
                             active
                               ? 'border-gold-400/60 bg-gold-400/15 text-gold-400'
                               : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'

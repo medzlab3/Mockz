@@ -1,6 +1,6 @@
 # Mockz : audit complet (29 décembre 2026)
 
-État audité : branche `feat/plan-2d-maggi`, commit `d3b05d0`, serveur Vite local, navigateur Chromium neuf (aucune donnée), puis projets créés comme un nouvel utilisateur. Ancien lien client testé : `?app=space&view=client&s=4d62SWiXqCnMzKEm` (version 2, un commentaire résolu, BAT v1).
+État audité : branche de plan 2D, commit `d3b05d0`, serveur Vite local, navigateur Chromium neuf (aucune donnée), puis projets créés comme un nouvel utilisateur. Ancien lien client testé : `?app=space&view=client&s=4d62SWiXqCnMzKEm` (version 2, un commentaire résolu, BAT v1).
 
 Captures : `captures/avant/`. Mesures faites dans le DOM (tailles de cibles, débordements, focus) et sur les fichiers exportés (`sips`, `ffprobe`, `ffmpeg`).
 
@@ -60,7 +60,7 @@ Classement : **B** bloquant (livrable ou fonction cassée), **I** important (fri
 |---|---|---|
 | P1 | I | Doublons visibles en même temps : « Démo » (en-tête et état vide d'Habiller), « Sauvegarde cloud » (barre et bandeau), Aperçu, Bibliothèque et Partager (barre et hub Présenter), « Actualiser » (icône et bouton, client Print). |
 | P2 | I | Modale vidéo : les 7 vues sont cochées par défaut (≈ 67 s), jargon « H.264 / VP9 », flèches d'ordre de 22 × 17 px, trois paragraphes d'explication. |
-| P3 | I | Nouveau projet Print pré-rempli avec l'exemple « L'Élégance, soirée de gala » au lieu de pages vierges. |
+| P3 | I | Nouveau projet Print pré-rempli avec l'exemple de gala au lieu de pages vierges. |
 | P4 | I | Raccourcis absents : dupliquer, pivoter, aide des raccourcis, changer d'étape. |
 | P5 | I | Tableau de bord : aperçus peu parlants (plan abstrait, faux livret) ; sur mobile les projets commencent sous la ligne de flottaison ; filtres et recherche affichés à zéro projet. |
 | P6 | I | Plan 2D : ni portes ni panneaux muraux dessinés, alors que le plan du parcours les montre. |

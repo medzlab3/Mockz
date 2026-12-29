@@ -24,7 +24,7 @@ function getFont(): ReturnType<FontLoader['parse']> {
 function cleanText(text: string | undefined): string {
   const font = getFont();
   const glyphs = font.data.glyphs;
-  const raw = (text?.trim() || 'MAGGI').toUpperCase().slice(0, 40);
+  const raw = (text?.trim() || 'MARQUE').toUpperCase().slice(0, 40);
   let out = '';
   for (const ch of raw) {
     if (ch === ' ' || glyphs[ch]) {
@@ -35,7 +35,7 @@ function cleanText(text: string | undefined): string {
     const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (glyphs[base]) out += base;
   }
-  return out.trim() || 'MAGGI';
+  return out.trim() || 'MARQUE';
 }
 
 interface CachedGeometry {
