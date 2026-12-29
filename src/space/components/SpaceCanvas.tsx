@@ -50,7 +50,15 @@ import { ensureImagesLoaded } from '../scene/textures';
 
 export interface SpaceCanvasHandle {
   setView: (kind: ViewKind, animate?: boolean) => void;
-  exportImage: (format?: 'png' | 'jpeg') => string | null;
+  /**
+   * Rendu de la vue courante. Sans largeur/hauteur : taille du canvas affiché.
+   * Avec width/height : rendu haute définition hors écran (suréchantillonné
+   * jusqu'à 2×), cadrage adapté au format, sans aucune aide d'édition.
+   */
+  exportImage: (
+    format?: 'png' | 'jpeg',
+    opts?: { width?: number; height?: number }
+  ) => string | null;
   /** Pose courante de la caméra (pour enregistrer une vue). */
   getCameraPose: () => {
     position: [number, number, number];
@@ -1149,18 +1157,78 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       ref,
       () => ({
         setView: (kind, animate = true) => applyView(kind, animate),
-        exportImage: (format = 'png') => {
+        exportImage: (format = 'png', opts) => {
           const renderer = rendererRef.current;
           const scene = sceneRef.current;
           const camera = cameraRef.current;
           const model = modelRef.current;
           if (!renderer || !scene || !camera) return null;
-          // Les numéros de panneaux sont une aide d'édition : jamais dans l'export
+          const canvas = renderer.domElement;
+          const container = containerRef.current;
+          const baseW = container?.clientWidth || canvas.clientWidth || 640;
+          const baseH = container?.clientHeight || canvas.clientHeight || 420;
+
+          // Sans dimensions : taille affichée (comportement d'origine).
+          const outW = Math.max(64, Math.round(opts?.width || canvas.width));
+          const outH = Math.max(64, Math.round(opts?.height || canvas.height));
+
+          const savedPR = renderer.getPixelRatio();
+          const savedAspect = camera.aspect;
+          const savedFov = camera.fov;
+
+          // Les aides d'édition (numéros, contours, épingles) ne sont jamais
+          // dans le livrable.
           model?.setEditorOverlaysVisible(false);
+
+          // Cadrage : on garde la couverture horizontale de l'écran quand le
+          // format de sortie est plus étroit (portrait, carré).
+          const targetAspect = outW / outH;
+          camera.aspect = targetAspect;
+          if (targetAspect < savedAspect) {
+            const halfH = Math.tan((savedFov * Math.PI) / 360) * savedAspect;
+            const newFov = (Math.atan(halfH / targetAspect) * 360) / Math.PI;
+            camera.fov = Math.min(95, newFov);
+          }
+          camera.updateProjectionMatrix();
+
+          // Suréchantillonnage 2× pour un anticrénelage net jusqu'à ~2K.
+          const ss = outW <= 2200 && outH <= 2200 ? 2 : 1;
+          renderer.setPixelRatio(1);
+          renderer.setSize(outW * ss, outH * ss, false);
           model?.updateTextPairVisibility(camera);
           renderer.render(scene, camera);
-          const url = renderer.domElement.toDataURL(`image/${format}`, 0.95);
+
+          let url: string | null = null;
+          const mime = `image/${format === 'jpeg' ? 'jpeg' : 'png'}`;
+          if (ss > 1) {
+            const out = document.createElement('canvas');
+            out.width = outW;
+            out.height = outH;
+            const ctx = out.getContext('2d');
+            if (ctx) {
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(canvas, 0, 0, outW, outH);
+              url = out.toDataURL(mime, 0.95);
+            }
+          }
+          if (!url) {
+            // Repli : rendu à la taille exacte demandée.
+            if (ss > 1) {
+              renderer.setSize(outW, outH, false);
+              renderer.render(scene, camera);
+            }
+            url = canvas.toDataURL(mime, 0.95);
+          }
+
+          // Restauration de l'affichage.
+          renderer.setPixelRatio(savedPR);
+          renderer.setSize(baseW, baseH);
+          camera.aspect = savedAspect;
+          camera.fov = savedFov;
+          camera.updateProjectionMatrix();
           model?.setEditorOverlaysVisible(true);
+          renderer.render(scene, camera);
           return url;
         },
         getCameraPose: () => {

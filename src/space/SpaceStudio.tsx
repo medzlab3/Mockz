@@ -41,6 +41,7 @@ import {
 } from './types';
 import { SpaceShareModal } from './components/SpaceShareModal';
 import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
+import { ImageExportModal } from './components/ImageExportModal';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
 import { FlightSettings } from './components/FlightSettings';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
@@ -105,6 +106,7 @@ export const SpaceStudio: React.FC = () => {
   const [feedbackComments, setFeedbackComments] = useState<SpaceComment[]>([]);
   const [selectedElements, setSelectedElements] = useState<SelectedElement[]>([]);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [imageOpen, setImageOpen] = useState(false);
   const [flightPanelOpen, setFlightPanelOpen] = useState(false);
   const [followSelection, setFollowSelection] = useState(true);
   const [activeSpaceId, setActiveSpaceId] = useState<string>('main');
@@ -306,22 +308,26 @@ export const SpaceStudio: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [tourState, handleStopTour]);
 
-  const handleExport = useCallback(() => {
-    const dataUrl = canvasRef.current?.exportImage('png');
-    if (!dataUrl) return;
-    const slug = (project.name || 'vue')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .toLowerCase()
-      .slice(0, 40);
-    const link = document.createElement('a');
-    link.download = `mockz-espace-${slug || 'vue'}.png`;
-    link.href = dataUrl;
-    link.click();
-    showToast('Rendu PNG exporté');
-  }, [project.name, showToast]);
+  const handleExportImage = useCallback(
+    ({ width, height }: { width: number; height: number }) => {
+      const dataUrl = canvasRef.current?.exportImage('png', { width, height });
+      if (!dataUrl) return false;
+      const slug = (project.name || 'vue')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase()
+        .slice(0, 40);
+      const link = document.createElement('a');
+      link.download = `mockz-espace-${slug || 'vue'}-${width}x${height}.png`;
+      link.href = dataUrl;
+      link.click();
+      showToast(`Image ${width} × ${height} px exportée`);
+      return true;
+    },
+    [project.name, showToast]
+  );
 
   const handleSelectPanel = useCallback((id: string | null) => {
     setSelectedPanelId(id);
@@ -1119,7 +1125,7 @@ export const SpaceStudio: React.FC = () => {
                   onApplyView={handleApplySavedView}
                   onShare={() => setShareOpen(true)}
                   onPreview={handlePreviewClient}
-                  onExportPng={handleExport}
+                  onExportPng={() => setImageOpen(true)}
                   onExportVideo={() => setVideoOpen(true)}
                   onOpenLibrary={() => setLibraryOpen(true)}
                 />
@@ -1180,6 +1186,12 @@ export const SpaceStudio: React.FC = () => {
         plans={videoPlans}
         onClose={() => setVideoOpen(false)}
         onExport={handleExportVideo}
+      />
+
+      <ImageExportModal
+        open={imageOpen}
+        onClose={() => setImageOpen(false)}
+        onExport={handleExportImage}
       />
     </div>
   );

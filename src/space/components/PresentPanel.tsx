@@ -71,7 +71,7 @@ export const PresentPanel: React.FC<PresentPanelProps> = ({
           </span>
           <span className="mz-outcome-txt">
             <strong>Exporter une image</strong>
-            <span>PNG de la vue en cours, sans numéros de panneaux</span>
+            <span>Haute définition, prête à envoyer : paysage, carré, portrait ou story</span>
           </span>
           <ArrowRight className="mz-outcome-arrow" aria-hidden="true" />
         </button>
