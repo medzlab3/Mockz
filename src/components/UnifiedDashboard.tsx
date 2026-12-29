@@ -560,15 +560,6 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
           <span className="mz-product">Mes projets</span>
         </div>
         <span className="ud-top-spacer" />
-        <button
-          type="button"
-          className="ud-cloud-btn"
-          onClick={() => setWorkspaceOpen(true)}
-          title="Espace de travail cloud"
-        >
-          <Cloud aria-hidden="true" />
-          <span>Sauvegarde cloud</span>
-        </button>
       </header>
 
       <div className="ud-wrap">

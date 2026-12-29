@@ -6,6 +6,7 @@ import {
   Eye,
   FolderOpen,
   Images,
+  Keyboard,
   Loader2,
   Redo2,
   Share2,
@@ -42,6 +43,8 @@ import {
 import { SpaceShareModal } from './components/SpaceShareModal';
 import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
 import { ImageExportModal } from './components/ImageExportModal';
+import { useModalFocus } from '../utils/useModalFocus';
+import { makeId } from './utils/format';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
 import { FlightSettings } from './components/FlightSettings';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
@@ -107,6 +110,7 @@ export const SpaceStudio: React.FC = () => {
   const [selectedElements, setSelectedElements] = useState<SelectedElement[]>([]);
   const [videoOpen, setVideoOpen] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [flightPanelOpen, setFlightPanelOpen] = useState(false);
   const [followSelection, setFollowSelection] = useState(true);
   const [activeSpaceId, setActiveSpaceId] = useState<string>('main');
@@ -328,6 +332,90 @@ export const SpaceStudio: React.FC = () => {
     },
     [project.name, showToast]
   );
+
+  // ── Raccourcis d'édition : dupliquer (⌘D) et pivoter (R) la sélection ──
+  const duplicateSelectedElements = useCallback(() => {
+    if (selectedElements.length === 0) return;
+    const ids = new Set(selectedElements.map((el) => el.id));
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const dupFurniture = (project.furniture ?? [])
+      .filter((f) => ids.has(f.id))
+      .map((f) => ({ ...f, id: makeId('fur'), x: round(f.x + 0.4), z: round(f.z + 0.4) }));
+    const dupFree = (project.freePanels ?? [])
+      .filter((f) => ids.has(f.id))
+      .map((f) => ({ ...f, id: makeId('fpl'), x: round(f.x + 0.4), z: round(f.z + 0.4) }));
+    if (dupFurniture.length === 0 && dupFree.length === 0) return;
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: [...(prev.furniture ?? []), ...dupFurniture],
+      freePanels: [...(prev.freePanels ?? []), ...dupFree]
+    }));
+    setSelectedElements([
+      ...dupFurniture.map((f) => ({ type: 'furniture' as const, id: f.id })),
+      ...dupFree.map((f) => ({ type: 'freePanel' as const, id: f.id }))
+    ]);
+  }, [selectedElements, project.furniture, project.freePanels, mutateProject]);
+
+  const rotateSelectedElements = useCallback(() => {
+    if (selectedElements.length === 0) return;
+    const ids = new Set(selectedElements.map((el) => el.id));
+    const turn = (r: number) => (r + Math.PI / 2) % (Math.PI * 2);
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) =>
+        ids.has(f.id) ? { ...f, rotation: turn(f.rotation) } : f
+      ),
+      freePanels: (prev.freePanels ?? []).map((f) =>
+        ids.has(f.id) ? { ...f, rotation: turn(f.rotation) } : f
+      )
+    }));
+  }, [selectedElements, mutateProject]);
+
+  const helpRef = useRef<HTMLDivElement>(null);
+  useModalFocus(helpRef, helpOpen, { onEscape: () => setHelpOpen(false) });
+
+  // Raccourcis généraux : étapes (1 à 4), aide (?), dupliquer (⌘D), pivoter (R).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (tourState) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (e.key === '?' && !mod) {
+        e.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'd') {
+        if (selectedElements.length === 0) return;
+        e.preventDefault();
+        duplicateSelectedElements();
+        return;
+      }
+      if (!mod && !e.altKey && e.key.toLowerCase() === 'r') {
+        if (selectedElements.length === 0) return;
+        e.preventDefault();
+        rotateSelectedElements();
+        return;
+      }
+      if (!mod && !e.altKey && !e.shiftKey && ['1', '2', '3', '4'].includes(e.key)) {
+        const item = STUDIO_STEPS[Number(e.key) - 1];
+        if (item) {
+          e.preventDefault();
+          setStep(item.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tourState, selectedElements, duplicateSelectedElements, rotateSelectedElements]);
 
   const handleSelectPanel = useCallback((id: string | null) => {
     setSelectedPanelId(id);
@@ -835,32 +923,47 @@ export const SpaceStudio: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setLibraryOpen(true)}
+            onClick={() => setHelpOpen(true)}
             className="mz-icon-btn mz-hide-sm"
-            title="Bibliothèque de visuels"
-            aria-label="Bibliothèque de visuels"
+            title="Raccourcis clavier"
+            aria-label="Raccourcis clavier"
           >
-            <Images aria-hidden="true" />
+            <Keyboard aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={handlePreviewClient}
-            title="Aperçu client du brouillon, sans publier"
-            aria-label="Aperçu client du brouillon"
-            className="mz-icon-btn mz-hide-sm"
-          >
-            <Eye aria-hidden="true" />
-          </button>
+          {/* À l'étape Présenter, le hub porte déjà ces trois actions :
+              la barre ne les répète pas. */}
+          {step !== 'presenter' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setLibraryOpen(true)}
+                className="mz-icon-btn mz-hide-sm"
+                title="Bibliothèque de visuels"
+                aria-label="Bibliothèque de visuels"
+              >
+                <Images aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={handlePreviewClient}
+                title="Aperçu client du brouillon, sans publier"
+                aria-label="Aperçu client du brouillon"
+                className="mz-icon-btn mz-hide-sm"
+              >
+                <Eye aria-hidden="true" />
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            title="Publier et partager le lien client"
-            className="mz-primary"
-          >
-            <Share2 aria-hidden="true" />
-            Partager
-          </button>
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                title="Publier et partager le lien client"
+                className="mz-primary"
+              >
+                <Share2 aria-hidden="true" />
+                Partager
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -1165,6 +1268,91 @@ export const SpaceStudio: React.FC = () => {
                 removeAsset={removeAsset}
                 selectedPanelId={selectedPanelId}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {helpOpen && (
+        <div
+          className="mz-modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setHelpOpen(false);
+          }}
+        >
+          <div
+            ref={helpRef}
+            className="mz-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mz-help-title"
+            style={{ maxWidth: 460 }}
+          >
+            <button
+              type="button"
+              className="mz-icon-btn mz-modal-close"
+              aria-label="Fermer l’aide"
+              onClick={() => setHelpOpen(false)}
+            >
+              <X aria-hidden="true" />
+            </button>
+            <div className="mz-modal-body">
+              <span className="mz-eyebrow">Aide</span>
+              <h2
+                id="mz-help-title"
+                style={{
+                  margin: '6px 0 12px',
+                  fontFamily: 'var(--mz-serif)',
+                  fontWeight: 500,
+                  fontSize: 24,
+                  color: 'var(--mz-ink)'
+                }}
+              >
+                Raccourcis clavier
+              </h2>
+              <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 8 }}>
+                {[
+                  ['Flèches', 'déplacer l’élément sélectionné de 10 cm'],
+                  ['Maj + flèches', 'déplacer de 50 cm'],
+                  ['R', 'pivoter la sélection d’un quart de tour'],
+                  ['⌘D', 'dupliquer la sélection'],
+                  ['F', 'cadrer la sélection'],
+                  ['Suppr', 'retirer la sélection'],
+                  ['⌘Z', 'annuler'],
+                  ['1 à 4', 'changer d’étape'],
+                  ['Échap', 'quitter la vue ou la sélection'],
+                  ['?', 'afficher cette aide']
+                ].map(([key, label]) => (
+                  <li
+                    key={key}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 12,
+                      fontSize: 11.5,
+                      color: 'var(--mz-muted)'
+                    }}
+                  >
+                    <kbd
+                      style={{
+                        flex: 'none',
+                        minWidth: 88,
+                        padding: '3px 8px',
+                        borderRadius: 8,
+                        border: '1px solid var(--mz-line-strong)',
+                        background: 'var(--mz-well)',
+                        fontFamily: 'var(--mz-mono)',
+                        fontSize: 10.5,
+                        color: 'var(--mz-ink)',
+                        textAlign: 'center'
+                      }}
+                    >
+                      {key}
+                    </kbd>
+                    <span>{label}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
