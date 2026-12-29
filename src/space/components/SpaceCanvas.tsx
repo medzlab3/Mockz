@@ -199,10 +199,15 @@ interface AmbienceConfig {
 }
 
 const AMBIENCE: Record<Ambience, AmbienceConfig> = {
-  studio: { background: 0x12100b, exposure: 0.93, hemi: 0.34, key: 1.7, fill: 0.55, env: 0.35 },
-  gallery: { background: 0x0d0c0a, exposure: 0.88, hemi: 0.24, key: 1.25, fill: 0.4, env: 0.25 },
-  night: { background: 0x050403, exposure: 0.78, hemi: 0.14, key: 0.85, fill: 0.22, env: 0.16 }
+  studio: { background: 0x16120d, exposure: 1.0, hemi: 0.3, key: 2.05, fill: 0.5, env: 0.42 },
+  gallery: { background: 0x0f0d0b, exposure: 0.92, hemi: 0.22, key: 1.45, fill: 0.38, env: 0.3 },
+  night: { background: 0x050403, exposure: 0.8, hemi: 0.14, key: 0.9, fill: 0.22, env: 0.16 }
 };
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const FOV = 45;
 
@@ -252,6 +257,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const keyRef = useRef<THREE.DirectionalLight | null>(null);
     const fillRef = useRef<THREE.DirectionalLight | null>(null);
     const tweenRef = useRef<CameraTween | null>(null);
+    /** Rendu à la demande : la scène n'est redessinée que si elle a changé. */
+    const dirtyRef = useRef(true);
     const applyingViewRef = useRef(false);
     const activeViewRef = useRef<StudioView>('perspective');
     const droneRef = useRef<DronePlayback | null>(null);
@@ -363,6 +370,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const controls = controlsRef.current;
       const container = containerRef.current;
       if (!camera || !controls || !container) return;
+      dirtyRef.current = true;
 
       if (kind === 'drone' || kind === 'immersion') {
         const spaceId = activeSpaceIdRef.current;
@@ -1495,6 +1503,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         }
       };
       const handleControlChange = () => {
+        dirtyRef.current = true;
         if (tweenRef.current || applyingViewRef.current) return;
         if (activeViewRef.current === 'free') return;
         activeViewRef.current = 'free';
@@ -1674,6 +1683,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const w = container.clientWidth;
         const h = container.clientHeight;
         if (!w || !h) return;
+        dirtyRef.current = true;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
@@ -1708,7 +1718,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           const tw = tweenRef.current;
           let justFinished = false;
           if (tw) {
-            const t = Math.min(1, (now - tw.start) / tw.duration);
+            // Mouvement réduit : les vols de caméra arrivent tout de suite.
+            const t = prefersReducedMotion() ? 1 : Math.min(1, (now - tw.start) / tw.duration);
             const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
             const twDist = tw.fromPos.distanceTo(tw.toPos);
@@ -1749,8 +1760,17 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           }
         }
 
-        model.updateTextPairVisibility(camera);
-        renderer.render(scene, camera);
+        // Rendu à la demande : rien à redessiner quand rien ne bouge.
+        const animating =
+          !!tweenRef.current ||
+          !!tourRef.current?.isActive() ||
+          activeViewRef.current === 'drone' ||
+          activeViewRef.current === 'immersion';
+        if (animating || dirtyRef.current) {
+          dirtyRef.current = false;
+          model.updateTextPairVisibility(camera);
+          renderer.render(scene, camera);
+        }
         raf = requestAnimationFrame(animate);
       };
       raf = requestAnimationFrame(animate);
@@ -1809,6 +1829,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         activeSpaceId
       });
       model.setCommentPins(commentPinsRef.current);
+      dirtyRef.current = true;
 
       const annexChanged = prevAnnexKeyRef.current !== annexKey;
       if (venueChanged || annexChanged) {
@@ -1958,6 +1979,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       hemi.intensity = cfg.hemi;
       keyLight.intensity = cfg.key;
       fillLight.intensity = cfg.fill;
+      dirtyRef.current = true;
     }, [ambience]);
 
     // ── Glisser-déposer d'images sur les panneaux ────────────
