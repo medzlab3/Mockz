@@ -41,6 +41,7 @@ import {
 } from './textures';
 import { decodeSvgDataUrl } from '../utils/svg';
 import { buildFurniture } from './furniture';
+import { makeFigureLod, buildLiteFigure } from './lod';
 import { getExtrudedTextAssets } from './extrudedText';
 import { appearancePose } from './appearance';
 
@@ -1357,6 +1358,37 @@ export class RoomModel {
     }
   }
 
+  /** Silhouette allégée pour le LOD des figurants (matériaux et géométries enregistrés). */
+  private buildLiteFigure(item: FurnitureItem): THREE.Group {
+    const cache = new Map<string, THREE.Material>();
+    const lite = buildLiteFigure({
+      mat: (color, rough = 0.8) => {
+        const key = `${color}:${rough}`;
+        const hit = cache.get(key);
+        if (hit) return hit;
+        const m = this.mat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(color),
+            roughness: rough,
+            metalness: 0
+          })
+        );
+        cache.set(key, m);
+        return m;
+      },
+      width: item.width,
+      height: item.height,
+      color: item.color,
+      accent: item.accent
+    });
+    lite.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) this.geo(mesh.geometry as THREE.BufferGeometry);
+    });
+    lite.userData.entity = { type: 'furniture', id: item.id };
+    return lite;
+  }
+
   private buildFurnitureItems(items: FurnitureItem[], selectedIds: Set<string>): void {
     const group = new THREE.Group();
     this.root.add(group);
@@ -1367,6 +1399,22 @@ export class RoomModel {
         assetData: this.assetData,
         registerTextPair: (front, back) => this.registerTextPair(front, back)
       });
+      if (item.kind === 'figure') {
+        // LOD des foules : complet de près, silhouette simplifiée à distance, masqué au loin.
+        const lite = this.buildLiteFigure(item);
+        g.position.set(0, 0, 0);
+        g.rotation.y = 0;
+        const lod = makeFigureLod(g, lite);
+        lod.position.set(item.x, 0, item.z);
+        lod.rotation.y = item.rotation;
+        lod.userData.entity = { type: 'furniture', id: item.id };
+        group.add(lod);
+        this.entityGroups.set(item.id, lod as unknown as THREE.Group);
+        if (selectedIds.has(item.id)) {
+          this.addEntityOutline(lod as unknown as THREE.Group, item.width, item.height, item.depth, item.height / 2);
+        }
+        continue;
+      }
       group.add(g);
       this.entityGroups.set(item.id, g);
       if (selectedIds.has(item.id)) {

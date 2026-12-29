@@ -1,0 +1,15 @@
+{
+  "name": "Mockz : studio de maquettes 3D",
+  "short_name": "Mockz",
+  "description": "Configurateur 3D d'espaces et studio de livrets imprimés, utilisable hors ligne.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0804",
+  "theme_color": "#0a0804",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

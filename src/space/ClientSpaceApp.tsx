@@ -50,6 +50,7 @@ import {
 import { projectFromSnapshot, voteFor, variantLetter, tallyVotes } from './variants';
 import { buildWebhookPayload, dispatchWebhook } from './notify';
 import { buildProjectBundle, downloadProjectBundle } from './state/projectFiles';
+import { detectLang, getLang, setLang, tr, Lang } from '../i18n';
 import { referencedAssetIds } from './cloud/snapshot';
 import { buildSnapshot } from './cloud/snapshot';
 import { loadDraft } from './state/projectStore';
@@ -88,6 +89,18 @@ export function ClientSpaceApp() {
   const shareId = params.get('s') || '';
   const previewId = params.get('preview') || '';
   const isPreview = !shareId && !!previewId;
+  const [lang, setLangState] = useState<Lang>(() => {
+    const q = params.get('lang');
+    return q ? detectLang({ search: q }) : getLang();
+  });
+  const changeLang = () => {
+    const next: Lang = lang === 'fr' ? 'en' : 'fr';
+    setLangState(next);
+    setLang(next);
+  };
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   const canvasRef = useRef<SpaceCanvasHandle>(null);
   const loadTokenRef = useRef(0);
@@ -427,7 +440,7 @@ export function ClientSpaceApp() {
     setRefreshBusy(true);
     await load(true);
     setRefreshBusy(false);
-    if (readyRef.current) showToast('Espace actualisé');
+    if (readyRef.current) showToast(tr(lang, 'Espace actualisé'));
   }, [refreshBusy, load, showToast]);
 
   // ── Commentaires ───────────────────────────────────────────
@@ -532,7 +545,7 @@ export function ClientSpaceApp() {
       });
       setDraftComment(null);
       setCommentText('');
-      showToast('Commentaire ajouté');
+      showToast(tr(lang, 'Commentaire ajouté'));
     } catch (err) {
       setCommentError(readableError(err, 'Envoi impossible. Réessayez.'));
     } finally {
@@ -562,7 +575,7 @@ export function ClientSpaceApp() {
       notifyStudio('comment', `${cleanAuthor} : ${text.slice(0, 140)}`, {
         variant: activeVariant?.name ?? null
       });
-      showToast('Commentaire ajouté');
+      showToast(tr(lang, 'Commentaire ajouté'));
     },
     [persistComment, showToast, activeVariantId, activeVariant, notifyStudio]
   );
@@ -608,10 +621,10 @@ export function ClientSpaceApp() {
         /* ignore */
       }
       const name = variants.find((v) => v.id === variantId)?.name ?? 'Variante';
-      showToast(`Vote enregistré pour ${name}`);
+      showToast(tr(lang, 'Vote enregistré pour {name}', { name }));
       notifyStudio('vote', `${author} a voté pour ${name}`, { variant: name });
     } catch (err) {
-      showToast(readableError(err, 'Vote non enregistré. Réessayez.'));
+      showToast(readableError(err, tr(lang, 'Vote non enregistré. Réessayez.')));
     }
   };
 
@@ -632,10 +645,10 @@ export function ClientSpaceApp() {
         /* ignore */
       }
       const label = CLIENT_STEPS.find((s) => s.id === step)?.label ?? step;
-      showToast(`Étape validée : ${label}`);
+      showToast(tr(lang, 'Étape validée : {label}', { label }));
       notifyStudio('validation', `${author} a validé l’étape « ${label} ».`, { step });
     } catch (err) {
-      showToast(readableError(err, 'Validation non enregistrée. Réessayez.'));
+      showToast(readableError(err, tr(lang, 'Validation non enregistrée. Réessayez.')));
     }
   };
 
@@ -649,9 +662,9 @@ export function ClientSpaceApp() {
       );
       const bundle = await buildProjectBundle(copy);
       downloadProjectBundle(bundle);
-      showToast('Copie éditable téléchargée');
+      showToast(tr(lang, 'Copie éditable téléchargée'));
     } catch {
-      showToast('Copie impossible pour le moment.');
+      showToast(tr(lang, 'Copie impossible pour le moment.'));
     }
   };
 
@@ -675,7 +688,7 @@ export function ClientSpaceApp() {
             Mockz Espace
           </p>
           <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">
-            Préparation de votre espace…
+            {tr(lang, 'Préparation de votre espace…')}
           </h1>
           <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-dark-800">
             <div
@@ -704,7 +717,7 @@ export function ClientSpaceApp() {
         <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-gold-400">
           Mockz Espace
         </p>
-        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">Lien indisponible</h1>
+        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">{tr(lang, 'Lien indisponible')}</h1>
         <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-dark-400">{loadError}</p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           <button
@@ -713,14 +726,14 @@ export function ClientSpaceApp() {
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-gold-400 px-4 text-xs font-bold text-dark-950 transition-colors hover:bg-gold-300"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Réessayer
+            {tr(lang, 'Réessayer')}
           </button>
           <a
             href={studioHref}
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-dark-700 px-4 text-xs font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            {isPreview ? 'Retour à l’éditeur' : 'Ouvrir Mockz'}
+            {isPreview ? tr(lang, 'Retour à l’éditeur') : tr(lang, 'Ouvrir Mockz')}
           </a>
         </div>
       </div>
@@ -741,12 +754,12 @@ export function ClientSpaceApp() {
         <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-gold-400">
           Mockz Espace
         </p>
-        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">Ce lien a expiré</h1>
+        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">{tr(lang, 'Ce lien a expiré')}</h1>
         <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-dark-400">
           {options.expiresAt
             ? `Ce partage n’est plus accessible depuis le ${formatDateTime(options.expiresAt)}.`
             : 'Ce partage n’est plus accessible.'}{' '}
-          Demandez un nouveau lien à votre interlocuteur.
+          {tr(lang, 'Demandez un nouveau lien à votre interlocuteur.')}
         </p>
       </div>
     );
@@ -761,10 +774,10 @@ export function ClientSpaceApp() {
           Mockz Espace
         </p>
         <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">
-          Espace protégé
+          {tr(lang, 'Espace protégé')}
         </h1>
         <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-dark-400">
-          Saisissez le mot de passe communiqué avec le lien pour ouvrir « {view.name || 'votre espace'} ».
+          {tr(lang, 'Saisissez le mot de passe communiqué avec le lien pour ouvrir « {name} ».', { name: view.name || tr(lang, 'votre espace') })}
         </p>
         <form
           className="mt-5 w-full max-w-xs space-y-2.5"
@@ -779,7 +792,7 @@ export function ClientSpaceApp() {
                 /* ignore */
               }
             } else {
-              setPasswordError('Mot de passe incorrect.');
+              setPasswordError(tr(lang, 'Mot de passe incorrect.'));
             }
           }}
         >
@@ -789,7 +802,7 @@ export function ClientSpaceApp() {
             aria-label="Mot de passe"
             value={passwordInput}
             onChange={(e) => setPasswordInput(e.target.value)}
-            placeholder="Mot de passe"
+            placeholder={tr(lang, 'Mot de passe')}
             className="w-full rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2.5 text-sm text-dark-50 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
           />
           {passwordError && (
@@ -801,7 +814,7 @@ export function ClientSpaceApp() {
             type="submit"
             className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-gold-400 text-xs font-bold text-dark-950 transition-colors hover:bg-gold-300"
           >
-            Ouvrir l’espace
+            {tr(lang, 'Ouvrir l’espace')}
           </button>
         </form>
       </div>
@@ -866,7 +879,7 @@ export function ClientSpaceApp() {
             </span>
             <div className="cs-title-block">
               <span className="cs-eyebrow">
-                {isPreview ? 'Aperçu local' : `Version ${version}`}
+                {isPreview ? tr(lang, 'Aperçu local') : tr(lang, 'Version {n}', { n: version })}
               </span>
               <h1 className="cs-title">{displayName}</h1>
               <p className="cs-sub">
@@ -880,11 +893,20 @@ export function ClientSpaceApp() {
           </div>
 
           <div className="cs-head-actions">
+            <button
+              type="button"
+              onClick={changeLang}
+              title={lang === 'fr' ? 'Switch to English' : 'Passer en français'}
+              aria-label={lang === 'fr' ? 'Switch to English' : 'Passer en français'}
+              className="cs-icon"
+            >
+              {lang === 'fr' ? 'EN' : 'FR'}
+            </button>
             {isPreview ? (
               <>
                 <a href={studioHref} className="cs-pill cs-hide-sm">
                   <ArrowLeft aria-hidden="true" />
-                  Retour à l’éditeur
+                  {tr(lang, 'Retour à l’éditeur')}
                 </a>
                 <button
                   type="button"
@@ -916,7 +938,7 @@ export function ClientSpaceApp() {
                     className={`cs-pill cs-hide-sm${drawerOpen ? ' is-active' : ''}`}
                   >
                     <MessageCircle aria-hidden="true" />
-                    Commenter
+                    {tr(lang, 'Commenter')}
                     {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
                   </button>
                 )}
@@ -930,7 +952,7 @@ export function ClientSpaceApp() {
                     className={`cs-pill cs-hide-sm${validationState.done === validationState.total ? ' is-ok' : ''}`}
                   >
                     <CheckCircle2 aria-hidden="true" />
-                    Étapes {validationState.done}/{validationState.total}
+                    {tr(lang, 'Étapes')} {validationState.done}/{validationState.total}
                   </button>
                 )}
 
@@ -943,7 +965,7 @@ export function ClientSpaceApp() {
                     className={`cs-pill cs-hide-sm${hasCurrentBat ? ' is-ok' : ''}`}
                   >
                     <CheckCircle2 aria-hidden="true" />
-                    {hasCurrentBat ? 'BAT validé' : 'Valider le BAT'}
+                    {hasCurrentBat ? tr(lang, 'BAT validé') : tr(lang, 'Valider le BAT')}
                   </button>
                 )}
 
@@ -955,7 +977,7 @@ export function ClientSpaceApp() {
                     className="cs-pill cs-hide-sm"
                   >
                     <Download aria-hidden="true" />
-                    Copie éditable
+                    {tr(lang, 'Copie éditable')}
                   </button>
                 )}
 
@@ -995,7 +1017,7 @@ export function ClientSpaceApp() {
                     className="cs-primary cs-hide-sm"
                   >
                     <Play aria-hidden="true" />
-                    Parcours
+                    {tr(lang, 'Parcours')}
                   </button>
                 )}
               </>
@@ -1014,6 +1036,7 @@ export function ClientSpaceApp() {
             savedViews={view.views}
             onApplySaved={handleApplySaved}
             labeled
+            lang={lang}
           />
         </div>
       )}
@@ -1024,9 +1047,9 @@ export function ClientSpaceApp() {
           <MapPin aria-hidden="true" />
           <p>
             {pickMiss ? (
-              <span className="is-error">Touchez un panneau (pas un mur).</span>
+              <span className="is-error">{tr(lang, 'Touchez un panneau (pas un mur).')}</span>
             ) : (
-              'Touchez un panneau pour y accrocher votre commentaire.'
+              tr(lang, 'Touchez un panneau pour y accrocher votre commentaire.')
             )}
           </p>
           <button
@@ -1037,7 +1060,7 @@ export function ClientSpaceApp() {
             }}
             className="cs-banner-btn"
           >
-            Général
+            {tr(lang, 'Général')}
           </button>
           <button
             type="button"
@@ -1058,14 +1081,14 @@ export function ClientSpaceApp() {
           aria-labelledby="cs-welcome-title"
         >
           <span className="cs-eyebrow">Bienvenue</span>
-          <h2 id="cs-welcome-title">Votre maquette en 3D</h2>
+          <h2 id="cs-welcome-title">{tr(lang, 'Votre maquette en 3D')}</h2>
           <ul>
-            <li>Glissez pour tourner autour de l’espace, pincez ou molette pour zoomer.</li>
-            <li>Choisissez une vue dans la barre : Perspective, Entrée, Drone.</li>
-            <li>Commentez un panneau, puis validez le bon à tirer quand tout vous convient.</li>
+            <li>{tr(lang, 'Glissez pour tourner autour de l’espace, pincez ou molette pour zoomer.')}</li>
+            <li>{tr(lang, 'Choisissez une vue dans la barre : Perspective, Entrée, Drone.')}</li>
+            <li>{tr(lang, 'Commentez un panneau, puis validez le bon à tirer quand tout vous convient.')}</li>
           </ul>
           <button type="button" className="cs-welcome-ok" onClick={dismissWelcome}>
-            Compris, voir la maquette
+            {tr(lang, 'Compris, voir la maquette')}
           </button>
         </div>
       )}
@@ -1086,13 +1109,13 @@ export function ClientSpaceApp() {
                 <div className="cs-dock-row">
                   <button type="button" className="cs-dock-btn" onClick={startTour}>
                     <Play aria-hidden="true" />
-                    Parcours
+                    {tr(lang, 'Parcours')}
                   </button>
                 </div>
               )}
               <a href={studioHref} className="cs-dock-main">
                 <ArrowLeft aria-hidden="true" />
-                Retour à l’éditeur
+                {tr(lang, 'Retour à l’éditeur')}
               </a>
             </>
           ) : (
@@ -1108,7 +1131,7 @@ export function ClientSpaceApp() {
                     }}
                   >
                     <MessageCircle aria-hidden="true" />
-                    Commenter
+                    {tr(lang, 'Commenter')}
                     {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
                   </button>
                 )}
@@ -1119,13 +1142,13 @@ export function ClientSpaceApp() {
                     onClick={() => setValidationsOpen(true)}
                   >
                     <CheckCircle2 aria-hidden="true" />
-                    Étapes {validationState.done}/{validationState.total}
+                    {tr(lang, 'Étapes')} {validationState.done}/{validationState.total}
                   </button>
                 )}
                 {hasTour && (
                   <button type="button" className="cs-dock-btn" onClick={startTour}>
                     <Play aria-hidden="true" />
-                    Parcours
+                    {tr(lang, 'Parcours')}
                   </button>
                 )}
               </div>
@@ -1159,6 +1182,7 @@ export function ClientSpaceApp() {
       {/* Drawer commentaires */}
       {canComment && !tourState && (
         <SpaceCommentsDrawer
+          lang={lang}
           open={drawerOpen && !draftComment}
           onClose={() => setDrawerOpen(false)}
           comments={comments}
@@ -1187,7 +1211,7 @@ export function ClientSpaceApp() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-                  Nouveau commentaire
+                  {tr(lang, 'Nouveau commentaire')}
                 </p>
                 <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] font-bold text-dark-50">
                   <MapPin className="h-3.5 w-3.5 text-gold-400" />
@@ -1200,31 +1224,31 @@ export function ClientSpaceApp() {
                 disabled={commentBusy}
                 className="h-8 rounded-lg border border-dark-800 px-2.5 text-[10px] font-semibold text-dark-400 transition-colors hover:border-dark-600 hover:text-dark-100 disabled:opacity-40"
               >
-                Annuler
+                {tr(lang, 'Annuler')}
               </button>
             </div>
 
             <div className="mt-4 space-y-3">
               <label className="block">
-                <span className="text-[11px] font-semibold text-dark-300">Votre nom</span>
+                <span className="text-[11px] font-semibold text-dark-300">{tr(lang, 'Votre nom')}</span>
                 <input
                   type="text"
                   value={commentAuthor}
                   maxLength={40}
                   onChange={(e) => setCommentAuthor(e.target.value)}
-                  placeholder="Optionnel"
+                  placeholder={tr(lang, 'Optionnel')}
                   className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-100 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
                 />
               </label>
               <label className="block">
-                <span className="text-[11px] font-semibold text-dark-300">Commentaire</span>
+                <span className="text-[11px] font-semibold text-dark-300">{tr(lang, 'Commentaire')}</span>
                 <textarea
                   value={commentText}
                   maxLength={500}
                   rows={3}
                   autoFocus
                   onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Votre remarque sur ce panneau…"
+                  placeholder={tr(lang, 'Votre remarque sur ce panneau…')}
                   className="mt-1.5 w-full resize-none rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2.5 text-xs leading-relaxed text-dark-100 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
                 />
               </label>
@@ -1247,7 +1271,7 @@ export function ClientSpaceApp() {
               ) : (
                 <Send className="h-3.5 w-3.5" />
               )}
-              Envoyer le commentaire
+              {tr(lang, 'Envoyer le commentaire')}
             </button>
           </div>
         </div>
@@ -1281,13 +1305,13 @@ export function ClientSpaceApp() {
               setActiveVariantId(null);
               setDrawerOpen(false);
               setDraftComment(null);
-              showToast('Version publiée affichée');
+              showToast(tr(lang, 'Version publiée affichée'));
             }}
             className={`rounded-lg px-2 py-1.5 transition-colors ${
               activeVariantId === null ? 'bg-gold-400 text-dark-950' : 'text-dark-300 hover:bg-dark-800'
             }`}
           >
-            Publiée
+            {tr(lang, 'Publiée')}
           </button>
           {variants.map((v, index) => (
             <button
@@ -1298,7 +1322,7 @@ export function ClientSpaceApp() {
                 setActiveVariantId(v.id);
                 setDrawerOpen(false);
                 setDraftComment(null);
-                showToast(`Variante ${variantLetter(index)} affichée`);
+                showToast(tr(lang, 'Variante {letter} affichée', { letter: variantLetter(index) }));
               }}
               className={`max-w-[130px] truncate rounded-lg px-2 py-1.5 transition-colors ${
                 activeVariantId === v.id
@@ -1315,7 +1339,7 @@ export function ClientSpaceApp() {
               onClick={() => submitVote(activeVariant.id)}
               className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1.5 text-gold-400 transition-colors hover:bg-gold-400/20"
             >
-              Voter pour {variantLetter(variants.findIndex((v) => v.id === activeVariant.id))} (
+              {tr(lang, 'Voter pour')} {variantLetter(variants.findIndex((v) => v.id === activeVariant.id))} (
               {voteTally.find((x) => x.variantId === activeVariant.id)?.count ?? 0})
             </button>
           )}
@@ -1337,10 +1361,10 @@ export function ClientSpaceApp() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
-                  Validation par étape
+                  {tr(lang, 'Validation par étape')}
                 </p>
                 <p className="mt-1 text-[12px] font-bold text-dark-50">
-                  {validationState.done} sur {validationState.total} étapes validées
+                  {tr(lang, '{done} sur {total} étapes validées', { done: validationState.done, total: validationState.total })}
                 </p>
               </div>
               <button
@@ -1348,17 +1372,17 @@ export function ClientSpaceApp() {
                 onClick={() => setValidationsOpen(false)}
                 className="h-8 rounded-lg border border-dark-800 px-2.5 text-[10px] font-semibold text-dark-400 transition-colors hover:border-dark-600 hover:text-dark-100"
               >
-                Fermer
+                {tr(lang, 'Fermer')}
               </button>
             </div>
             <label className="mt-4 block">
-              <span className="text-[11px] font-semibold text-dark-300">Votre nom</span>
+              <span className="text-[11px] font-semibold text-dark-300">{tr(lang, 'Votre nom')}</span>
               <input
                 type="text"
                 value={commentAuthor}
                 maxLength={40}
                 onChange={(e) => setCommentAuthor(e.target.value)}
-                placeholder="Optionnel"
+                placeholder={tr(lang, 'Optionnel')}
                 className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-100 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
               />
             </label>
@@ -1374,8 +1398,8 @@ export function ClientSpaceApp() {
                       <p className="truncate text-[11px] font-bold text-dark-50">{step.label}</p>
                       <p className="mt-0.5 text-[10px] text-dark-400">
                         {done
-                          ? `Validée par ${done.author} · ${formatDateTime(done.validatedAt)}`
-                          : 'En attente de validation'}
+                          ? `${tr(lang, 'Validée par')} ${done.author} · ${formatDateTime(done.validatedAt)}`
+                          : tr(lang, 'En attente de validation')}
                       </p>
                     </div>
                     <button
@@ -1387,15 +1411,14 @@ export function ClientSpaceApp() {
                           : 'bg-gold-400 text-dark-950 hover:bg-gold-300'
                       }`}
                     >
-                      {done ? 'Validée' : 'Valider'}
+                      {done ? tr(lang, 'Validée') : tr(lang, 'Valider')}
                     </button>
                   </li>
                 );
               })}
             </ul>
             <p className="mt-3 text-[10px] leading-relaxed text-dark-400">
-              Chaque étape validée est enregistrée avec votre nom et l’heure, et reprise dans le
-              récapitulatif des retours.
+              {tr(lang, 'Chaque étape validée est enregistrée avec votre nom et l’heure, et reprise dans le récapitulatif des retours.')}
             </p>
           </div>
         </div>
@@ -1404,6 +1427,7 @@ export function ClientSpaceApp() {
       {/* BAT */}
       {canBat && (
         <SpaceBatModal
+          lang={lang}
           open={batOpen}
           snapshot={view}
           version={version}

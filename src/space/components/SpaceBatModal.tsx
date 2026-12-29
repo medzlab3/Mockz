@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState, useRef } from 'react';
 import { Check, CheckCircle2, ClipboardCheck, FileCheck2, Send, X } from 'lucide-react';
+import { tr, Lang } from '../../i18n';
 import { SpaceBatApproval, SpaceSnapshot } from '../types';
 import { resolveVenue } from '../geometry/room';
 import { getWallLabel } from './uiStyles';
@@ -8,6 +9,7 @@ import { formatDateTime } from '../utils/format';
 import { useModalFocus } from '../../utils/useModalFocus';
 
 interface SpaceBatModalProps {
+  lang?: Lang;
   open: boolean;
   snapshot: SpaceSnapshot;
   version: number;
@@ -31,6 +33,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
   publishedAt,
   approval,
   onSubmit,
+  lang = 'fr',
   onClose
 }) => {
   const [name, setName] = useState('');
@@ -117,7 +120,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
             </span>
             <div>
               <span className="mz-eyebrow">Validation client</span>
-              <h2>Bon à tirer</h2>
+              <h2>{tr(lang, 'Bon à tirer')}</h2>
             </div>
           </div>
           <button
@@ -136,7 +139,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
             <span className="bat-receipt-icon" aria-hidden="true">
               <CheckCircle2 />
             </span>
-            <h3>Bon à tirer validé</h3>
+            <h3>{tr(lang, 'Bon à tirer validé')}</h3>
             <p>
               Votre validation est enregistrée. Le studio est informé et peut lancer la production
               de l’espace « {snapshot.name} ».
@@ -153,7 +156,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
                   <dd>{formatDateTime(approval.approvedAt)}</dd>
                 </div>
                 <div>
-                  <dt>Version</dt>
+                  <dt>{tr(lang, 'Version')}</dt>
                   <dd className="bat-version">v{approval.version}</dd>
                 </div>
                 <div>
@@ -166,7 +169,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
               </dl>
               {approval.notes && (
                 <div className="bat-notes">
-                  <span>Notes</span>
+                  <span>{tr(lang, 'Notes')}</span>
                   <p>{approval.notes}</p>
                 </div>
               )}
@@ -174,7 +177,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
 
             <button type="button" onClick={onClose} className="mz-primary bat-receipt-btn">
               <Check aria-hidden="true" />
-              Fermer
+              {tr(lang, 'Fermer')}
             </button>
           </div>
         ) : (
@@ -246,7 +249,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
               </label>
 
               <label className="bat-field" htmlFor={notesId}>
-                <span>Notes ou réserves (optionnel)</span>
+                <span>{tr(lang, 'Notes ou réserves (optionnel)')}</span>
                 <textarea
                   id={notesId}
                   value={notes}
@@ -303,7 +306,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
                 ) : (
                   <>
                     <Send aria-hidden="true" />
-                    Valider le bon à tirer
+                    {tr(lang, 'Valider le bon à tirer')}
                   </>
                 )}
               </button>

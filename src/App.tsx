@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { recordOncePerSession } from './utils/productMetrics';
 import { Loader2 } from 'lucide-react';
 
 const PrintStudio = lazy(() => import('./print/PrintStudio'));
@@ -27,6 +28,9 @@ function StudioLoading({ label }: { label: string }) {
 export function App() {
   const params = new URLSearchParams(window.location.search);
   const app = params.get('app');
+  useEffect(() => {
+    recordOncePerSession(app === 'print' ? 'app_open_print' : 'app_open_space');
+  }, [app]);
 
   // Mockz Espace : studio ou vue client
   if (app === 'space') {

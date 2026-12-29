@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Check,
   Cloud,
@@ -21,6 +22,9 @@ import {
   X
 } from 'lucide-react';
 import '../styles/space-shell.css';
+import { ThemeToggle } from './ThemeToggle';
+import { UsageStatsModal } from './UsageStatsModal';
+import { isReconnect, offlineMessage, useOnlineStatus } from '../utils/offline';
 import { SpaceProject } from '../space/types';
 import { resolveVenue } from '../space/geometry/room';
 import {
@@ -214,6 +218,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
   >({});
   const [workspace, setWorkspace] = useState<WorkspaceProfile | null>(() => loadWorkspaceProfile());
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [metricsOpen, setMetricsOpen] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncLabel, setSyncLabel] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
@@ -392,6 +397,16 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
     [refresh, showToast]
   );
 
+  // PWA hors-ligne : au retour de la connexion, relance la synchronisation.
+  const online = useOnlineStatus();
+  const wasOnlineRef = useRef(online);
+  useEffect(() => {
+    if (isReconnect(wasOnlineRef.current, online) && workspace) {
+      void runSync(false);
+    }
+    wasOnlineRef.current = online;
+  }, [online, workspace, runSync]);
+
   // Fermer le formulaire avec Échap
   useEffect(() => {
     if (!form) return;
@@ -563,9 +578,27 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
           <span className="mz-product">Mes projets</span>
         </div>
         <span className="ud-top-spacer" />
+        <button
+          type="button"
+          onClick={() => setMetricsOpen(true)}
+          className="mz-icon-btn"
+          title="Statistiques d’usage"
+          aria-label="Statistiques d’usage"
+        >
+          <BarChart3 aria-hidden="true" />
+        </button>
+        <ThemeToggle className="mz-icon-btn" />
       </header>
 
       <div className="ud-wrap">
+        {!online && (
+          <div className="ud-cloudbar" role="status" aria-live="polite">
+            <span className="ud-cloudbar-text">
+              <span className="ud-cloud-dot is-off" aria-hidden="true" />
+              <span>{offlineMessage(online, !!workspace)}</span>
+            </span>
+          </div>
+        )}
         <section className="ud-hero">
           <div className="ud-hero-copy">
             <span className="mz-eyebrow">Vos projets</span>
@@ -957,6 +990,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
         onConnected={handleConnected}
         onProfileChange={(profile) => setWorkspace(profile)}
       />
+      <UsageStatsModal open={metricsOpen} onClose={() => setMetricsOpen(false)} />
     </div>
   );
 };

@@ -165,6 +165,8 @@ interface SpaceCanvasProps {
   ) => void;
   /** Dépôt d'un élément de la bibliothèque sur la scène (kind, position client). */
   onDropLibrary?: (kind: string, clientX: number, clientY: number) => void;
+  /** Mode économie : résolution réduite et ombres simplifiées. */
+  economy?: boolean;
 }
 
 export interface PanelAnchorHit {
@@ -243,7 +245,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       onEntityDragStart,
       snapEnabled = true,
       onSelectEntities,
-      onDropLibrary
+      onDropLibrary,
+      economy = false
     },
     ref
   ) => {
@@ -347,6 +350,15 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     onSelectEntitiesRef.current = onSelectEntities;
     const onDropLibraryRef = useRef(onDropLibrary);
     onDropLibraryRef.current = onDropLibrary;
+
+    // Mode économie : applique résolution et type d'ombres au moteur existant.
+    useEffect(() => {
+      const r = rendererRef.current;
+      if (!r) return;
+      r.setPixelRatio(economy ? 1 : Math.min(window.devicePixelRatio, 2));
+      r.shadowMap.type = economy ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+      r.shadowMap.needsUpdate = true;
+    }, [economy]);
     const recordingRef = useRef(false);
     const onTourStateRef = useRef(onTourState);
     onTourStateRef.current = onTourState;
@@ -1473,10 +1485,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         preserveDrawingBuffer: true,
         powerPreference: 'high-performance'
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(economy ? 1 : Math.min(window.devicePixelRatio, 2));
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = economy ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = AMBIENCE.studio.exposure;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2147,14 +2159,66 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       onDropRef.current(hit ? hit.id : null, files, hit ? hit.face : 'inner');
     };
 
+    // Navigation clavier de la scène : flèches pour orbiter, + / − pour zoomer.
+    const handleSceneKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) {
+        return;
+      }
+      const cam = cameraRef.current;
+      const ctl = controlsRef.current;
+      if (!cam) return;
+      const center = ctl ? ctl.target.clone() : new THREE.Vector3(0, 1, 0);
+      const off = cam.position.clone().sub(center);
+      const key = e.key;
+      const orbit = (dx: number, dy: number) => {
+        const radius = Math.max(0.2, Math.hypot(off.x, off.z));
+        const angle = Math.atan2(off.x, off.z) + dx;
+        const y = THREE.MathUtils.clamp(off.y + dy, 0.25, 40);
+        off.set(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
+        cam.position.copy(center.clone().add(off));
+        ctl?.update();
+        onUserOrbitRef.current?.();
+      };
+      const zoom = (factor: number) => {
+        const dist = off.length();
+        const next = THREE.MathUtils.clamp(dist * factor, 0.4, 58);
+        off.setLength(next);
+        cam.position.copy(center.clone().add(off));
+        ctl?.update();
+        onUserOrbitRef.current?.();
+      };
+      if (key === 'ArrowLeft') { e.preventDefault(); orbit(-0.14, 0); }
+      else if (key === 'ArrowRight') { e.preventDefault(); orbit(0.14, 0); }
+      else if (key === 'ArrowUp') { e.preventDefault(); orbit(0, 0.3); }
+      else if (key === 'ArrowDown') { e.preventDefault(); orbit(0, -0.3); }
+      else if (key === '+' || key === '=') { e.preventDefault(); zoom(0.9); }
+      else if (key === '-' || key === '_') { e.preventDefault(); zoom(1.1); }
+    };
+    const panelCount = runs.reduce((acc, run) => acc + run.panels.length, 0);
+    const selectedCount = selectedEntityIds?.length ?? (selectedEntityId ? 1 : 0);
+
     return (
       <div
         ref={containerRef}
-        className="relative h-full w-full overflow-hidden"
+        className="relative h-full w-full overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-400/70"
+        role="application"
+        tabIndex={0}
+        aria-label="Scène 3D — flèches pour orbiter, plus et moins pour zoomer"
+        onKeyDown={handleSceneKeyDown}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        <p className="sr-only" role="status" aria-live="polite">
+          {`Scène 3D : ${panelCount} panneau${panelCount > 1 ? 'x' : ''} mural${
+            panelCount > 1 ? 'x' : ''
+          }, ${furniture?.length ?? 0} élément${(furniture?.length ?? 0) > 1 ? 's' : ''} de mobilier${
+            selectedCount > 0
+              ? `, ${selectedCount} élément${selectedCount > 1 ? 's' : ''} sélectionné${selectedCount > 1 ? 's' : ''}`
+              : ''
+          }.`}
+        </p>
         <canvas
           ref={canvasRef}
           className={`block h-full w-full touch-none outline-none ${

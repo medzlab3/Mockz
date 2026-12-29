@@ -11,6 +11,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { BookSettings, PageFormat, FORMAT_DIMENSIONS, BATApproval } from '../types';
+import { ThemeToggle } from './ThemeToggle';
 
 interface HeaderProps {
   settings: BookSettings;
@@ -165,6 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="ph-right">
+        <ThemeToggle className="ph-icon" />
         {onGoProjects && (
           <button
             type="button"

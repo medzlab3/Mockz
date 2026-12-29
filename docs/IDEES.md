@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 6 terminée (partage et collaboration : rôles Invité / Lecteur / Éditeur, mot de passe et expiration du lien, filigrane, capture automatique des commentaires épinglés, variantes A/B/C avec vote, validation par étape, récapitulatif PDF des retours, QR code, notifications webhook et e-mail, journal d’activité). Les idées notées en cours de route sont versées dans les phases 9 à 15, planifiées à la suite des phases 7 et 8.
+Dernière mise à jour : phase 7 terminée (performance et technique : LOD des figurants, instancing pavés et graviers, PWA hors-ligne avec resynchronisation, entretien des visuels — comptage réel, purge guidée, fusion des doublons, mode économie, accessibilité clavier et ARIA, thème clair, portail client bilingue FR/EN, tests Playwright avec captures de régression, mesure produit locale avec collecteur auto-hébergé facultatif). Reste noté en 7.6b : traduction complète du studio (Espace et Print). Les idées notées en cours de route sont versées dans les phases 9 à 15.
 
 ---
 
@@ -71,17 +71,17 @@ Dernière mise à jour : phase 6 terminée (partage et collaboration : rôles In
 
 ### Phase 7 : performance, technique, accessibilité
 - [x] 7.1 **Instancing** : pavés (un lot instancié par teinte) et graviers (un lot par matière) regroupés en `InstancedMesh` via `src/space/scene/instancing.ts` — 3 tests `instancing.test.ts`.
-- [ ] 7.1b **LOD des foules** (50 à 100 figurants) : simplification à distance / par palette.
-- [ ] 7.2 **PWA hors-ligne** (service worker, synchro à la reconnexion).
-- [ ] 7.3 **Compression et déduplication des assets**, purge guidée des visuels inutilisés.
-- [ ] 7.4 **Mode économie** (ombres douces, résolution adaptée).
-- [ ] 7.5 **Accessibilité complète** : navigation clavier de la scène, ARIA sur les objets, thème clair.
-- [ ] 7.6 **Internationalisation** FR / EN.
-- [ ] 7.7 **Tests de bout en bout** (Playwright) et captures de régression visuelle.
-- [ ] 7.8 **Mesure produit sans coût** (auto-hébergée).
-
-- [x] 7.9 **Parcours POV à l’extérieur** : les points peuvent sortir de la pièce et le parcours peut démarrer dehors (marge extérieure bornée 2,5 à 8 m, plan du parcours élargi autour de la pièce, lecteur POV et aperçu conservent les points extérieurs) — 5 tests `tourExterior.test.ts`.
-- [x] 7.10 **Couleurs compactes et échange** : sélecteur réduit à trois cercles (Noir, Blanc, couleur personnalisée) sans texte, principale et secondaire sur une seule ligne avec bouton d’échange, échange aussi dans la charte de marque.
+- [x] 7.1b **LOD des foules** : chaque figurant est enveloppé dans un `THREE.LOD` à trois niveaux — complet de près (0 m), silhouette allégée de quatre maillages à 9 m, masqué au-delà de 42 m (`src/space/scene/lod.ts`, intégré à `SceneBuilder.buildFurnitureItems`) — 3 tests dans `performance.test.ts`.
+- [x] 7.2 **PWA hors-ligne** : service worker `public/sw.js` (pré-cache de l’app, navigation réseau puis repli cache, ressources locales en cache d’abord, API jamais mises en cache), manifeste, icône, enregistrement en production ; bandeau hors-ligne et resynchronisation automatique au retour de la connexion (`src/utils/offline.ts`) — 3 tests `offline.test.ts`.
+- [x] 7.3 **Entretien des visuels** : compression et déduplication déjà appliquées à l’import (normalisation et hachage du contenu) ; comptage réel de toutes les références (panneaux, portes, annexes, stands, panneaux libres, meubles, piliers), visuels inutilisés et poids, détection des doublons par contenu ou métadonnées, purge guidée avec confirmation et fusion des doublons qui réoriente toutes les références (`src/space/assetsMaintenance.ts`, `AssetsPanel`) — 4 tests `assetsMaintenance.test.ts`.
+- [x] 7.4 **Mode économie** : bascule dans la barre du studio (mémorisée), pixel ratio plafonné à 1 et ombres basiques au lieu de PCF douces (`src/space/performance.ts`, `SpaceCanvas`) — 2 tests dans `performance.test.ts`.
+- [x] 7.5 **Accessibilité** : scène 3D focusable au clavier (flèches pour orbiter, + et − pour zoomer, anneau de focus), rôle `application`, résumé vocal de la scène et annonce de sélection en `aria-live`, libellés ARIA ; **thème clair** complet (bascule dans le tableau de bord, le studio Espace et l’en-tête Print, variables `--mz-*` et 98 règles de surcharge dans `src/styles/light-theme.css`, préférence mémorisée) — 1 test dans `performance.test.ts`.
+- [x] 7.6 **Internationalisation FR / EN (portail client)** : sélecteur de langue dans la vue client (mémoire, paramètre `lang=en`), dictionnaire FR → EN et helper `tr()` avec variables (`src/i18n.ts`) — 4 tests `i18n.test.ts` ; en-tête, écrans lien expiré / mot de passe, barre de vues, accueil de première visite, variantes, validation par étape, compositeur, commentaires et BAT traduits.
+- [ ] 7.6b **Traduction complète du studio** (Espace et Print) : mêmes mécanismes à étendre aux panneaux d’édition, modales d’export et tableaux de bord.
+- [x] 7.7 **Tests de bout en bout et régression visuelle** : Playwright (Chrome installé, serveur de dev dédié) — 3 scénarios `e2e/mockz.spec.ts` (tableau de bord thème sombre / clair / statistiques, ajout d’un fauteuil + échange des couleurs + mode économie, modale Partager avec options, variantes et journal) et captures de référence (`e2e/__screenshots__/`) ; scripts `npm run test:e2e` et `test:e2e:update`.
+- [x] 7.8 **Mesure produit sans coût** : compteurs anonymes locaux par événement (ouvertures Espace / Print, liens publiés…), réglages d’activation, collecteur auto-hébergé facultatif en POST JSON groupé et modale « Statistiques d’usage » dans le tableau de bord (`src/utils/productMetrics.ts`) — 4 tests `productMetrics.test.ts`.
+- [x] 7.9 **Parcours POV à l’extérieur** : points hors de la pièce et départ dehors (marge 2,5 à 8 m, plan élargi) — 5 tests `tourExterior.test.ts`.
+- [x] 7.10 **Couleurs compactes et échange** : trois cercles sans texte, principale et secondaire sur une ligne avec bouton d’échange.
 
 ### Phase 8 : produit et modèle économique (sans coût fixe)
 - [ ] 8.1 **Version gratuite finement limitée** (projets, export HD, filigrane discret).

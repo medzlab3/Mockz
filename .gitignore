@@ -31,3 +31,5 @@ test_out.css
 
 # Session artifacts
 .hermes/
+test-results/
+playwright-report/

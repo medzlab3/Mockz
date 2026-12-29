@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { StudioView, ViewKind } from '../geometry/views';
 import { SavedView } from '../types';
+import { Lang, tr } from '../../i18n';
 
 interface ViewsBarProps {
   active: StudioView;
@@ -27,6 +28,7 @@ interface ViewsBarProps {
   onSaveCurrent?: () => void;
   /** Vue client : libellés toujours visibles et cibles tactiles de 44 px. */
   labeled?: boolean;
+  lang?: Lang;
 }
 
 const ITEMS: Array<{
@@ -51,7 +53,8 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
   onApplySaved,
   onDeleteSaved,
   onSaveCurrent,
-  labeled = false
+  labeled = false,
+  lang = 'fr'
 }) => {
   return (
     <div
@@ -61,13 +64,14 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
     >
       {ITEMS.map((item) => {
         const Icon = item.icon;
+        const label = tr(lang, item.label);
         const isActive = active === item.kind && !activeSavedId;
         return (
           <button
             key={item.kind}
             type="button"
             onClick={() => onChange(item.kind)}
-            title={`Vue ${item.label}`}
+            title={tr(lang, 'Vue {label}', { label })}
             aria-pressed={isActive}
             className={`flex ${
               labeled ? 'h-11 gap-1.5 rounded-xl px-3' : 'h-8 gap-1.5 rounded-xl px-2'
@@ -78,7 +82,7 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
             }`}
           >
             <Icon className="h-3.5 w-3.5 flex-shrink-0" />
-            <span className={labeled ? '' : 'hidden xl:inline'}>{item.label}</span>
+            <span className={labeled ? '' : 'hidden xl:inline'}>{label}</span>
           </button>
         );
       })}

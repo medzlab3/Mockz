@@ -52,6 +52,7 @@ import { activityKindLabel, appendActivity, makeActivity, mergeActivity } from '
 import { buildFeedbackReport, exportFeedbackReportPdf } from '../feedbackReport';
 import { shareQrDataUrl, shareQrFilename } from '../shareQr';
 import { mailtoHref, safeEmail } from '../notify';
+import { recordMetric } from '../../utils/productMetrics';
 import { buildClientShareUrl } from '../cloud/snapshot';
 import { commentTargetLabel } from './SpaceCommentsDrawer';
 import { formatDateTime, makeId } from '../utils/format';
@@ -272,6 +273,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
           setProgress({ percent, label: p.label });
         }
       });
+      recordMetric('share_published');
       onPublished({
         shareId: res.shareId,
         publishedAt: res.publishedAt,

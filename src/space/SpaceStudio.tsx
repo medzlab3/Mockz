@@ -5,6 +5,7 @@ import {
   Crosshair,
   Eye,
   FolderOpen,
+  Gauge,
   Images,
   Keyboard,
   Loader2,
@@ -57,6 +58,8 @@ import { useModalFocus } from '../utils/useModalFocus';
 import { makeId } from './utils/format';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
 import { FlightSettings } from './components/FlightSettings';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { QualityMode, readQuality, saveQuality } from './performance';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
   assignAssetsFromPanel,
@@ -122,6 +125,12 @@ export const SpaceStudio: React.FC = () => {
   const [imageOpen, setImageOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [quality, setQuality] = useState<QualityMode>(() => readQuality());
+  const toggleQuality = () => {
+    const next: QualityMode = quality === 'eco' ? 'standard' : 'eco';
+    setQuality(next);
+    saveQuality(next);
+  };
   const [magnet, setMagnet] = useState<boolean>(() => {
     try {
       return localStorage.getItem('mockz-space-magnet') !== '0';
@@ -1281,6 +1290,17 @@ export const SpaceStudio: React.FC = () => {
 
           <button
             type="button"
+            onClick={toggleQuality}
+            aria-pressed={quality === 'eco'}
+            className="mz-icon-btn mz-hide-sm"
+            title={quality === 'eco' ? 'Mode économie activé' : 'Mode économie (résolution réduite, ombres simplifiées)'}
+            aria-label="Mode économie"
+          >
+            <Gauge aria-hidden="true" />
+          </button>
+          <ThemeToggle className="mz-icon-btn mz-hide-sm" />
+          <button
+            type="button"
             onClick={() => setHelpOpen(true)}
             className="mz-icon-btn mz-hide-sm"
             title="Raccourcis clavier"
@@ -1346,8 +1366,14 @@ export const SpaceStudio: React.FC = () => {
         </nav>
 
         <main className="mz-stage" aria-label="Scène 3D">
+          <div className="sr-only" role="status" aria-live="polite">
+            {selectedElements.length > 0
+              ? `${selectedElements.length} élément${selectedElements.length > 1 ? 's' : ''} sélectionné${selectedElements.length > 1 ? 's' : ''}`
+              : ''}
+          </div>
           <SpaceCanvas
             ref={canvasRef}
+            economy={quality === 'eco'}
             venue={venue}
             runs={project.runs}
             stands={project.stands}

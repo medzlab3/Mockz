@@ -6,6 +6,7 @@ import {
   Send,
   X
 } from 'lucide-react';
+import { tr, Lang } from '../../i18n';
 import { PanelRun, SpaceComment } from '../types';
 import { findPanelLocation } from '../cloud/snapshot';
 import { formatDateTime } from '../utils/format';
@@ -37,6 +38,7 @@ interface SpaceCommentsDrawerProps {
   busy?: boolean;
   defaultAuthor?: string;
   onStartPinned?: () => void;
+  lang?: Lang;
   onAddGeneral?: (author: string, text: string) => Promise<void>;
 }
 
@@ -50,6 +52,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
   busy = false,
   defaultAuthor = '',
   onStartPinned,
+  lang = 'fr',
   onAddGeneral
 }) => {
   const [author, setAuthor] = useState(defaultAuthor);
@@ -94,7 +97,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
             <MessageCircle className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="text-sm font-black tracking-tight text-dark-50">Commentaires</h2>
+            <h2 className="text-sm font-black tracking-tight text-dark-50">{tr(lang, 'Commentaires')}</h2>
             <p className="text-[10px] text-dark-400">
               {comments.length} message{comments.length > 1 ? 's' : ''} · épingles numérotées
             </p>
@@ -116,7 +119,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
           <div className="rounded-2xl border border-dashed border-dark-700/70 bg-dark-950/40 p-5 text-center">
             <MessageCircle className="mx-auto h-6 w-6 text-dark-500" />
             <p className="mt-2 text-[11px] font-semibold text-dark-200">
-              Aucun commentaire pour l’instant
+              {tr(lang, 'Aucun commentaire pour l’instant')}
             </p>
             <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
               Touchez un panneau dans la vue 3D pour y accrocher une note, ou ajoutez un
@@ -156,7 +159,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
                       {resolved && (
                         <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
                           <CheckCircle2 className="h-2.5 w-2.5" />
-                          Résolu
+                          {tr(lang, 'Résolu')}
                         </span>
                       )}
                     </div>
@@ -215,7 +218,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
               }`}
             >
               <MapPin className="h-3.5 w-3.5" />
-              {picking ? 'Touchez un panneau dans la vue 3D…' : 'Épingler sur un panneau'}
+              {picking ? tr(lang, 'Touchez un panneau dans la vue 3D…') : tr(lang, 'Épingler sur un panneau')}
             </button>
           )}
           <div className="flex gap-2">
@@ -224,7 +227,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
               value={author}
               maxLength={40}
               onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Votre nom"
+              placeholder={tr(lang, 'Votre nom')}
               aria-label="Votre nom"
               className="w-[110px] flex-shrink-0 rounded-xl border border-dark-700/70 bg-dark-950/70 px-2.5 py-2 text-[11px] font-semibold text-dark-100 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
             />

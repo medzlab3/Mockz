@@ -1,10 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
 import { AssetMeta, SpaceProject } from '../types';
 import { assignAssetsFromPanel } from '../geometry/panels';
 import { CHECKER_STYLE } from './uiStyles';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
+import {
+  assetsWeight,
+  assetUsage,
+  duplicateAssetGroups,
+  formatBytes,
+  replaceAssetIds,
+  unusedAssets
+} from '../assetsMaintenance';
 
 interface AssetsPanelProps {
   project: SpaceProject;
@@ -27,6 +35,18 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [purgeConfirm, setPurgeConfirm] = useState(false);
+  const assetDataRef = assetData;
+  const usage = useMemo(() => assetUsage(project), [project]);
+  const unused = useMemo(() => unusedAssets(project), [project]);
+  const unusedBytes = useMemo(
+    () => assetsWeight(assetDataRef, unused.map((a) => a.id)),
+    [assetDataRef, unused]
+  );
+  const duplicateGroups = useMemo(
+    () => duplicateAssetGroups(project.assets, assetDataRef),
+    [project.assets, assetDataRef]
+  );
 
   const flash = (msg: string) => {
     setMessage(msg);
@@ -77,15 +97,26 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
     flash('Visuel appliqué au panneau sélectionné.');
   };
 
-  const usageCount = (assetId: string) =>
-    project.runs.reduce(
-      (acc, run) =>
-        acc +
-        run.panels.filter(
-          (p) => p.visual?.assetId === assetId || p.outerVisual?.assetId === assetId
-        ).length,
-      0
+  const usageCount = (assetId: string) => usage[assetId] ?? 0;
+
+  const purgeUnused = () => {
+    const ids = unused.map((a) => a.id);
+    ids.forEach((id) => removeAsset(id));
+    setPurgeConfirm(false);
+    flash(
+      `${ids.length} visuel${ids.length > 1 ? 's' : ''} inutilisé${ids.length > 1 ? 's' : ''} purgé${ids.length > 1 ? 's' : ''}.`
     );
+  };
+
+  const mergeDuplicates = (group: AssetMeta[]) => {
+    const [keep, ...rest] = group;
+    if (!keep || rest.length === 0) return;
+    const mapping: Record<string, string> = {};
+    for (const dup of rest) mapping[dup.id] = keep.id;
+    mutateProject((prev) => replaceAssetIds(prev, mapping));
+    rest.forEach((dup) => removeAsset(dup.id));
+    flash(`Doublons fusionnés : les références pointent vers « ${keep.name} ».`);
+  };
 
   // Un seul compteur pour tout le panneau : en-tête, section et état vide
   // lisent la même valeur, ils ne peuvent plus se contredire.
@@ -145,6 +176,69 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
           </div>
         )}
 
+        {(unused.length > 0 || duplicateGroups.length > 0) && (
+          <div className="rounded-xl border border-dark-800 bg-dark-950/50 p-3">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-300">
+              Entretien de la bibliothèque
+            </span>
+            {unused.length > 0 && (
+              <div className="mt-2">
+                <p className="text-[10px] leading-relaxed text-dark-400">
+                  {unused.length} visuel{unused.length > 1 ? 's' : ''} sans utilisation (
+                  {formatBytes(unusedBytes)}).
+                </p>
+                {purgeConfirm ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={purgeUnused}
+                      className="h-7 rounded-lg bg-red-500/80 px-2.5 text-[10px] font-bold text-white transition-colors hover:bg-red-500"
+                    >
+                      Confirmer la purge
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPurgeConfirm(false)}
+                      className="h-7 rounded-lg border border-dark-700/70 px-2.5 text-[10px] font-semibold text-dark-300 hover:text-dark-100"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPurgeConfirm(true)}
+                    className="mt-1.5 h-7 rounded-lg border border-gold-400/40 bg-gold-400/10 px-2.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                  >
+                    Purger les inutilisés
+                  </button>
+                )}
+              </div>
+            )}
+            {duplicateGroups.length > 0 && (
+              <div className="mt-2.5 space-y-1.5">
+                {duplicateGroups.map((group) => (
+                  <div
+                    key={group.map((g) => g.id).join('-')}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-dark-800 bg-dark-950/60 px-2 py-1.5"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[10px] text-dark-300">
+                      {group.length} doublons · « {group[0].name} »
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => mergeDuplicates(group)}
+                      className="h-7 flex-shrink-0 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                    >
+                      Fusionner
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <Collapsible
           title="Bibliothèque"
           summary={assetCount === 0 ? 'Vide · importez un visuel' : assetLabel}
@@ -164,7 +258,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
           <>
           <p className="mb-2.5 text-[10px] leading-relaxed text-dark-400">
             {assetLabel} dans la bibliothèque · le badge sur une vignette indique le nombre de
-            panneaux qui l’utilisent.
+            références qui l’utilisent (panneaux, portes, meubles, stands…).
           </p>
           <div className="grid grid-cols-2 gap-2.5">
             {project.assets.map((asset) => {
