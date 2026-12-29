@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (115 tests / 9 fichiers)
+npx vitest run              # tests unitaires purs (168 tests / 18 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -187,8 +187,18 @@ Points techniques à ne pas régresser :
   - Récupération de clé d’espace (email/mot de passe) si un backend d’auth gratuit est ajouté plus tard ; aujourd’hui la clé est un bearer secret et l’export `.json` sert de sauvegarde de secours.
   - Nettoyage serveur des documents supprimés (projets Espace/Print orphelins, `delete` interdit côté client).
   - Modales internes de Print (BAT, partage, finitions, commentaires) et tiroir de commentaires Espace : fonctionnels, styles sombres antérieurs à harmoniser lors d’un prochain passage.
-  - Lecteur d’écran réel, Safari et Firefox non testés ; export vidéo toujours lié à un onglet visible (encodage temps réel MP4 H.264 ou WebM VP9).
+  - Lecteur d’écran réel, Safari et Firefox non testés ; export vidéo MP4 hors temps réel (WebCodecs + mp4-muxer, 30 i/s réguliers) ; WebM encore en temps réel (onglet visible).
 
 ---
 
 *Document tenu à jour à chaque lot livré. Dernier lot : refonte UI/UX complète en 5 étapes (design system Atelier + courbes, studio Espace à quatre temps, tableau de bord unifié, hub Présenter/Partager et modale Vidéo, vue client mobile et BAT, Print aligné), puis Plan 2D avec aimant, parallèles, générateur de grille (réglages de tables avant génération, espace cible), sélection multiple 2D (marquee, réglages groupés) et 3D (même type, orbite ciblée, cadrage), cinq nouveaux éléments scénographiques dont Logo lumineux importable, élévation des panneaux libres, Espace de travail unifié (pièce principale et annexes avec les mêmes sections Espace / Entrées / Finitions et les mêmes entrées complètes, rendu 3D uniforme), déplacement des annexes dans le Plan 2D et dimensions de polygone par côtés pour le plan Maggi Ramadan 2027, réglages numériques de forme des panneaux (nombre de zigzags/courbes/vagues/plis et force), orbite et cadrage des panneaux muraux, **vue drone cinématique** et **vue immersion** avec **réglages utilisateur** (élévation, distance, durée pour le drone ; hauteur, marge, regard, sens, durée pour l'immersion), **texte 3D extrudé** recto/verso avec support optionnel, arches multiples et SVG, zoom/pan du Plan 2D, orbite ciblée sur tout élément **et sur l'espace sélectionné** ; 168 tests, build vérifié.*
+
+
+## Montée en gamme (branche `refonte/montee-en-gamme`)
+
+- Audit complet : `docs/montee-en-gamme/AUDIT.md`, captures avant/après dans `docs/montee-en-gamme/captures/`, suivi dans `docs/montee-en-gamme/SUIVI.md`.
+- Exports Espace : image HD hors écran (paysage 16:9, carré, portrait 4:5, story 9:16 ; Full HD, 2K, 4K) sans contours, numéros ni épingles ; vidéo MP4 image par image (WebCodecs + `mp4-muxer`), transitions de caméra en arc qui surplombent les murs, repli MediaRecorder (WebM).
+- Accessibilité : outil commun `src/utils/useModalFocus.ts` (focus à l'ouverture, Tab confiné, Échap, focus rendu) utilisé par toutes les modales Espace et Print ; tiroir de commentaires inerte fermé ; champs à 16 px sur écran tactile.
+- Print : noms de projet et de client dans la vue client, actions secondaires en icônes sous 1600 px, titres de modales en serif Atelier, nouveaux projets sur pages vierges (l'exemple reste chargeable), vocabulaire « Commentaires ».
+- Console : plus aucun avertissement THREE `emissive undefined`.
+- Divers : titre d'onglet français, favicon M or, toast hors de la barre de vues, textes sans tiret long ni police sous 10 px côté Print, sélection de texte possible, démo à contrôle unique.
