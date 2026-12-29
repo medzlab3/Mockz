@@ -8,6 +8,7 @@ import { FurnitureItem } from '../types';
 import { getSvgExtrusion } from './svgOpenwork';
 import { isRoleFigureVariant, pillarFaceBrands } from '../furniture';
 import { buildCatalogFurniture, buildRoleFigure, CatalogCtx } from './catalog';
+import { makeInstanced, InstanceTransform } from './instancing';
 import { decodeSvgDataUrl } from '../utils/svg';
 import {
   getCubeBrandTexture,
@@ -2246,15 +2247,24 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const tileGeo = helpers.geo(
         new THREE.BoxGeometry(Math.max(0.05, tw - gap), h * 0.55, Math.max(0.05, td - gap))
       );
+      // Instancing : deux lots (une teinte chacun) au lieu d'un maillage par pavé.
+      const evenTiles: InstanceTransform[] = [];
+      const oddTiles: InstanceTransform[] = [];
       for (let ix = 0; ix < cols; ix += 1) {
         for (let iz = 0; iz < rows; iz += 1) {
-          const m = new THREE.Mesh(tileGeo, (ix + iz) % 2 ? main : stoneB);
-          m.position.set(-w / 2 + (ix + 0.5) * tw, h * 0.725, -d / 2 + (iz + 0.5) * td);
-          m.castShadow = false;
-          m.receiveShadow = true;
-          content.add(m);
+          const tr: InstanceTransform = {
+            x: -w / 2 + (ix + 0.5) * tw,
+            y: h * 0.725,
+            z: -d / 2 + (iz + 0.5) * td
+          };
+          if ((ix + iz) % 2) evenTiles.push(tr);
+          else oddTiles.push(tr);
         }
       }
+      const pavA = makeInstanced(tileGeo, main, evenTiles);
+      const pavB = makeInstanced(tileGeo, stoneB, oddTiles);
+      if (pavA) content.add(pavA);
+      if (pavB) content.add(pavB);
       break;
     }
 

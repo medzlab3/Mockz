@@ -11,6 +11,7 @@ import {
 import { SavedView, SpaceProject, Tour, Waypoint } from '../types';
 import {
   clampWaypointPosition,
+  getTourExteriorMargin,
   buildTourPath,
   wallSegmentToWorld,
   TOUR_FOV_DEFAULT,
@@ -81,11 +82,14 @@ export const TourPanel: React.FC<TourPanelProps> = ({
 
   const bounds = getRoomBounds(rv);
   const pad = Math.max(0.35, Math.max(rv.width, rv.depth) * 0.06);
+  // Le plan du parcours montre aussi l'extérieur : on peut y placer un point
+  // de départ ou une étape hors de la pièce (parvis, façade, chemin).
+  const ext = getTourExteriorMargin(rv);
   const view = {
-    x: bounds.minX - pad,
-    y: bounds.minZ - pad,
-    w: bounds.maxX - bounds.minX + pad * 2,
-    h: bounds.maxZ - bounds.minZ + pad * 2
+    x: bounds.minX - ext - pad,
+    y: bounds.minZ - ext - pad,
+    w: bounds.maxX - bounds.minX + (ext + pad) * 2,
+    h: bounds.maxZ - bounds.minZ + (ext + pad) * 2
   };
   const markerR = Math.max(0.1, view.w * 0.022);
   const markerFont = markerR * 1.1;

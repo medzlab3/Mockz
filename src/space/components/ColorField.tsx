@@ -2,9 +2,9 @@ import React from 'react';
 import { Pipette } from 'lucide-react';
 
 // ─────────────────────────────────────────────────────────────
-//  Sélecteur de couleur direct : Noir / Blanc en un clic,
-//  + pipette qui ouvre immédiatement le sélecteur natif (avec HEX).
-//  Aucun panneau intermédiaire, aucun champ hex inline à tronquer.
+//  Sélecteur de couleur compact : trois cercles côte à côte —
+//  Noir, Blanc, puis la couleur personnalisée (pipette). Sans texte
+//  pour tenir deux sélecteurs (principale + secondaire) sur une ligne.
 // ─────────────────────────────────────────────────────────────
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -18,6 +18,8 @@ interface ColorFieldProps {
   label: string;
   value: string;
   onChange: (hex: string) => void;
+  /** Masque le libellé au-dessus (utile pour une rangée compacte). */
+  hideLabel?: boolean;
 }
 
 const PRESETS: ColorPreset[] = [
@@ -25,14 +27,21 @@ const PRESETS: ColorPreset[] = [
   { label: 'Blanc', value: '#f4f1ea' }
 ];
 
-export const ColorField: React.FC<ColorFieldProps> = ({ label, value, onChange }) => {
+export const ColorField: React.FC<ColorFieldProps> = ({
+  label,
+  value,
+  onChange,
+  hideLabel = false
+}) => {
   const safe = HEX_RE.test(value) ? value : '#ffc300';
   const isPreset = PRESETS.some((p) => p.value.toLowerCase() === safe.toLowerCase());
 
   return (
-    <div>
-      <span className="text-[10px] font-semibold text-dark-400">{label}</span>
-      <div className="mt-1.5 flex items-center gap-1.5">
+    <div className="min-w-0">
+      {!hideLabel && (
+        <span className="block truncate text-[10px] font-semibold text-dark-400">{label}</span>
+      )}
+      <div className={`flex items-center gap-1.5 ${hideLabel ? '' : 'mt-1.5'}`}>
         {PRESETS.map((preset) => {
           const active = safe.toLowerCase() === preset.value.toLowerCase();
           return (
@@ -41,35 +50,42 @@ export const ColorField: React.FC<ColorFieldProps> = ({ label, value, onChange }
               type="button"
               onClick={() => onChange(preset.value)}
               aria-pressed={active}
-              className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 text-[10px] font-semibold transition-colors ${
+              aria-label={`${label} · ${preset.label}`}
+              title={`${label} · ${preset.label}`}
+              className={`h-8 w-8 flex-shrink-0 rounded-full border-2 transition-all ${
                 active
-                  ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
-                  : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                  ? 'border-gold-400 ring-2 ring-gold-400/30'
+                  : 'border-white/25 hover:border-gold-400/50'
               }`}
-            >
-              <span
-                className="h-3.5 w-3.5 flex-shrink-0 rounded-full border border-white/20"
-                style={{ backgroundColor: preset.value }}
-              />
-              <span className="truncate">{preset.label}</span>
-            </button>
+              style={{ backgroundColor: preset.value }}
+            />
           );
         })}
 
         <label
-          title={`${label} · ouvrir le sélecteur de couleur`}
+          title={`${label} · couleur personnalisée (ouvrir la pipette)`}
           aria-label={`${label} · pipette`}
-          className={`relative flex h-8 w-10 flex-shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border transition-colors focus-within:border-gold-400/70 ${
+          className={`relative flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-all focus-within:border-gold-400 ${
             !isPreset
-              ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
-              : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+              ? 'border-gold-400 ring-2 ring-gold-400/30'
+              : 'border-white/25 hover:border-gold-400/50'
           }`}
         >
           <span
-            className="h-3.5 w-3.5 rounded-full border border-white/20"
-            style={{ backgroundColor: safe }}
+            aria-hidden="true"
+            className="h-full w-full rounded-full"
+            style={{
+              background: isPreset
+                ? 'conic-gradient(#e05a7a, #ffc300, #5fd48a, #5fb4ff, #b07cff, #e05a7a)'
+                : safe
+            }}
           />
-          <Pipette className="h-3 w-3" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-dark-950/35 text-white"
+          >
+            <Pipette className="h-3 w-3" />
+          </span>
           <input
             type="color"
             value={safe}

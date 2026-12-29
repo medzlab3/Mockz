@@ -70,7 +70,8 @@ Dernière mise à jour : phase 6 terminée (partage et collaboration : rôles In
 - [x] Vérifié : 50 fichiers / 335 tests verts ; navigateur : options enregistrées dans le projet (`watermark`, rôle), deux variantes créées et listées, journal alimenté, aperçu local avec filigrane « CONFIDENTIEL P6 » et barre de variantes (bascule « B · Variante B » → toast « Variante B affichée »), récapitulatif PDF généré `retours-phase-6-2026-12-29.pdf` (1 page, 93 546 oct), 0 erreur console.
 
 ### Phase 7 : performance, technique, accessibilité
-- [ ] 7.1 **Instancing / LOD** pour les foules (50 à 100 figurants, 300+ pavés).
+- [x] 7.1 **Instancing** : pavés (un lot instancié par teinte) et graviers (un lot par matière) regroupés en `InstancedMesh` via `src/space/scene/instancing.ts` — 3 tests `instancing.test.ts`.
+- [ ] 7.1b **LOD des foules** (50 à 100 figurants) : simplification à distance / par palette.
 - [ ] 7.2 **PWA hors-ligne** (service worker, synchro à la reconnexion).
 - [ ] 7.3 **Compression et déduplication des assets**, purge guidée des visuels inutilisés.
 - [ ] 7.4 **Mode économie** (ombres douces, résolution adaptée).
@@ -78,6 +79,9 @@ Dernière mise à jour : phase 6 terminée (partage et collaboration : rôles In
 - [ ] 7.6 **Internationalisation** FR / EN.
 - [ ] 7.7 **Tests de bout en bout** (Playwright) et captures de régression visuelle.
 - [ ] 7.8 **Mesure produit sans coût** (auto-hébergée).
+
+- [x] 7.9 **Parcours POV à l’extérieur** : les points peuvent sortir de la pièce et le parcours peut démarrer dehors (marge extérieure bornée 2,5 à 8 m, plan du parcours élargi autour de la pièce, lecteur POV et aperçu conservent les points extérieurs) — 5 tests `tourExterior.test.ts`.
+- [x] 7.10 **Couleurs compactes et échange** : sélecteur réduit à trois cercles (Noir, Blanc, couleur personnalisée) sans texte, principale et secondaire sur une seule ligne avec bouton d’échange, échange aussi dans la charte de marque.
 
 ### Phase 8 : produit et modèle économique (sans coût fixe)
 - [ ] 8.1 **Version gratuite finement limitée** (projets, export HD, filigrane discret).

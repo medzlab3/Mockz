@@ -8,6 +8,7 @@ import {
   evaluateTourPoseAt,
   evaluateTourTimeline,
   getPanelCenter,
+  getTourExteriorMargin,
   pathPointAt,
   prepareTourPlayerData
 } from '../space/geometry/tourMath';
@@ -122,12 +123,13 @@ describe('prepareTourPlayerData', () => {
     expect(prepareTourPlayerData([], rv, [], [], 1.6, 1.2)).toBeNull();
   });
 
-  it('borne les points à l’intérieur de la pièce', () => {
+  it('borne les points à la marge extérieure du parcours', () => {
     const rv = resolveVenue(square16);
     const data = prepareTourPlayerData([wp('a', 50, 50, 0)], rv, [], [], 1.6, 1.2);
     expect(data).not.toBeNull();
-    expect(Math.abs(data!.waypoints[0].x)).toBeLessThanOrEqual(rv.width / 2);
-    expect(Math.abs(data!.waypoints[0].z)).toBeLessThanOrEqual(rv.depth / 2);
+    const ext = getTourExteriorMargin(rv);
+    expect(Math.abs(data!.waypoints[0].x)).toBeLessThanOrEqual(rv.width / 2 + ext);
+    expect(Math.abs(data!.waypoints[0].z)).toBeLessThanOrEqual(rv.depth / 2 + ext);
     expect(data!.eyeHeight).toBe(1.6);
     expect(data!.labels[0]).toBe('Point 1');
   });

@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (335 tests / 50 fichiers)
+npx vitest run              # tests unitaires purs (343 tests / 52 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -171,7 +171,7 @@ print/spellcheck.ts                      correcteur orthographique FR (fautes co
 print/batHistory.ts                      historique des validations BAT (révision, empreinte des pages, BAT dépassé)
 print/printFormat.ts                     dimensions réelles des formats (mm), feuille d'impression, conversions mm/pt/px
 print/components/PrintProjectsDashboard.tsx  Mes projets Print (cartes, CRUD, import/export, compte cloud partagé)
-tests/ (Vitest)                          50 fichiers / 335 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, recherche du catalogue, alignement/répartition, aimantation, mesures du plan, règles de sécurité, données du plan (zones/sécurité/fond), répétition et miroir, fond de plan, export du plan (planche/SVG/DXF), écrivain PDF, miniatures, calques, charte de marque, cadrage des visuels, modèles d'aménagement, presse-papiers, versions, catalogue complet (phase 5 : 74 éléments, rôles de figurants, variantes), lien client (rôles, mot de passe, expiration, filigrane, validations), variantes et votes, notifications, journal d’activité, récapitulatif PDF des retours, QR code, visuels multiples de page, modèles de pages, imposition/plan de montage, écrivain PDF multi-pages, correcteur orthographique, historique BAT, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
+tests/ (Vitest)                          52 fichiers / 343 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, recherche du catalogue, alignement/répartition, aimantation, mesures du plan, règles de sécurité, données du plan (zones/sécurité/fond), répétition et miroir, fond de plan, export du plan (planche/SVG/DXF), écrivain PDF, miniatures, calques, charte de marque, cadrage des visuels, modèles d'aménagement, presse-papiers, versions, catalogue complet (phase 5 : 74 éléments, rôles de figurants, variantes), lien client (rôles, mot de passe, expiration, filigrane, validations), variantes et votes, notifications, journal d’activité, récapitulatif PDF des retours, QR code, visuels multiples de page, modèles de pages, imposition/plan de montage, écrivain PDF multi-pages, correcteur orthographique, historique BAT, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
 ```
 
 Points techniques à ne pas régresser :

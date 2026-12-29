@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { FigureVariant, FurnitureItem } from '../types';
 import { getExtrudedTextAssets } from './extrudedText';
+import { makeInstanced, InstanceTransform } from './instancing';
 import type { SceneBuildHelpers } from './furniture';
 
 export interface CatalogCtx {
@@ -872,13 +873,21 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
       box(content, w, h, d, 0, h / 2, 0, acc);
       const rnd = seeded(97);
       const pebbles = Math.max(24, Math.min(90, Math.round((w * d) / 0.035)));
+      const lots = new Map<THREE.Material, InstanceTransform[]>();
       for (let i = 0; i < pebbles; i += 1) {
         const px = (rnd() - 0.5) * w * 0.96;
         const pz = (rnd() - 0.5) * d * 0.96;
         const r = 0.02 + rnd() * 0.035;
         const mat = i % 5 === 0 ? cream : i % 7 === 0 ? main : metal;
-        add(content, new THREE.SphereGeometry(r, 6, 4), mat, px, h + r * 0.25, pz, 0, rnd() * TAU, 0, false).scale.set(1.2, 0.5, 1);
+        const list = lots.get(mat) ?? [];
+        list.push({ x: px, y: h + r * 0.25, z: pz, ry: rnd() * TAU, sx: r * 1.2, sy: r * 0.5, sz: r });
+        lots.set(mat, list);
       }
+      const pebbleGeo = helpers.geo(new THREE.SphereGeometry(1, 6, 4));
+      lots.forEach((list, mat) => {
+        const im = makeInstanced(pebbleGeo, mat, list);
+        if (im) content.add(im);
+      });
       break;
     }
     case 'slabs': {

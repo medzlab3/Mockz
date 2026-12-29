@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Amphora,
+  ArrowLeftRight,
   Armchair,
   Beer,
   Blinds,
@@ -2822,17 +2823,35 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             open={openSection === 'colors'}
             onToggle={() => toggleSection('colors')}
           >
-            <div className="space-y-2">
-              <ColorField
-                label={primaryLabel}
-                value={selectedFurniture.color}
-                onChange={(hex) => updateFurniture(selectedFurniture.id, { color: hex })}
-              />
-              <ColorField
-                label={accentLabel}
-                value={selectedFurniture.accent}
-                onChange={(hex) => updateFurniture(selectedFurniture.id, { accent: hex })}
-              />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <ColorField
+                  label={primaryLabel}
+                  value={selectedFurniture.color}
+                  onChange={(hex) => updateFurniture(selectedFurniture.id, { color: hex })}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateFurniture(selectedFurniture.id, {
+                    color: selectedFurniture.accent,
+                    accent: selectedFurniture.color
+                  })
+                }
+                title="Échanger la couleur principale et la secondaire"
+                aria-label="Échanger la couleur principale et la secondaire"
+                className="mt-[18px] flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-dark-700/70 text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+              </button>
+              <div className="min-w-0 flex-1">
+                <ColorField
+                  label={accentLabel}
+                  value={selectedFurniture.accent}
+                  onChange={(hex) => updateFurniture(selectedFurniture.id, { accent: hex })}
+                />
+              </div>
             </div>
           </Collapsible>
         )}
@@ -3304,6 +3323,21 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             Palette de la marque : la principale et la secondaire remplacent la couleur et
             l’accent des meubles. Le fond et l’accent complètent la palette.
           </p>
+          <div className="mt-1.5 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                const [a, b] = brand.colors;
+                updateBrand({ colors: [b, a, brand.colors[2], brand.colors[3]] });
+              }}
+              title="Échanger principale et secondaire"
+              aria-label="Échanger la couleur principale et la secondaire de la charte"
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/50 hover:text-gold-400"
+            >
+              <ArrowLeftRight className="h-3 w-3" />
+              Échanger principale / secondaire
+            </button>
+          </div>
           <div className="mt-1 grid grid-cols-2 gap-2">
             {BRAND_SLOT_LABELS.map((slot, i) => (
               <ColorField

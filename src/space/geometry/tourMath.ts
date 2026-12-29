@@ -6,7 +6,6 @@
 
 import { PanelRun, Stand, Waypoint } from '../types';
 import {
-  clampToRoom,
   getCirclePoint,
   getRoomBounds,
   getWallFrame,
@@ -410,14 +409,41 @@ export function resolveLookPoints(
   });
 }
 
-/** Marge intérieure pour garder les points du parcours à l'intérieur de la pièce. */
+/** Marge intérieure historique (conservée pour compatibilité). */
 export function getTourInset(rv: ResolvedVenue): number {
   const b = getRoomBounds(rv);
   return Math.min(0.35, Math.max(0.05, b.inradius * 0.5));
 }
 
+export const TOUR_EXTERIOR_MARGIN_MIN = 2.5;
+export const TOUR_EXTERIOR_MARGIN_MAX = 8;
+
+/**
+ * Marge autorisée hors de la pièce pour le parcours POV : un point peut sortir
+ * de l'enceinte (façade, parvis, chemin d'accès) et le parcours peut commencer
+ * à l'extérieur. La marge reste bornée pour garder les points sur le plan.
+ */
+export function getTourExteriorMargin(rv: ResolvedVenue): number {
+  const b = getRoomBounds(rv);
+  const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+  return Math.min(TOUR_EXTERIOR_MARGIN_MAX, Math.max(TOUR_EXTERIOR_MARGIN_MIN, span * 0.6));
+}
+
+/** Bornes du plan de parcours : la pièce plus une marge extérieure cliquable. */
 export function clampWaypointPosition(rv: ResolvedVenue, x: number, z: number): [number, number] {
-  return clampToRoom(rv, x, z, getTourInset(rv));
+  const b = getRoomBounds(rv);
+  const m = getTourExteriorMargin(rv);
+  if (rv.shape === 'circle') {
+    const maxR = rv.radius + m;
+    const d = Math.hypot(x, z);
+    if (d <= maxR || d < 1e-6) return [x, z];
+    const k = maxR / d;
+    return [x * k, z * k];
+  }
+  return [
+    Math.max(b.minX - m, Math.min(b.maxX + m, x)),
+    Math.max(b.minZ - m, Math.min(b.maxZ + m, z))
+  ];
 }
 
 /**
