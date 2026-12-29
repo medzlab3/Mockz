@@ -188,9 +188,11 @@ QA navigateur effectuée : tableaux de bord Espace et Print (vide, cartes, reche
 
 ---
 
+- **Export vidéo MP4 / WebM, format et résolution** (`video/exportSettings.ts`) : `VideoExportOptions { format: mp4|webm, orientation: landscape|portrait, resolution: 720|1080|1440 }` ; `videoDimensions` renvoie 1280×720, 1920×1080, 2560×1440 en paysage et les dimensions inversées en portrait ; `videoAspect`, `videoBitrate` (MP4 8/12/22 Mb/s selon résolution, WebM 6/8/12), `pickVideoMime` (MP4 avc1 High avec repli baseline/WebM VP9), `adaptFovForAspect` (élargit le champ vertical en portrait pour conserver le cadrage horizontal, plafonné à 82°). Modale : MP4 sélectionné par défaut si `MediaRecorder.isTypeSupported` l'accepte, sinon WebM ; boutons Format, Cadrage, Résolution ; total et nom de fichier mis à jour (`mockz-espace-1920x1080-….mp4`). `SpaceStudio.handleExportVideo` passe l'aspect cible à `getViewPose` pour recadrer les presets (`fit: true`) ; `SpaceCanvas.exportVideo` redimensionne le renderer WebGL à la résolution choisie (`setPixelRatio(1)`, `setSize(outW,outH,false)`, `camera.aspect` cible), rend réellement à cette résolution, encode en MP4 (`captureStream(30)`, pas de requestFrame pour MP4) ou WebM (requestFrame), puis restaure renderer, aspect et FOV. Vérifié : MP4 720×1280 portrait 2,04 s et MP4 1920×1080 paysage 2,03 s (H.264 High, 30 i/s), WebM 1280×720 VP9.
+
 ## 9. Limites connues / suite
 
 - La clé d'espace n'a pas de récupération (pas d'email/mot de passe) : c'est le prix du zéro coût et de l'absence de backend d'authentification. L'export `.json` par projet (Espace ou Print) sert de sauvegarde de secours.
 - `spaceProjects` et les contenus Print supprimés ne sont pas supprimés côté client (règles `delete` interdites) : une suppression retire la fiche de l'index de l'espace et pose un tombstone local ; les documents restent orphelins dans Firestore.
 - L'auto-save cloud Print continue d'écrire dans `projects/<printId>` même sans espace de travail (comportement historique de partage client) ; l'espace de travail n'ajoute que l'index multi-projets et la synchro inter-appareils.
-- Export vidéo Espace : MediaRecorder + canvas 2D, l'onglet doit rester visible ; MP4 navigateur non fiable (WebM uniquement).
+- Export vidéo Espace : MediaRecorder + canvas 2D, l'onglet doit rester visible. MP4 H.264 disponible dans Chromium/Chrome/Edge récents et bascule automatique en WebM VP9 si le codec MP4 n'est pas accepté par le navigateur.

@@ -29,6 +29,15 @@ import {
 } from '../geometry/immersion';
 import { resolveFocusSpace, focusSpaceSphere } from '../geometry/spaceFocus';
 import { evaluateTourPoseAt, prepareTourPlayerData } from '../geometry/tourMath';
+import {
+  VideoFormat,
+  VideoOrientation,
+  VideoResolution,
+  adaptFovForAspect,
+  pickVideoMime,
+  videoBitrate,
+  videoDimensions
+} from '../video/exportSettings';
 import { RoomModel } from '../scene/SceneBuilder';
 import { SVG_EXTRUSION_READY_EVENT } from '../scene/svgOpenwork';
 import { TourController, TourLiveState } from '../scene/TourController';
@@ -59,11 +68,12 @@ export interface SpaceCanvasHandle {
   startTour: () => boolean;
   stopTour: () => void;
   tourControl: (action: 'toggle' | 'next' | 'prev' | 'exit' | 'replay') => void;
-  /** Pose d'un preset de vue pour l'export vidéo. */
+  /** Pose d'un preset de vue pour l'export vidéo (aspect de sortie optionnel). */
   getViewPose: (
-    kind: ViewKind
+    kind: ViewKind,
+    aspectOverride?: number
   ) => { position: [number, number, number]; target: [number, number, number] } | null;
-  /** Enregistre une vidéo WebM parcourant les poses fournies. */
+  /** Enregistre une vidéo (MP4 ou WebM) parcourant les poses fournies. */
   exportVideo: (opts: {
     poses: Array<{
       position: [number, number, number];
@@ -71,10 +81,15 @@ export interface SpaceCanvasHandle {
       drone?: boolean;
       immersion?: boolean;
       tour?: boolean;
+      /** Vue déjà cadrée pour le format de sortie. */
+      fit?: boolean;
       duration?: number;
     }>;
     secondsPerView?: number;
     onProgress?: (progress: number) => void;
+    format?: VideoFormat;
+    orientation?: VideoOrientation;
+    resolution?: VideoResolution;
   }) => Promise<Blob>;
 }
 
@@ -646,10 +661,15 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           immersion?: boolean;
           /** Parcours POV : suit le chemin, les pauses et les regards du parcours. */
           tour?: boolean;
+          /** Vue déjà cadrée pour l'aspect de sortie (presets). */
+          fit?: boolean;
           duration?: number;
         }>;
         secondsPerView?: number;
         onProgress?: (progress: number) => void;
+        format?: VideoFormat;
+        orientation?: VideoOrientation;
+        resolution?: VideoResolution;
       }): Promise<Blob> => {
         const renderer = rendererRef.current;
         const scene = sceneRef.current;
@@ -658,15 +678,27 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const model = modelRef.current;
         const canvas = canvasRef.current;
         const { poses, secondsPerView = 3, onProgress } = opts;
+        const format: VideoFormat = opts.format ?? 'mp4';
+        const orientation: VideoOrientation = opts.orientation ?? 'landscape';
+        const resolution: VideoResolution = opts.resolution ?? '1080';
+        const dims = videoDimensions({ orientation, resolution });
+        const outW = dims.width;
+        const outH = dims.height;
+        const mimeType = pickVideoMime(format, resolution);
         if (!renderer || !scene || !camera || !controls || !model || !canvas) {
           throw new Error('Vue 3D indisponible.');
         }
         if (
+          !mimeType ||
           typeof MediaRecorder === 'undefined' ||
           typeof (canvas as HTMLCanvasElement & { captureStream?: unknown }).captureStream !==
             'function'
         ) {
-          throw new Error("L'export vidéo n'est pas pris en charge par ce navigateur.");
+          throw new Error(
+            format === 'mp4'
+              ? "MP4 n'est pas pris en charge par ce navigateur. Choisissez WebM."
+              : "L'export vidéo n'est pas pris en charge par ce navigateur."
+          );
         }
         if (!poses.length) throw new Error('Sélectionnez au moins une vue.');
 
@@ -675,6 +707,13 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const savedPos = camera.position.clone();
         const savedTarget = controls.target.clone();
         const prevFov = camera.fov;
+        const savedAspect = camera.aspect;
+        const savedPixelRatio = renderer.getPixelRatio();
+        const container = containerRef.current;
+        const baseW = container?.clientWidth || canvas.clientWidth || 640;
+        const baseH = container?.clientHeight || canvas.clientHeight || 420;
+        const viewAspect = baseW / Math.max(1, baseH);
+        const targetAspect = outW / Math.max(1, outH);
         const prevActiveRaw = activeViewRef.current;
         const prevActive: StudioView =
           prevActiveRaw === 'drone' || prevActiveRaw === 'immersion' ? 'free' : prevActiveRaw;
@@ -689,10 +728,6 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         // Canvas 2D intermédiaire : captureStream est fiable sur un canvas 2D
         // (le canvas WebGL ne produit pas de frames exploitables partout).
         const outCanvas = document.createElement('canvas');
-        const maxW = 960;
-        const scale = Math.min(1, maxW / Math.max(1, canvas.width));
-        const outW = Math.max(2, Math.round((canvas.width * scale) / 2) * 2);
-        const outH = Math.max(2, Math.round((canvas.height * scale) / 2) * 2);
         outCanvas.width = outW;
         outCanvas.height = outH;
         outCanvas.style.cssText =
@@ -707,28 +742,30 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           throw new Error('Impossible de préparer le canvas vidéo.');
         }
 
-        // Flux à la demande (requestFrame) : chaque frame rendue est capturée
-        // même si le compositeur ralentit. Repli : captureStream(30) classique.
-        let stream = outCanvas.captureStream(30);
-        let videoTrack = stream.getVideoTracks()[0] as
+        // WebM : flux à la demande (requestFrame) pour capturer chaque frame rendue.
+        // MP4 : capture automatique à 30 i/s (MediaRecorder MP4 n'accepte pas requestFrame).
+        let stream: MediaStream;
+        let videoTrack:
           | (MediaStreamTrack & { requestFrame?: () => void })
           | undefined;
-        if (videoTrack && typeof videoTrack.requestFrame === 'function') {
-          stream.getTracks().forEach((t) => t.stop());
-          stream = outCanvas.captureStream(0);
-          videoTrack = stream.getVideoTracks()[0] as
-            | (MediaStreamTrack & { requestFrame?: () => void })
-            | undefined;
+        if (format === 'mp4') {
+          stream = outCanvas.captureStream(30);
+          videoTrack = stream.getVideoTracks()[0] as typeof videoTrack;
+        } else {
+          stream = outCanvas.captureStream(30);
+          videoTrack = stream.getVideoTracks()[0] as typeof videoTrack;
+          if (videoTrack && typeof videoTrack.requestFrame === 'function') {
+            stream.getTracks().forEach((t) => t.stop());
+            stream = outCanvas.captureStream(0);
+            videoTrack = stream.getVideoTracks()[0] as typeof videoTrack;
+          }
         }
-        // WebM (VP9/VP8) : toujours disponible dans Chrome/Edge/Firefox
-        const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-        const mimeType =
-          mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) ?? '';
         let recorder: MediaRecorder;
         try {
-          recorder = mimeType
-            ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 })
-            : new MediaRecorder(stream);
+          recorder = new MediaRecorder(stream, {
+            mimeType,
+            videoBitsPerSecond: videoBitrate(format, resolution)
+          });
         } catch {
           model.setPanelNumbersVisible(true);
           controls.enabled = true;
@@ -804,7 +841,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               endPos: new THREE.Vector3(...last.position),
               endTarget: new THREE.Vector3(...last.target),
               durationMs: durationSec * 1000,
-              fov: tourPlan.fov ?? 62,
+              fov: adaptFovForAspect(tourPlan.fov ?? 62, viewAspect, targetAspect),
               poseAt: (u, outPos, outTarget) => {
                 const p = evaluateTourPoseAt(tourPlan, u * durationSec);
                 outPos.set(p.position[0], p.position[1], p.position[2]);
@@ -824,6 +861,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               endPos: new THREE.Vector3(...last.position),
               endTarget: new THREE.Vector3(...last.target),
               durationMs: durationSec * 1000,
+              fov: adaptFovForAspect(prevFov, viewAspect, targetAspect),
               poseAt: (u, outPos, outTarget) => {
                 const p = getDronePoseAt(dronePlan, u * durationSec);
                 outPos.set(p.position[0], p.position[1], p.position[2]);
@@ -843,6 +881,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
               endPos: new THREE.Vector3(...last.position),
               endTarget: new THREE.Vector3(...last.target),
               durationMs: durationSec * 1000,
+              fov: adaptFovForAspect(prevFov, viewAspect, targetAspect),
               poseAt: (u, outPos, outTarget) => {
                 const p = getImmersionPoseAt(immersionPlan, u * durationSec);
                 outPos.set(p.position[0], p.position[1], p.position[2]);
@@ -871,6 +910,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             endPos: end,
             endTarget: target,
             durationMs: durMs,
+            fov: pose.fit ? prevFov : adaptFovForAspect(prevFov, viewAspect, targetAspect),
             poseAt: (u, outPos, outTarget) => {
               outPos.lerpVectors(start, end, ease(u));
               outTarget.copy(target);
@@ -880,6 +920,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const totalMs =
           segs.reduce((sum, seg) => sum + seg.durationMs, 0) +
           transMs * Math.max(0, segs.length - 1);
+        // Rendu WebGL à la résolution et au cadrage de sortie choisis.
+        renderer.setPixelRatio(1);
+        renderer.setSize(outW, outH, false);
+        camera.aspect = targetAspect;
+        camera.updateProjectionMatrix();
         const startTime = performance.now();
         let rafId = 0;
         recordingRef.current = true;
@@ -941,7 +986,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             // Rendu WebGL puis copie immédiate dans le canvas 2D enregistré
             renderer.render(scene, camera);
             ctx2d.drawImage(canvas, 0, 0, outW, outH);
-            videoTrack?.requestFrame?.();
+            if (format !== 'mp4') videoTrack?.requestFrame?.();
             onProgress?.(Math.min(1, elapsed / totalMs));
             if (done || elapsed >= totalMs) {
               resolve();
@@ -967,17 +1012,22 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         droneRef.current = null;
         camera.position.copy(savedPos);
         controls.target.copy(savedTarget);
+        renderer.setPixelRatio(savedPixelRatio);
+        renderer.setSize(baseW, baseH);
+        camera.aspect = savedAspect;
         if (Math.abs(camera.fov - prevFov) > 0.01) {
           camera.fov = prevFov;
-          camera.updateProjectionMatrix();
         }
+        camera.updateProjectionMatrix();
         controls.enabled = true;
         controls.update();
         activeViewRef.current = prevActive;
         model.setPanelNumbersVisible(true);
         renderer.shadowMap.autoUpdate = prevShadowAuto;
         onProgress?.(1);
-        const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+        const blob = new Blob(chunks, {
+          type: recorder.mimeType || mimeType || (format === 'mp4' ? 'video/mp4' : 'video/webm')
+        });
         if (!blob.size) throw new Error("La vidéo n'a pas pu être générée.");
         return blob;
       },
@@ -1127,10 +1177,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         focusSelection: (animate = true) => focusSelection(animate),
         startTour,
         stopTour,
-        getViewPose: (kind) => {
+        getViewPose: (kind, aspectOverride) => {
           const container = containerRef.current;
-          if (!container) return null;
-          const aspect = (container.clientWidth || 1) / Math.max(1, container.clientHeight || 1);
+          const aspect =
+            aspectOverride && aspectOverride > 0
+              ? aspectOverride
+              : (container?.clientWidth || 1) / Math.max(1, container?.clientHeight || 1);
           const view = getViewPreset(resolveVenue(venueRef.current), kind, aspect, FOV);
           return { position: view.position, target: view.target };
         },

@@ -41,6 +41,7 @@ import {
 } from './types';
 import { SpaceShareModal } from './components/SpaceShareModal';
 import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
+import { VideoExportOptions, videoAspect } from './video/exportSettings';
 import { FlightSettings } from './components/FlightSettings';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
@@ -617,16 +618,20 @@ export const SpaceStudio: React.FC = () => {
     async (
       selectedPlans: VideoPlan[],
       seconds: number,
-      onProgress: (p: number) => void
+      onProgress: (p: number) => void,
+      options: VideoExportOptions
     ): Promise<Blob> => {
       const handle = canvasRef.current;
       if (!handle) throw new Error('Vue 3D indisponible.');
+      const targetAspect = videoAspect(options);
       const poses: Array<{
         position: [number, number, number];
         target: [number, number, number];
         drone?: boolean;
         immersion?: boolean;
         tour?: boolean;
+        /** Vue cadrée pour le format de sortie (paysage ou portrait). */
+        fit?: boolean;
         duration?: number;
       }> = [];
       for (const plan of selectedPlans) {
@@ -652,8 +657,10 @@ export const SpaceStudio: React.FC = () => {
             duration: plan.durationSec
           });
         } else if (plan.preset) {
-          const pose = handle.getViewPose(plan.preset);
-          if (pose) poses.push({ position: pose.position, target: pose.target });
+          const pose = handle.getViewPose(plan.preset, targetAspect);
+          if (pose) {
+            poses.push({ position: pose.position, target: pose.target, fit: true });
+          }
         } else if (plan.viewId) {
           const v = project.views.find((x) => x.id === plan.viewId);
           if (v) poses.push({ position: v.position, target: v.target });
@@ -663,7 +670,8 @@ export const SpaceStudio: React.FC = () => {
       const blob = await handle.exportVideo({
         poses,
         secondsPerView: seconds,
-        onProgress
+        onProgress,
+        ...options
       });
       showToast('Vidéo exportée');
       return blob;

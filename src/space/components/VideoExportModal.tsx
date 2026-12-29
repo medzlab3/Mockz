@@ -12,6 +12,17 @@ import {
 import { ViewKind } from '../geometry/views';
 import { DRONE_TOTAL_SECONDS } from '../geometry/drone';
 import { IMMERSION_TOTAL_SECONDS } from '../geometry/immersion';
+import {
+  VIDEO_FORMAT_LABELS,
+  VIDEO_ORIENTATION_LABELS,
+  VIDEO_RESOLUTION_LABELS,
+  VideoExportOptions,
+  VideoFormat,
+  VideoOrientation,
+  VideoResolution,
+  isVideoFormatSupported,
+  videoDimensions
+} from '../video/exportSettings';
 
 export interface VideoPlan {
   id: string;
@@ -36,7 +47,8 @@ interface VideoExportModalProps {
   onExport: (
     plans: VideoPlan[],
     secondsPerView: number,
-    onProgress: (p: number) => void
+    onProgress: (p: number) => void,
+    options: VideoExportOptions
   ) => Promise<Blob>;
 }
 
@@ -63,16 +75,23 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   const [orderIds, setOrderIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [seconds, setSeconds] = useState(3);
+  const [format, setFormat] = useState<VideoFormat>('mp4');
+  const [orientation, setOrientation] = useState<VideoOrientation>('landscape');
+  const [resolution, setResolution] = useState<VideoResolution>('1080');
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
+  const mp4Supported = useMemo(() => isVideoFormatSupported('mp4'), []);
 
   useEffect(() => {
     if (!open) return;
     setOrderIds(plans.map((p) => p.id));
     setSelected(new Set(plans.map((p) => p.id)));
     setSeconds(3);
+    setFormat(mp4Supported ? 'mp4' : 'webm');
+    setOrientation('landscape');
+    setResolution('1080');
     setExporting(false);
     setProgress(0);
     setError(null);
@@ -103,6 +122,13 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   }, [plans, orderIds]);
 
   const selectedPlans = orderedPlans.filter((p) => selected.has(p.id));
+  const effectiveOptions: VideoExportOptions = {
+    format: format === 'mp4' && mp4Supported ? 'mp4' : 'webm',
+    orientation,
+    resolution
+  };
+  const dims = videoDimensions(effectiveOptions);
+  const exportLabel = `${VIDEO_FORMAT_LABELS[effectiveOptions.format]} · ${dims.width} × ${dims.height} px`;
   const dronePlan = selectedPlans.find((p) => p.drone);
   const immersionPlan = selectedPlans.find((p) => p.immersion);
   const tourPlan = selectedPlans.find((p) => p.tour);
@@ -152,7 +178,7 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
     const a = document.createElement('a');
     a.href = url;
     const ext = b.type.includes('mp4') ? 'mp4' : 'webm';
-    a.download = `mockz-espace-video-${Date.now()}.${ext}`;
+    a.download = `mockz-espace-${dims.width}x${dims.height}-${Date.now()}.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -167,7 +193,8 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
     setBlob(null);
     try {
       const out = await onExport(selectedPlans, seconds, (p) =>
-        setProgress(Math.max(0, Math.min(1, p)))
+        setProgress(Math.max(0, Math.min(1, p))),
+        effectiveOptions
       );
       setBlob(out);
       download(out);
@@ -278,6 +305,101 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
 
           <section>
             <div className="mzv-row-head">
+              <span className="mzv-label">Format et cadrage</span>
+              <span className="mzv-count">{exportLabel}</span>
+            </div>
+            <div className="mzv-durations" role="group" aria-label="Format vidéo">
+              <button
+                type="button"
+                aria-pressed={effectiveOptions.format === 'mp4'}
+                onClick={() => {
+                  setFormat('mp4');
+                  setBlob(null);
+                }}
+                disabled={!mp4Supported || exporting}
+                title={
+                  mp4Supported
+                    ? 'MP4 H.264, lisible partout (ordinateur, mobile, réseaux sociaux)'
+                    : 'MP4 non pris en charge par ce navigateur'
+                }
+                className={`mzv-dur${effectiveOptions.format === 'mp4' ? ' is-on' : ''}`}
+              >
+                MP4 · H.264
+              </button>
+              <button
+                type="button"
+                aria-pressed={effectiveOptions.format === 'webm'}
+                onClick={() => {
+                  setFormat('webm');
+                  setBlob(null);
+                }}
+                disabled={exporting}
+                title="WebM VP9, format ouvert pour le web"
+                className={`mzv-dur${effectiveOptions.format === 'webm' ? ' is-on' : ''}`}
+              >
+                WebM · VP9
+              </button>
+            </div>
+            <div className="mzv-row-head mzv-format-row">
+              <span className="mzv-label">Cadrage</span>
+              <span className="mzv-count">{VIDEO_ORIENTATION_LABELS[orientation]}</span>
+            </div>
+            <div className="mzv-durations" role="group" aria-label="Cadrage de la vidéo">
+              {(['landscape', 'portrait'] as VideoOrientation[]).map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  aria-pressed={orientation === o}
+                  onClick={() => {
+                    setOrientation(o);
+                    setBlob(null);
+                  }}
+                  disabled={exporting}
+                  className={`mzv-dur${orientation === o ? ' is-on' : ''}`}
+                >
+                  {VIDEO_ORIENTATION_LABELS[o]}
+                </button>
+              ))}
+            </div>
+            <div className="mzv-row-head mzv-format-row">
+              <span className="mzv-label">Résolution</span>
+              <span className="mzv-count">
+                {dims.width} × {dims.height} px
+              </span>
+            </div>
+            <div className="mzv-durations" role="group" aria-label="Résolution de la vidéo">
+              {(['720', '1080', '1440'] as VideoResolution[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={resolution === r}
+                  onClick={() => {
+                    setResolution(r);
+                    setBlob(null);
+                  }}
+                  disabled={exporting}
+                  className={`mzv-dur${resolution === r ? ' is-on' : ''}`}
+                >
+                  {VIDEO_RESOLUTION_LABELS[r]}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+              {effectiveOptions.format === 'mp4'
+                ? 'Le MP4 H.264 se lit partout, sans conversion. Le portrait 9:16 est prêt pour les réseaux sociaux.'
+                : 'Le WebM est un format ouvert pour le web. Choisissez MP4 pour un fichier lisible partout.'}{' '}
+              La résolution 1080p est nette pour le partage ; la 1440p convient aux grands écrans.
+            </p>
+            {!mp4Supported && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                MP4 n’est pas disponible dans ce navigateur : l’export bascule automatiquement en
+                WebM.
+              </p>
+            )}
+          </section>
+
+          <section>
+            <div className="mzv-row-head">
               <span className="mzv-label">Durée par vue</span>
               <span className="mzv-count">≈ {Math.round(totalSeconds)} s au total</span>
             </div>
@@ -322,8 +444,9 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             <details className="mzv-adv">
               <summary>Options techniques</summary>
               <p>
-                Format WebM, 960 px de large. L’enregistrement se fait en temps réel : gardez cet
-                onglet visible pendant l’export.
+                {exportLabel} · 30 images/s. L’enregistrement se fait en temps réel : gardez cet
+                onglet visible pendant tout l’export. Une résolution élevée demande plus de temps
+                et un appareil assez puissant.
               </p>
             </details>
           </section>
@@ -355,7 +478,8 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             <div className="mzv-success">
               <span>
                 <Check aria-hidden="true" />
-                Vidéo exportée · {formatSize(blob.size)}
+                Vidéo exportée · {VIDEO_FORMAT_LABELS[effectiveOptions.format]} · {dims.width} ×{' '}
+                {dims.height} · {formatSize(blob.size)}
               </span>
               <button type="button" className="mz-ghost-pill" onClick={() => download(blob)}>
                 <Download aria-hidden="true" />

@@ -1111,6 +1111,8 @@ button.mz-cloud:hover { color: var(--mz-gold); }
 .mzv-durations { display: flex; gap: 6px; }
 .mzv-dur { flex: 1; height: 34px; border: 1px solid var(--mz-line); border-radius: 999px; background: transparent; color: var(--mz-muted); font-size: 11px; font-weight: 600; cursor: pointer; }
 .mzv-dur.is-on { background: var(--mz-gold); border-color: var(--mz-gold); color: var(--mz-gold-ink); }
+.mzv-dur:disabled { opacity: .42; cursor: not-allowed; }
+.mzv-format-row { margin-top: 10px; }
 .mzv-adv { margin-top: 9px; }
 .mzv-adv summary { cursor: pointer; font-size: 10px; color: var(--mz-faint); list-style: none; display: inline-flex; align-items: center; gap: 5px; }
 .mzv-adv summary::-webkit-details-marker { display: none; }
