@@ -2182,3 +2182,15 @@ p, li, blockquote, .mz-selectable {
 .mzv-plan { cursor: grab; }
 .mzv-plan.is-dragging { opacity: .45; }
 .mzv-plan:active { cursor: grabbing; }
+
+/* Ouverture des modales et panneaux (D3) */
+@keyframes mzFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mzRiseIn {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.mz-modal-backdrop, .mz-share-modal, .p2d-backdrop, .bat-backdrop { animation: mzFadeIn .16s ease-out; }
+.mz-modal-card, .mzv-card { animation: mzRiseIn .2s cubic-bezier(.2, .7, .3, 1); }
+
+/* Sur-titres plus discrets */
+.mz-eyebrow { letter-spacing: .1em; font-size: 10px; }

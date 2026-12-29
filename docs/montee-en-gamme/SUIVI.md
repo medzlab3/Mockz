@@ -45,7 +45,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 ### Lot C : système visuel
 - [x] V1a tirets longs retirés des textes d'interface (Espace et Print)
-- [ ] V1b sur-titres empilés allégés
+- [x] V1b sur-titres empilés allégés
 - [x] V2a polices sous 10 px remontées dans Print
 - [x] V2b polices sous 10 px restantes côté Espace
 - [x] V3 modales Print : titres serif Atelier, textes raccourcis
@@ -54,7 +54,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 ### Lot D : animations
 - [x] D1 transitions de caméra en arc qui surplombent les murs (vidéo et vues à l'écran)
 - [ ] D2 pose des objets ajoutés
-- [ ] D3 ouverture des panneaux et modales
+- [x] D3 ouverture des panneaux et modales
 - [x] D4 `prefers-reduced-motion` dans la 3D
 
 ### Lot E : 3D et exports

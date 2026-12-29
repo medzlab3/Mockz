@@ -12,7 +12,8 @@ import {
   createFurnitureItem,
   FURNITURE_SPECS
 } from '../furniture';
-import { getRoomBounds, resolveVenue, getDoorPlacement, getDoorWorld } from '../geometry/room';
+import { getRoomBounds, resolveVenue, getDoorPlacement, getDoorWorld, getWallFrame } from '../geometry/room';
+import { layoutRun } from '../geometry/panels';
 import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { makeId } from '../utils/format';
 import { useModalFocus } from '../../utils/useModalFocus';
@@ -1097,6 +1098,50 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     );
   };
 
+  const renderWallPanels = () => {
+    if (!project.runs || project.runs.length === 0) return null;
+    const placed = project.runs.flatMap((run) => {
+      try {
+        return layoutRun(rv, run).placed;
+      } catch {
+        return [];
+      }
+    });
+    if (placed.length === 0) return null;
+    return (
+      <g aria-label="Panneaux muraux">
+        {placed.map((pl) => {
+          const [cx, cy] = geom.map(pl.x, pl.z);
+          let tx = 1;
+          let tz = 0;
+          try {
+            const fr = getWallFrame(rv, pl.wall);
+            tx = fr.tangent[0];
+            tz = fr.tangent[1];
+          } catch {
+            /* direction par défaut */
+          }
+          const len = Math.hypot(tx, tz) || 1;
+          tx /= len;
+          tz /= len;
+          const half = (pl.width / 2) * geom.scale;
+          return (
+            <line
+              key={pl.panel.id}
+              x1={cx - tx * half}
+              y1={cy - tz * half}
+              x2={cx + tx * half}
+              y2={cy + tz * half}
+              stroke="rgba(255, 195, 0, .78)"
+              strokeWidth={7}
+              strokeLinecap="butt"
+            />
+          );
+        })}
+      </g>
+    );
+  };
+
   const renderDoors = () => {
     if (!rv.doors || rv.doors.length === 0) return null;
     return (
@@ -1582,6 +1627,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                   )}
                 </g>
                 {renderRoomShape('none', 'rgba(200,180,140,.62)', 2)}
+                {renderWallPanels()}
                 {renderDoors()}
                 {renderAnnexes()}
 
