@@ -25,6 +25,7 @@ import {
   RotateCcw,
   RotateCw,
   Route,
+  Search,
   Sofa,
   Sparkles,
   Speaker,
@@ -97,6 +98,7 @@ import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 import { AssetPickerModal } from './AssetPickerModal';
 import { Plan2DModal } from './Plan2DModal';
+import { matchesFreePanel, searchFurnitureKinds } from '../furnitureSearch';
 import { CHECKER_STYLE } from './uiStyles';
 import { makeId } from '../utils/format';
 
@@ -323,6 +325,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [openSection, setOpenSection] = useState<
     'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | null
   >('library');
+  const [libQuery, setLibQuery] = useState('');
   const toggleSection = (
     id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look'
   ) => setOpenSection((prev) => (prev === id ? null : id));
@@ -645,6 +648,25 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     );
   };
 
+  const renderFreePanelCard = () => (
+    <button
+      type="button"
+      title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
+      onClick={addFreePanel}
+      className="mz-lib-tile group"
+    >
+      <span className="mz-lib-art" aria-hidden="true">
+        <PanelsTopLeft />
+      </span>
+      <span className="mz-lib-label">Panneau libre</span>
+    </button>
+  );
+
+  const libSearching = libQuery.trim().length > 0;
+  const libHits = searchFurnitureKinds(libQuery);
+  const freePanelHit = matchesFreePanel(libQuery);
+  const libResultCount = libHits.length + (freePanelHit ? 1 : 0);
+
   const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
   const hasFurnitureOptions =
     !!selectedFurniture &&
@@ -813,61 +835,105 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         {/* Bibliothèque */}
         <Collapsible
           title="Ajouter un élément"
-          summary={`${FURNITURE_ORDER.length + 1} éléments · mobilier, déco, scène, circulation, stand`}
+          summary={
+            libSearching
+              ? `${libResultCount} résultat${libResultCount > 1 ? 's' : ''} · « ${libQuery.trim().slice(0, 28)} »`
+              : `${FURNITURE_ORDER.length + 1} éléments · mobilier, déco, scène, circulation, stand`
+          }
           open={openSection === 'library'}
           onToggle={() => toggleSection('library')}
         >
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">Mobilier</p>
-          <div className="mz-lib-grid">
-            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'mobilier').map(renderKindCard)}
-          </div>
-
-          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
-            Scène &amp; figuration
-          </p>
-          <div className="mz-lib-grid">
-            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'scene').map(renderKindCard)}
-          </div>
-
-          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
-            Déco &amp; suspension
-          </p>
-          <div className="mz-lib-grid">
-            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'decor').map(
-              renderKindCard
+          <div className="relative mb-2.5">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-dark-500"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              role="searchbox"
+              aria-label="Rechercher un élément à ajouter"
+              enterKeyHint="search"
+              autoComplete="off"
+              spellCheck={false}
+              value={libQuery}
+              onChange={(e) => setLibQuery(e.target.value)}
+              placeholder="Rechercher : plante, kakémono, route…"
+              className="w-full rounded-xl border border-dark-700/70 bg-dark-950/70 py-2 pl-8 pr-8 text-[11px] font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+            />
+            {libQuery.length > 0 && (
+              <button
+                type="button"
+                aria-label="Effacer la recherche"
+                onClick={() => setLibQuery('')}
+                className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
 
-          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
-            Circulation &amp; sol
-          </p>
-          <div className="mz-lib-grid">
-            {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'circulation').map(
-              renderKindCard
-            )}
-          </div>
+          {libSearching ? (
+            libResultCount === 0 ? (
+              <div className="rounded-xl border border-dashed border-dark-700/60 px-3 py-3 text-center text-[10px] leading-relaxed text-dark-400">
+                Aucun élément pour « {libQuery.trim()} ». Essayez « plante », « kakémono », « sol »,
+                « fleurs »…
+              </div>
+            ) : (
+              <>
+                <div className="mz-lib-grid">
+                  {libHits.map(renderKindCard)}
+                  {freePanelHit && renderFreePanelCard()}
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+                  {libResultCount} élément{libResultCount > 1 ? 's' : ''} sur{' '}
+                  {FURNITURE_ORDER.length + 1}. Effacez la recherche pour revoir toutes les
+                  familles.
+                </p>
+              </>
+            )
+          ) : (
+            <>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">Mobilier</p>
+              <div className="mz-lib-grid">
+                {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'mobilier').map(renderKindCard)}
+              </div>
 
-          <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
-            Stand
-          </p>
-          <div className="mz-lib-grid">
-            <button
-              type="button"
-              title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
-              onClick={addFreePanel}
-              className="mz-lib-tile group"
-            >
-              <span className="mz-lib-art" aria-hidden="true">
-                <PanelsTopLeft />
-              </span>
-              <span className="mz-lib-label">Panneau libre</span>
-            </button>
-          </div>
-          <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
-            Glissez un élément dans la vue 3D pour le déplacer au sol, à l’intérieur comme en
-            dehors de l’enceinte. Le tapis se pose à l’entrée ; le cube accepte une lettre ou un logo
-            sur ses 6 faces, le pilier sur chacune de ses 4 faces latérales.
-          </p>
+              <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+                Scène &amp; figuration
+              </p>
+              <div className="mz-lib-grid">
+                {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'scene').map(renderKindCard)}
+              </div>
+
+              <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+                Déco &amp; suspension
+              </p>
+              <div className="mz-lib-grid">
+                {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'decor').map(
+                  renderKindCard
+                )}
+              </div>
+
+              <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+                Circulation &amp; sol
+              </p>
+              <div className="mz-lib-grid">
+                {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'circulation').map(
+                  renderKindCard
+                )}
+              </div>
+
+              <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+                Stand
+              </p>
+              <div className="mz-lib-grid">{renderFreePanelCard()}</div>
+              <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
+                Glissez un élément dans la vue 3D pour le déplacer au sol, à l’intérieur comme en
+                dehors de l’enceinte. Le tapis se pose à l’entrée ; le cube accepte une lettre ou un
+                logo sur ses 6 faces, le pilier sur chacune de ses 4 faces latérales.
+              </p>
+            </>
+          )}
         </Collapsible>
 
         {/* Éléments placés */}

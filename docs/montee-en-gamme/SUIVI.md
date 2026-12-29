@@ -11,7 +11,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 ## État vérifié
 
 - `npx tsc --noEmit` : 0 erreur.
-- `npx vitest run` : 21 fichiers, 184 tests, tous verts.
+- `npx vitest run` : 22 fichiers, 190 tests, tous verts.
 - Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px, bibliothèque de visuels cohérente (en-tête, section, badge légendé), pose des objets ajoutés (images du canvas modifiées pendant ~380 ms puis repos, aucune animation en mouvement réduit), aide clavier à 1440 et en hauteur réduite (520 px), redimensionnement en direct du studio Print (1024 → 390), noms de projet très longs, catalogue étendu : 12 nouveaux éléments ajoutés un par un et rendus en 3D, 4 silhouettes de figurant comparées côte à côte (enfant 0,42 × 1,15 m, ado 0,5 × 1,55 m, femme 0,55 × 1,72 m, homme 0,6 × 1,78 m), 4 types de kakémono basculés, aucun débordement ni erreur console.
 
 ## Lots livrés
@@ -91,6 +91,11 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] H5 sol : Route (rives et axe pointillé), Pavés (grille de blocs en deux teintes, géométrie partagée), Gazon (bandes de tonte alternées) — libellés Largeur / Longueur / Épaisseur
 - [x] H6 catalogue : 35 éléments + panneau libre (36 tuiles), familles réorganisées, icônes et libellés de couleurs propres à chaque type, `furnitureCatalog.test.ts` (6 tests)
 - [x] H7 vérification navigateur : 12 nouveautés ajoutées une par une (rendu 3D contrôlé, panneau sans débordement), silhouettes et kakémonos comparés côte à côte, options vérifiées (4 boutons 75 px / 72 px, aucun texte coupé)
+
+### Lot I : recherche dans la bibliothèque d'éléments
+- [x] I1 barre de recherche dans « Ajouter un élément » : filtre instantané des 36 tuiles (35 éléments + panneau libre), insensible aux accents et à la casse, multi-mots, pluriel toléré, synonymes (podium → estrade, pelouse → gazon, tv → écran, roll-up → kakémono, cloison → panneau libre…)
+- [x] I2 états : compteur de résultats dans le volet replié, note « n élément(s) sur 36 », état vide avec suggestions, bouton d'effacement, retour aux familles au clic sur une tuile filtrée
+- [x] I3 tests `furnitureSearch.test.ts` (6 tests) ; vérifié dans le navigateur en 1440 et 390 (kakemono → 1, plante → 2, podium → Estrade, panneau → Panneau libre, zzz → état vide, effacer → 36 tuiles), audit 0 débordement ; idées d'amélioration consignées dans `docs/IDEES.md`
 
 ## Commits
 
