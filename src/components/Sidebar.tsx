@@ -504,7 +504,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ) : (
                       <div className="flex flex-col items-center justify-center text-dark-500 group-hover:text-dark-300 transition-colors">
                         <ImageIcon className="w-5 h-5" />
-                        <span className="text-[9px] mt-1 font-mono">P.{page.index}</span>
+                        <span className="text-[10px] mt-1 font-mono">P.{page.index}</span>
                       </div>
                     )}
 

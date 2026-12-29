@@ -59,7 +59,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               <ShareIcon className="w-4 h-4 text-gold-400" />
             </div>
             <div>
-              <h3 id="modal-title-share" className="font-bold text-base text-dark-50">
+              <h3 id="modal-title-share" className="pz-title font-bold text-base text-dark-50">
                 Partager avec le client
               </h3>
               <p className="text-xs text-dark-400">

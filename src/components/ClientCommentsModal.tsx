@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useModalFocus } from '../utils/useModalFocus';
 import {
   MessageSquare,
@@ -53,6 +53,15 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
   const [replyText, setReplyText] = useState('');
   const drawerRef = useRef<HTMLElement>(null);
   useModalFocus(drawerRef, isOpen, { onEscape: onClose });
+
+  // Tiroir fermé : hors de la tabulation et de l'arbre d'accessibilité.
+  useEffect(() => {
+    const el = drawerRef.current;
+    if (!el) return;
+    if (isOpen) el.removeAttribute('inert');
+    else el.setAttribute('inert', '');
+    return () => el.removeAttribute('inert');
+  }, [isOpen]);
 
   const quickTags = [
     'Correction texte',
@@ -143,9 +152,10 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
       {/* Collapsible Side Panel Drawer */}
       <aside
         ref={drawerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title-comments"
+        role={isOpen ? 'dialog' : undefined}
+        aria-modal={isOpen ? 'true' : undefined}
+        aria-labelledby={isOpen ? 'modal-title-comments' : undefined}
+        aria-hidden={!isOpen}
         className={`fixed top-0 bottom-0 right-0 z-50 w-full sm:w-[420px] md:w-[460px] bg-dark-900/98 backdrop-blur-2xl border-l border-dark-700/80 shadow-2xl shadow-black flex flex-col select-none transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
@@ -158,7 +168,7 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 id="modal-title-comments" className="font-bold text-sm sm:text-base text-dark-50">
+                <h3 id="modal-title-comments" className="pz-title font-bold text-sm sm:text-base text-dark-50">
                   Commentaires &amp; Remarques
                 </h3>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-gold-400/15 text-gold-400 border border-gold-400/25">

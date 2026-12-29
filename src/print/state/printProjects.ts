@@ -12,6 +12,7 @@ import {
   PageSlot,
   ProjectData
 } from '../../types';
+import { generatePageSlots } from './pageSlots';
 
 const INDEX_KEY = 'mockz_print_projects_index_v1';
 const META_PREFIX = 'mockz_print_meta_';
@@ -264,6 +265,10 @@ export function createPrintProject(name = 'Nouveau projet', clientName = ''): Pr
     updatedAt: now
   };
   writeJson(`${META_PREFIX}${id}`, meta);
+  // Un nouveau projet démarre avec des pages vierges (l'exemple reste
+  // disponible dans l'éditeur). Écrit ici pour que tout ancien projet sans
+  // pages enregistrées garde son comportement d'origine.
+  writeJson(`mockz_pages_${id}`, generatePageSlots(4));
   // Résumé initial sans données lourdes (l'éditeur génère les pages à l'ouverture)
   upsertSummary({
     id,

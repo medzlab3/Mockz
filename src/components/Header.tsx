@@ -82,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="ph-proj">
-          <span className="ph-proj-name">{projectName || 'Nouveau projet'}</span>
+          <span className="ph-proj-name" title={projectName || 'Nouveau projet'}>{projectName || 'Nouveau projet'}</span>
           <span className="ph-proj-meta">
             {clientName ? `${clientName} · ` : ''}
             Maquette 3D{isSavingCloud ? ' · synchronisation…' : ''}
@@ -182,11 +182,11 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           onClick={onOpenCommentsModal}
           className="ph-btn ph-hide-sm"
-          title="Consulter et gérer les retours client"
-          aria-label={`Retours client${commentsCount > 0 ? `, ${commentsCount} en attente` : ''}`}
+          title="Consulter et gérer les commentaires du client"
+          aria-label={`Commentaires${commentsCount > 0 ? `, ${commentsCount} en attente` : ''}`}
         >
           <MessageSquare aria-hidden="true" />
-          <span>Retours</span>
+          <span>Commentaires</span>
           {commentsCount > 0 && <b className="ph-count">{commentsCount}</b>}
         </button>
 

@@ -60,7 +60,7 @@ export const ControlsOverlay: React.FC<ControlsOverlayProps> = ({
             </button>
 
             <div className="print-ctl-page px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl bg-dark-800/90 border border-dark-700/60 text-center min-w-[62px] sm:min-w-[88px]">
-              <span className="text-[8px] sm:text-[9px] text-dark-400 uppercase font-semibold tracking-wider block leading-tight hidden xs:block">
+              <span className="text-[10px] sm:text-[10px] text-dark-400 uppercase font-semibold tracking-wider block leading-tight hidden xs:block">
                 Feuillet
               </span>
               <span className="text-[11px] sm:text-xs font-bold text-gold-400 font-mono tracking-tight block leading-tight">

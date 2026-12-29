@@ -185,7 +185,7 @@ Conforme aux spécifications transmises pour lancement en production.
               )}
             </div>
             <div>
-              <h3 id="modal-title-bat" className="font-bold text-base text-dark-50 flex items-center gap-2">
+              <h3 id="modal-title-bat" className="pz-title font-bold text-base text-dark-50 flex items-center gap-2">
                 <span>Bon à tirer</span>
                 {batApproval?.approved && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">

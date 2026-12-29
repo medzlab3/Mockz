@@ -88,10 +88,10 @@ export const PrintCoverPreview: React.FC<{ summary: PrintProjectSummary }> = ({ 
         />
         <div className="flex h-full flex-col items-center justify-center px-1.5 text-center">
           <BookOpen className="h-4 w-4 text-gold-400/80" />
-          <span className="mt-1 line-clamp-2 text-[9px] font-bold uppercase tracking-wider text-dark-200">
+          <span className="mt-1 line-clamp-2 text-[10px] font-bold uppercase tracking-wider text-dark-200">
             {summary.name}
           </span>
-          <span className="mt-0.5 text-[8px] font-semibold text-dark-400">
+          <span className="mt-0.5 text-[10px] font-semibold text-dark-400">
             {FORMAT_SHORT[summary.format] || 'A5'} · {summary.pageCount} p.
           </span>
         </div>
@@ -307,12 +307,12 @@ export const PrintProjectsDashboard: React.FC = () => {
                 <span className="truncate text-lg font-black tracking-tight text-dark-50">
                   Mockz Print
                 </span>
-                <span className="hidden rounded-full border border-dark-700/70 bg-dark-900 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-dark-300 sm:inline">
+                <span className="hidden rounded-full border border-dark-700/70 bg-dark-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-300 sm:inline">
                   Mes projets
                 </span>
               </div>
               <p className="text-[11px] text-dark-400">
-                Livrets, brochures et faire-part — chaque client au même endroit
+                Livrets, brochures et faire-part : chaque client au même endroit
               </p>
             </div>
           </div>
@@ -406,7 +406,7 @@ export const PrintProjectsDashboard: React.FC = () => {
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 truncate text-xs font-bold text-dark-100">
                       {workspace.name}
-                      <span className="rounded-full border border-dark-700/60 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-dark-400">
+                      <span className="rounded-full border border-dark-700/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-dark-400">
                         {formatWorkspaceKey(workspace.key).slice(0, 9)}…
                       </span>
                     </p>
@@ -449,7 +449,7 @@ export const PrintProjectsDashboard: React.FC = () => {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-dark-100">
-                      Enregistrement local actif — aucun compte requis
+                      Enregistrement local actif, aucun compte requis
                     </p>
                     <p className="text-[10px] leading-relaxed text-dark-400">
                       Activez un espace de travail cloud gratuit pour retrouver vos projets Espace
@@ -549,15 +549,15 @@ export const PrintProjectsDashboard: React.FC = () => {
                       aria-label={`Ouvrir le projet ${summary.name}`}
                     >
                       <PrintCoverPreview summary={summary} />
-                      <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-dark-300 backdrop-blur-sm">
+                      <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-dark-300 backdrop-blur-sm">
                         <BookOpen className="h-3 w-3 text-gold-400" /> {FORMAT_SHORT[summary.format] || 'A5'}
                       </span>
                       {summary.batApproved && (
-                        <span className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-emerald-300 backdrop-blur-sm">
+                        <span className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-emerald-300 backdrop-blur-sm">
                           <FileCheck className="h-3 w-3" /> BAT
                         </span>
                       )}
-                      <span className="absolute bottom-2.5 right-2.5 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[9px] font-semibold text-dark-300 backdrop-blur-sm">
+                      <span className="absolute bottom-2.5 right-2.5 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[10px] font-semibold text-dark-300 backdrop-blur-sm">
                         {summary.pageCount} page{summary.pageCount > 1 ? 's' : ''} · {dims.ratio}
                       </span>
                     </button>
@@ -705,7 +705,7 @@ export const PrintProjectsDashboard: React.FC = () => {
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Ex. Livret anniversaire — Orange"
+                  placeholder="Ex. Livret anniversaire Orange"
                   maxLength={80}
                   autoFocus
                   aria-label="Nom du projet"

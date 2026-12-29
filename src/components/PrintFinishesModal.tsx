@@ -121,7 +121,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
               <Sparkles className="w-4 h-4 text-gold-400" />
             </div>
             <div>
-              <h3 id="modal-title-pf" className="font-bold text-base text-dark-50">
+              <h3 id="modal-title-pf" className="pz-title font-bold text-base text-dark-50">
                 Papiers et finitions
               </h3>
               <p className="text-xs text-dark-400">

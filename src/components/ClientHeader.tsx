@@ -13,6 +13,8 @@ import { BookSettings, FORMAT_DIMENSIONS, BATApproval } from '../types';
 
 interface ClientHeaderProps {
   settings: BookSettings;
+  projectName?: string;
+  clientName?: string;
   commentsCount: number;
   batApproval: BATApproval | null;
   onOpenFinishesModal: () => void;
@@ -25,6 +27,8 @@ interface ClientHeaderProps {
 
 export const ClientHeader: React.FC<ClientHeaderProps> = ({
   settings,
+  projectName,
+  clientName,
   commentsCount,
   batApproval,
   onOpenFinishesModal,
@@ -81,8 +85,10 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
           </span>
           <div className="cs-title-block">
             <span className="cs-eyebrow">{approved ? 'BAT validé' : 'Aperçu client'}</span>
-            <h1 className="cs-title">Mockz Print</h1>
-            <p className="cs-sub">Maquette 3D · validation avant impression</p>
+            <h1 className="cs-title">{projectName || 'Mockz Print'}</h1>
+            <p className="cs-sub">
+              {clientName ? `Pour ${clientName} · maquette 3D` : 'Maquette 3D · validation avant impression'}
+            </p>
           </div>
         </div>
 
@@ -179,15 +185,6 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
 
       {/* Actions mobile avec libellés visibles */}
       <div className="pc-mobile-bar" role="group" aria-label="Actions de validation">
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          className="pc-mobile-btn"
-        >
-          <RefreshCw className={isRefreshing ? 'animate-spin' : undefined} aria-hidden="true" />
-          Actualiser
-        </button>
         {onCenterInView && (
           <button type="button" onClick={onCenterInView} className="pc-mobile-btn">
             <Focus aria-hidden="true" />

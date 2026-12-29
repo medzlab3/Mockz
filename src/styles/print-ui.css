@@ -1,0 +1,52 @@
+/*
+ * Mockz Print : retouches de montée en gamme, chargées après space-shell.css.
+ * Uniquement des surcharges propres à Print (en-tête, tiroir, barre mobile).
+ */
+
+/* En-tête Print : le nom du projet reste lisible ; sous 1600 px les actions
+   secondaires passent en icônes (aria-label et title conservés). */
+@media (max-width: 1599px) {
+  .print-head .ph-right .ph-btn {
+    position: relative;
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .print-head .ph-right .ph-btn > span,
+  .print-head .ph-right .ph-btn > .ph-opt {
+    display: none;
+  }
+  .print-head .ph-right .ph-btn > b.ph-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+  }
+  .print-head .ph-proj-name {
+    max-width: 300px;
+  }
+  .print-head .ph-proj-meta {
+    max-width: 320px;
+  }
+}
+
+/* 1024 : la barre d'actions client Print ne déborde plus, elle défile. */
+.pc-mobile-bar { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.pc-mobile-bar::-webkit-scrollbar {
+  display: none;
+}
+.pc-mobile-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Titres de modales Print dans la typographie Atelier */
+.pz-title {
+  font-family: var(--mz-serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
