@@ -174,6 +174,7 @@ export async function saveProjectToCloud(
       pages: toFirestore(optimizedPages),
       comments: toFirestore(project.comments || []),
       batApproval: toFirestore(project.batApproval || null),
+      batHistory: toFirestore(project.batHistory || []),
     };
     if (project.name !== undefined) payloadFields.name = { stringValue: project.name };
     if (project.clientName !== undefined) {
@@ -244,6 +245,7 @@ export async function loadProjectFromCloud(
     const pages = fromFirestore(fields.pages) || [];
     const comments = fromFirestore(fields.comments) || [];
     const batApproval = fromFirestore(fields.batApproval) || null;
+    const batHistory = fromFirestore(fields.batHistory) || [];
     const updatedAt = fields.updatedAt?.stringValue || new Date().toISOString();
 
     return {
@@ -259,6 +261,7 @@ export async function loadProjectFromCloud(
       pages,
       comments,
       batApproval,
+      ...(Array.isArray(batHistory) && batHistory.length > 0 ? { batHistory } : {}),
       updatedAt,
     };
   } catch (err) {

@@ -13,6 +13,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { ClientComment, PageSlot } from '../types';
+import { ProofreadBar } from './ProofreadBar';
 
 interface ClientCommentsModalProps {
   isOpen: boolean;
@@ -286,6 +287,9 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
                 rows={3}
                 className="w-full bg-dark-900 border border-dark-700/80 rounded-xl p-3 text-xs text-dark-100 placeholder-dark-500 focus:outline-none focus:border-gold-400 resize-none"
               />
+              <div className="mt-2">
+                <ProofreadBar text={commentText} context="comment" onApply={setCommentText} />
+              </div>
             </div>
 
             <button

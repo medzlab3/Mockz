@@ -47,3 +47,23 @@ export function generatePageSlots(count: number): PageSlot[] {
   }
   return slots;
 }
+
+/**
+ * Re-numérote les pages après un réordonnancement, un ajout ou une
+ * suppression : index, libellé, sous-libellé et côté sont recalculés d'après
+ * la position, tout le reste de la page (visuel, titre, images, modèle) est
+ * conservé.
+ */
+export function renumberPageSlots(pages: PageSlot[]): PageSlot[] {
+  const fresh = generatePageSlots(pages.length);
+  return pages.map((item, idx) => {
+    const slot = fresh[idx];
+    return {
+      ...item,
+      index: slot.index,
+      label: slot.label,
+      sublabel: slot.sublabel,
+      side: slot.side
+    };
+  });
+}

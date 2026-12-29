@@ -20,7 +20,7 @@ interface HeaderProps {
   batApproval: BATApproval | null;
   isSavingCloud?: boolean;
   onUpdateSettings: (newSettings: Partial<BookSettings>) => void;
-  onExport: () => void;
+  onOpenExportModal: () => void;
   onResetCamera: (preset: 'perspective' | 'front' | 'spine') => void;
   onCenterInView?: () => void;
   onOpenFinishesModal: () => void;
@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
   batApproval,
   isSavingCloud = false,
   onUpdateSettings,
-  onExport,
+  onOpenExportModal,
   onResetCamera,
   onCenterInView,
   onOpenFinishesModal,
@@ -213,10 +213,16 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="ph-hide-sm">Partager</span>
         </button>
 
-        <button type="button" onClick={onExport} className="ph-primary" title="Exporter en HD">
+        <button
+          type="button"
+          onClick={onOpenExportModal}
+          className="ph-primary"
+          title="Exporter : vues 3D en PNG, PDF du livret, plan de montage"
+          aria-label="Exporter le livret"
+        >
           <Download aria-hidden="true" />
           <span>
-            Exporter<span className="ph-hide-sm"> HD</span>
+            Exporter
           </span>
         </button>
       </div>

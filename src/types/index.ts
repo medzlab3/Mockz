@@ -4,12 +4,71 @@ export type PaperFinish = 'matte' | 'glossy' | 'kraft' | 'textured';
 
 export type PaperWeight = 120 | 250 | 350;
 
+/** Réglages colorimétriques d'un visuel de page (1 = neutre). */
+export interface PageImageLook {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}
+
+/** Visuel posé sur une page du livret (jusqu'à 4 par page, en grille). */
+export interface PageImage {
+  id: string;
+  url: string;
+  /** Remplir le cadre (cover) ou l'ajuster entier (contain). */
+  fit: 'cover' | 'contain';
+  /** Zoom 1 à 3. */
+  zoom: number;
+  /** Cadrage horizontal / vertical, en fraction du cadre (±0,5). */
+  offsetX: number;
+  offsetY: number;
+  /** Rotation en degrés (±180). */
+  rotation: number;
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}
+
+export type PageTemplateLayoutId =
+  | 'cover'
+  | 'section'
+  | 'text'
+  | 'quote'
+  | 'grid'
+  | 'contact'
+  | 'summary';
+
+export type PageTone = 'light' | 'dark' | 'kraft';
+
+/** Champs éditables d'un modèle de page. */
+export interface PageTemplateValues {
+  title: string;
+  subtitle: string;
+  body: string;
+  footer: string;
+  accent: string;
+  tone: PageTone;
+}
+
+export interface PageTemplateRef {
+  layoutId: PageTemplateLayoutId;
+  values: PageTemplateValues;
+  /** Nom du modèle enregistré, si personnalisé. */
+  customName?: string;
+}
+
 export interface PageSlot {
   index: number;
   label: string;
   sublabel: string;
   imageUrl: string | null;
   side: 'cover-front' | 'inside-left' | 'inside-right' | 'cover-back' | 'page-left' | 'page-right';
+  /** Titre de la page (affiché au sommaire automatique). */
+  title?: string;
+  /** Visuels de la page (1 à 4). Absent = visuel simple ou page vierge. */
+  images?: PageImage[];
+  /** Modèle de page appliqué (gabarit). */
+  template?: PageTemplateRef;
 }
 
 export interface BookSettings {
@@ -70,6 +129,9 @@ export interface BATApproval {
   pageCount: number;
   notes?: string;
   batReference?: string;
+  /** Numéro de version validée (1, 2, …) et empreinte de la maquette validée. */
+  revision?: number;
+  pagesHash?: string;
 }
 
 export interface ProjectData {
@@ -81,6 +143,8 @@ export interface ProjectData {
   pages: PageSlot[];
   comments: ClientComment[];
   batApproval: BATApproval | null;
+  /** Historique des validations BAT du projet (la plus récente en tête). */
+  batHistory?: BATApproval[];
   updatedAt: string;
 }
 

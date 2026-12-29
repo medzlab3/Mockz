@@ -11,15 +11,21 @@ import {
   Sparkles,
   Printer,
   BookOpen,
-  Layers
+  Layers,
+  History,
+  AlertTriangle
 } from 'lucide-react';
 import { BookSettings, FORMAT_DIMENSIONS, BATApproval, PaperFinish } from '../types';
+import { ProofreadBar } from './ProofreadBar';
 
 interface BATApprovalModalProps {
   isOpen: boolean;
   onClose: () => void;
   settings: BookSettings;
   batApproval: BATApproval | null;
+  batHistory: BATApproval[];
+  /** Empreinte de la maquette actuelle (pour signaler un BAT dépassé). */
+  currentPagesHash: string;
   onSaveBAT: (approval: BATApproval) => void;
 }
 
@@ -28,6 +34,8 @@ export const BATApprovalModal: React.FC<BATApprovalModalProps> = ({
   onClose,
   settings,
   batApproval,
+  batHistory,
+  currentPagesHash,
   onSaveBAT,
 }) => {
   const [clientName, setClientName] = useState(batApproval?.clientName || '');
@@ -35,6 +43,7 @@ export const BATApprovalModal: React.FC<BATApprovalModalProps> = ({
   const [company, setCompany] = useState(batApproval?.company || '');
   const [notes, setNotes] = useState(batApproval?.notes || '');
   const [hasAgreed, setHasAgreed] = useState(batApproval?.approved || false);
+  const [editingAgain, setEditingAgain] = useState(false);
   const [copied, setCopied] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
   useModalFocus(modalRef, isOpen, { onEscape: onClose });
@@ -42,6 +51,20 @@ export const BATApprovalModal: React.FC<BATApprovalModalProps> = ({
   if (!isOpen) return null;
 
   const formatInfo = FORMAT_DIMENSIONS[settings.format] || FORMAT_DIMENSIONS.a5;
+  const outdated = !!(
+    batApproval?.approved &&
+    batApproval.pagesHash &&
+    batApproval.pagesHash !== currentPagesHash
+  );
+
+  const startNewValidation = () => {
+    setClientName(batApproval?.clientName || '');
+    setClientEmail(batApproval?.clientEmail || '');
+    setCompany(batApproval?.company || '');
+    setNotes(batApproval?.notes || '');
+    setHasAgreed(false);
+    setEditingAgain(true);
+  };
 
   const coverWeight = settings.coverPaperWeight || settings.paperWeight || 350;
   const coverFinish = settings.coverPaperFinish || settings.paperFinish || 'matte';
@@ -79,11 +102,11 @@ export const BATApprovalModal: React.FC<BATApprovalModalProps> = ({
       return;
     }
 
-    const ref = batApproval?.batReference || `BAT-${Date.now().toString(36).toUpperCase()}`;
+    const ref = `BAT-${Date.now().toString(36).toUpperCase()}`;
 
     const newApproval: BATApproval = {
       approved: true,
-      approvedAt: batApproval?.approvedAt || new Date().toISOString(),
+      approvedAt: new Date().toISOString(),
       clientName: clientName.trim(),
       clientEmail: clientEmail.trim(),
       company: company.trim(),
@@ -99,6 +122,7 @@ export const BATApprovalModal: React.FC<BATApprovalModalProps> = ({
       batReference: ref,
     };
 
+    setEditingAgain(false);
     onSaveBAT(newApproval);
   };
 
@@ -269,7 +293,7 @@ Conforme aux spécifications transmises pour lancement en production.
             </div>
           </div>
 
-          {batApproval?.approved ? (
+          {batApproval?.approved && !editingAgain ? (
             /* Approved State Certificate */
             <div className="space-y-4">
               <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-3">
@@ -285,9 +309,27 @@ Conforme aux spécifications transmises pour lancement en production.
                   </p>
                   <p className="text-[11px] text-dark-400 mt-1 font-mono">
                     Réf : {batApproval.batReference}
+                    {batApproval.revision ? ` · version ${batApproval.revision}` : ''}
                   </p>
                 </div>
               </div>
+
+              {outdated && (
+                <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-300 flex-shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-amber-200">
+                      Maquette modifiée depuis cette validation
+                    </p>
+                    <p className="text-[11px] text-dark-300 mt-1">
+                      Les pages, titres ou visuels ont changé (empreinte validée{' '}
+                      <span className="font-mono">{batApproval.pagesHash}</span>, maquette actuelle{' '}
+                      <span className="font-mono">{currentPagesHash}</span>). Validez la version
+                      actuelle pour conserver un historique fidèle.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Actions for certified BAT */}
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
@@ -309,10 +351,28 @@ Conforme aux spécifications transmises pour lancement en production.
                   <span>Télécharger le récépissé (.txt)</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={startNewValidation}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border border-gold-400/40 bg-gold-400/10 text-gold-400 hover:bg-gold-400/20 transition-all"
+              >
+                <History className="w-4 h-4" />
+                <span>
+                  {outdated ? 'Valider la version actuelle' : 'Valider une nouvelle version'}
+                </span>
+              </button>
             </div>
           ) : (
             /* Approval Form */
             <form onSubmit={handleValidateBAT} className="space-y-4">
+              {batApproval?.approved && (
+                <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] leading-relaxed text-amber-200">
+                  Nouvelle validation : la maquette actuelle sera enregistrée comme{' '}
+                  <strong>version {(batHistory[0]?.revision ?? 0) + 1}</strong> du BAT, avec son
+                  empreinte et sa date.
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-dark-300 block mb-1">
@@ -366,6 +426,9 @@ Conforme aux spécifications transmises pour lancement en production.
                   placeholder="Ex: Tirage en 500 exemplaires avec coins arrondis..."
                   className="w-full bg-dark-800 border border-dark-700/80 rounded-xl px-3 py-2 text-xs text-dark-100 focus:outline-none focus:border-gold-400 resize-none"
                 />
+                <div className="mt-2">
+                  <ProofreadBar text={notes} context="batNotes" onApply={setNotes} />
+                </div>
               </div>
 
               {/* Legal Checkbox */}
@@ -390,10 +453,10 @@ Conforme aux spécifications transmises pour lancement en production.
               <div className="pt-2 flex justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => (batApproval?.approved ? setEditingAgain(false) : onClose())}
                   className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-dark-800 hover:bg-dark-750 text-dark-300 transition-colors"
                 >
-                  Continuer la relecture
+                  {batApproval?.approved ? 'Revenir au certificat' : 'Continuer la relecture'}
                 </button>
 
                 <button
@@ -407,6 +470,65 @@ Conforme aux spécifications transmises pour lancement en production.
               </div>
             </form>
           )}
+
+          {/* Historique des validations BAT */}
+          <div className="pt-3 border-t border-dark-700/60">
+            <div className="flex items-center gap-2 mb-2">
+              <History className="w-4 h-4 text-gold-400" aria-hidden="true" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-gold-400">
+                Historique des BAT
+              </h4>
+              <span className="ml-auto text-[11px] text-dark-400">
+                {batHistory.length} validation{batHistory.length > 1 ? 's' : ''}
+              </span>
+            </div>
+            {batHistory.length === 0 ? (
+              <p className="text-[11px] text-dark-400">
+                Aucune validation enregistrée pour l’instant.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {batHistory.map((entry, i) => {
+                  const isCurrent =
+                    !!batApproval &&
+                    entry.approvedAt === batApproval.approvedAt &&
+                    entry.batReference === batApproval.batReference;
+                  return (
+                    <li
+                      key={`${entry.batReference || 'bat'}-${entry.approvedAt}-${i}`}
+                      className={`rounded-xl border px-3 py-2 ${
+                        isCurrent
+                          ? 'border-emerald-500/30 bg-emerald-500/[0.06]'
+                          : 'border-dark-700/70 bg-dark-850/70'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="text-[11px] font-bold text-dark-100">
+                          Version {entry.revision ?? batHistory.length - i}
+                        </span>
+                        {isCurrent && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                            Actuelle
+                          </span>
+                        )}
+                        <span className="text-[10px] text-dark-400 font-mono">
+                          {new Date(entry.approvedAt).toLocaleString('fr-FR')}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-dark-300 mt-0.5 truncate">
+                        {entry.clientName}
+                        {entry.company ? ` · ${entry.company}` : ''} · {entry.pageCount} pages ·{' '}
+                        {FORMAT_DIMENSIONS[entry.format]?.label || entry.format}
+                      </p>
+                      <p className="text-[10px] text-dark-500 font-mono truncate">
+                        {entry.batReference || '—'} · empreinte {entry.pagesHash || '—'}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
     </div>

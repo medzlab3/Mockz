@@ -8,6 +8,8 @@ export interface ThreeCanvasHandle {
   exportImage: (format?: 'png' | 'jpeg') => string | null;
   resetCamera: (preset?: 'perspective' | 'front' | 'top' | 'spine') => void;
   centerInView: () => void;
+  /** Rapproche ou éloigne la caméra (facteur > 1 = zoom avant). */
+  zoomBy: (factor: number) => void;
 }
 
 interface ThreeCanvasProps {
@@ -57,6 +59,18 @@ export const ThreeCanvas = forwardRef<ThreeCanvasHandle, ThreeCanvasProps>(
         if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return null;
         rendererRef.current.render(sceneRef.current, cameraRef.current);
         return rendererRef.current.domElement.toDataURL(`image/${format}`, 0.95);
+      },
+      zoomBy: (factor: number) => {
+        if (!cameraRef.current || !controlsRef.current) return;
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        const dir = camera.position.clone().sub(controls.target);
+        const dist = Math.max(
+          controls.minDistance,
+          Math.min(controls.maxDistance, dir.length() / Math.max(0.1, factor))
+        );
+        camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(dist));
+        controls.update();
       },
       centerInView: () => {
         if (!cameraRef.current || !controlsRef.current || !containerRef.current) return;

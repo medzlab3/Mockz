@@ -10,10 +10,16 @@ import { PrintFinishesModal } from '../components/PrintFinishesModal';
 import { ShareModal } from '../components/ShareModal';
 import { ClientCommentsModal } from '../components/ClientCommentsModal';
 import { BATApprovalModal } from '../components/BATApprovalModal';
+import { PrintTemplatesModal } from '../components/PrintTemplatesModal';
+import { PageDesignModal } from '../components/PageDesignModal';
+import { PrintExportModal, BleedMm, ViewPreset } from '../components/PrintExportModal';
 import { MessageSquare, RefreshCw } from 'lucide-react';
 import {
   BookSettings,
   PageSlot,
+  PageTemplateLayoutId,
+  PageTemplateRef,
+  PageTemplateValues,
   PageFormat,
   PaperFinish,
   PaperWeight,
@@ -31,7 +37,23 @@ import {
   PrintProjectMeta
 } from './state/printProjects';
 import { pushPrintProjectSummaryToCloud } from '../space/cloud/workspace';
-import { generatePageSlots } from './state/pageSlots';
+import { generatePageSlots, renumberPageSlots } from './state/pageSlots';
+import {
+  buildSummaryEntries,
+  getTemplateDef,
+  renderPageTemplateSvg,
+  sanitizeTemplateValues,
+  svgToDataUrl,
+  updateSummaryPages
+} from './pageTemplates';
+import {
+  hashPages,
+  loadBatHistory,
+  normalizeBatHistory,
+  recordBatApproval,
+  saveBatHistory
+} from './batHistory';
+import { downloadBytes, exportLivretPdf, exportMontagePdf } from './printExporters';
 
 const DEFAULT_SETTINGS: BookSettings = {
   format: 'a5',
@@ -176,14 +198,28 @@ export function PrintStudio() {
   const [isSavingCloud, setIsSavingCloud] = useState(false);
   const isInitialMount = useRef(true);
 
+  // Historique des BAT (validations successives)
+  const [batHistory, setBatHistory] = useState<BATApproval[]>(() => loadBatHistory(projectId));
+
   // Modals & Panels
   const [isFinishesModalOpen, setIsFinishesModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isCommentsModalOpen, setIsCommentsModalOpen] = useState(false);
   const [isBATModalOpen, setIsBATModalOpen] = useState(false);
+  const [templatesModal, setTemplatesModal] = useState<{ open: boolean; target: number }>({
+    open: false,
+    target: 1
+  });
+  const [designIndex, setDesignIndex] = useState<number | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const threeCanvasRef = useRef<ThreeCanvasHandle>(null);
+
+  const flash = useCallback((msg: string, ms = 3500) => {
+    setExportMessage(msg);
+    window.setTimeout(() => setExportMessage(null), ms);
+  }, []);
 
   // Initial load from Cloud Firestore
   useEffect(() => {
@@ -196,6 +232,9 @@ export function PrintStudio() {
           if (cloudProject.pages && cloudProject.pages.length > 0) setPages(cloudProject.pages);
           if (cloudProject.comments) setComments(cloudProject.comments);
           if (cloudProject.batApproval) setBatApproval(cloudProject.batApproval);
+          if (Array.isArray(cloudProject.batHistory) && cloudProject.batHistory.length > 0) {
+            setBatHistory(normalizeBatHistory(cloudProject.batHistory));
+          }
           setProjectMeta((prev) => ({
             ...prev,
             ...(cloudProject.name ? { name: cloudProject.name } : {}),
@@ -224,6 +263,7 @@ export function PrintStudio() {
       if (batApproval) {
         localStorage.setItem(`mockz_bat_${projectId}`, JSON.stringify(batApproval));
       }
+      saveBatHistory(projectId, batHistory);
       if (!isClientMode) {
         touchPrintProject({
           id: projectId,
@@ -245,6 +285,7 @@ export function PrintStudio() {
     pages,
     comments,
     batApproval,
+    batHistory,
     projectMeta.name,
     projectMeta.clientName,
     projectMeta.createdAt,
@@ -272,6 +313,7 @@ export function PrintStudio() {
           pages,
           comments,
           batApproval,
+          batHistory,
           updatedAt: now,
         });
         if (saved) {
@@ -303,6 +345,7 @@ export function PrintStudio() {
     pages,
     comments,
     batApproval,
+    batHistory,
     projectMeta.name,
     projectMeta.clientName,
     projectMeta.createdAt,
@@ -343,10 +386,11 @@ export function PrintStudio() {
       pages,
       comments,
       batApproval,
+      batHistory,
       updatedAt: new Date().toISOString(),
     });
     setIsSavingCloud(false);
-  }, [projectId, settings, pages, comments, batApproval, projectMeta]);
+  }, [projectId, settings, pages, comments, batApproval, batHistory, projectMeta]);
 
   const updateSettings = useCallback((patch: Partial<BookSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -354,11 +398,19 @@ export function PrintStudio() {
 
   const handleUpdatePageImage = useCallback((pageIndex: number, imageUrl: string | null) => {
     setPages((prev) =>
-      prev.map((p, idx) => (idx === pageIndex ? { ...p, imageUrl } : p))
+      prev.map((p, idx) =>
+        idx === pageIndex
+          ? { ...p, imageUrl, images: undefined, template: undefined }
+          : p
+      )
     );
   }, []);
 
-  // Reorder page card (move up / down / drag)
+  const handleReplacePage = useCallback((pageIndex: number, next: PageSlot) => {
+    setPages((prev) => prev.map((p, idx) => (idx === pageIndex ? next : p)));
+  }, []);
+
+  // Reorder page card (move up / down / drag) : tout le contenu suit la page
   const handleReorderPage = useCallback((fromIndex: number, toIndex: number) => {
     setPages((prev) => {
       if (fromIndex < 0 || toIndex < 0 || fromIndex >= prev.length || toIndex >= prev.length) {
@@ -367,12 +419,7 @@ export function PrintStudio() {
       const updated = [...prev];
       const [movedItem] = updated.splice(fromIndex, 1);
       updated.splice(toIndex, 0, movedItem);
-
-      const freshSlots = generatePageSlots(updated.length);
-      return updated.map((item, idx) => ({
-        ...freshSlots[idx],
-        imageUrl: item.imageUrl,
-      }));
+      return renumberPageSlots(updated);
     });
   }, []);
 
@@ -384,11 +431,7 @@ export function PrintStudio() {
       const remaining = prev.filter((_, idx) => !indicesToDelete.includes(idx));
       if (remaining.length < 4) return prev;
 
-      const freshSlots = generatePageSlots(remaining.length);
-      const reindexed = freshSlots.map((slot, idx) => ({
-        ...slot,
-        imageUrl: remaining[idx]?.imageUrl || null,
-      }));
+      const reindexed = renumberPageSlots(remaining);
 
       setSettings((s) => {
         const newSheets = Math.ceil(reindexed.length / 2);
@@ -457,15 +500,30 @@ export function PrintStudio() {
     }));
     setPages((prev) => {
       const freshSlots = generatePageSlots(newCount);
-      return freshSlots.map((slot) => {
-        const existing = prev.find((p) => p.index === slot.index);
-        return {
-          ...slot,
-          imageUrl: existing ? existing.imageUrl : null,
-        };
-      });
+      const base = freshSlots.map((slot, idx) => (prev[idx] ? { ...prev[idx] } : slot));
+      return renumberPageSlots(base);
     });
   }, []);
+
+  // Sommaire automatique : régénéré dès qu'un titre, un ordre ou le format change
+  const pagesSignature = useMemo(
+    () =>
+      pages
+        .map(
+          (p) =>
+            `${p.index}|${p.title || ''}|${p.template?.layoutId || ''}|${p.template?.values.title || ''}|${
+              p.template?.values.subtitle || ''
+            }`
+        )
+        .join('~'),
+    [pages]
+  );
+  useEffect(() => {
+    setPages((prev) => {
+      const next = updateSummaryPages(prev, settings.format);
+      return next === prev ? prev : next;
+    });
+  }, [pagesSignature, settings.format]);
 
   // Comments handlers
   const handleAddComment = useCallback((newComment: Omit<ClientComment, 'id' | 'createdAt'>) => {
@@ -507,26 +565,147 @@ export function PrintStudio() {
     );
   }, []);
 
-  // BAT handler
-  const handleSaveBAT = useCallback((approval: BATApproval) => {
-    setBatApproval(approval);
-    setExportMessage('Bon À Tirer (BAT) validé et enregistré !');
-    setTimeout(() => setExportMessage(null), 4000);
-  }, []);
+  // BAT handler : ajoute la validation à l'historique (révision + empreinte)
+  const handleSaveBAT = useCallback(
+    (approval: BATApproval) => {
+      const { entry, history } = recordBatApproval(batHistory, approval, pages);
+      setBatApproval(entry);
+      setBatHistory(history);
+      saveBatHistory(projectId, history);
+      flash(`Bon À Tirer (BAT) validé : version ${entry.revision ?? 1} enregistrée !`, 4000);
+    },
+    [batHistory, pages, projectId, flash]
+  );
 
-  const handleExport = useCallback(() => {
-    if (!threeCanvasRef.current) return;
-    const dataUrl = threeCanvasRef.current.exportImage('png');
-    if (!dataUrl) return;
+  // ── Modèles de pages ──────────────────────────────────────
+  const handleApplyTemplate = useCallback(
+    (
+      layoutId: PageTemplateLayoutId,
+      values: PageTemplateValues,
+      targetPage: number,
+      customName?: string
+    ) => {
+      const clean = sanitizeTemplateValues(layoutId, values);
+      const entries = buildSummaryEntries(pages);
+      const svg = renderPageTemplateSvg(
+        layoutId,
+        clean,
+        settings.format,
+        layoutId === 'summary' ? entries : []
+      );
+      const dataUrl = svgToDataUrl(svg);
+      const template: PageTemplateRef = {
+        layoutId,
+        values: clean,
+        ...(customName ? { customName } : {})
+      };
+      setPages((prev) =>
+        prev.map((p, idx) =>
+          idx === targetPage - 1
+            ? {
+                ...p,
+                title: clean.title.trim() || p.title,
+                template,
+                imageUrl: dataUrl,
+                images: undefined
+              }
+            : p
+        )
+      );
+      flash(`Modèle « ${customName || getTemplateDef(layoutId).label} » appliqué à la page ${targetPage}.`);
+    },
+    [pages, settings.format, flash]
+  );
 
-    const link = document.createElement('a');
-    link.download = `mockz-render-${Date.now()}.png`;
-    link.href = dataUrl;
-    link.click();
+  // ── Captures de vues 3D (couverture, double page, détail) ──
+  const handleCaptureView = useCallback(
+    async (preset: ViewPreset): Promise<string | null> => {
+      const canvas = threeCanvasRef.current;
+      if (!canvas) return null;
+      if (preset === 'current') return canvas.exportImage('png');
+      const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+      const sheets = Math.ceil(settings.pageCount / 2);
+      const openSpread = sheets > 1 ? 1 : 0;
+      const savedSpread = settings.currentSpread ?? 0;
+      const savedAngle = settings.openAngle;
+      if (preset === 'cover') {
+        setSettings((prev) => ({ ...prev, currentSpread: 0, openAngle: 0 }));
+        await sleep(1100);
+        canvas.resetCamera('perspective');
+        canvas.zoomBy(1.38);
+      } else if (preset === 'spread') {
+        setSettings((prev) => ({ ...prev, currentSpread: openSpread, openAngle: 180 }));
+        await sleep(1250);
+        canvas.resetCamera('front');
+      } else {
+        setSettings((prev) => ({ ...prev, currentSpread: openSpread, openAngle: 180 }));
+        await sleep(1250);
+        canvas.resetCamera('front');
+        canvas.zoomBy(2.2);
+      }
+      await sleep(280);
+      const url = canvas.exportImage('png');
+      setSettings((prev) => ({ ...prev, currentSpread: savedSpread, openAngle: savedAngle }));
+      await sleep(480);
+      canvas.resetCamera('perspective');
+      return url;
+    },
+    [settings.pageCount, settings.currentSpread, settings.openAngle]
+  );
 
-    setExportMessage('Rendu HD exporté avec succès !');
-    setTimeout(() => setExportMessage(null), 3500);
-  }, []);
+  // ── Exports : PDF du livret (fond perdu, traits de coupe) & plan de montage ──
+  const handleExportLivretPdf = useCallback(
+    async (opts: {
+      bleedMm: BleedMm;
+      cropMarks: boolean;
+      onProgress: (done: number, total: number) => void;
+    }) => {
+      try {
+        const res = await exportLivretPdf({
+          settings,
+          pages,
+          projectName: projectMeta.name,
+          clientName: projectMeta.clientName,
+          bleedMm: opts.bleedMm,
+          cropMarks: opts.cropMarks,
+          onProgress: opts.onProgress
+        });
+        downloadBytes(res.bytes, res.filename, 'application/pdf');
+        flash(`Livret PDF exporté : ${res.pageCount} pages · ${res.widthMm} × ${res.heightMm} mm`);
+        return {
+          filename: res.filename,
+          pageCount: res.pageCount,
+          widthMm: res.widthMm,
+          heightMm: res.heightMm
+        };
+      } catch (e) {
+        console.warn('Export livret PDF :', e);
+        return null;
+      }
+    },
+    [settings, pages, projectMeta.name, projectMeta.clientName, flash]
+  );
+
+  const handleExportMontage = useCallback(
+    async (onProgress: (done: number, total: number) => void) => {
+      try {
+        const res = await exportMontagePdf({
+          settings,
+          pages,
+          projectName: projectMeta.name,
+          clientName: projectMeta.clientName,
+          onProgress
+        });
+        downloadBytes(res.bytes, res.filename, 'application/pdf');
+        flash(`Plan de montage exporté (${res.sheets} feuille${res.sheets > 1 ? 's' : ''})`);
+        return { filename: res.filename, sheets: res.sheets };
+      } catch (e) {
+        console.warn('Export plan de montage :', e);
+        return null;
+      }
+    },
+    [settings, pages, projectMeta.name, projectMeta.clientName, flash]
+  );
 
   const numSheets = Math.ceil(settings.pageCount / 2);
   const currentSpread = settings.currentSpread ?? 0;
@@ -625,7 +804,7 @@ export function PrintStudio() {
               batApproval={batApproval}
               isSavingCloud={isSavingCloud}
               onUpdateSettings={updateSettings}
-              onExport={handleExport}
+              onOpenExportModal={() => setExportOpen(true)}
               onResetCamera={(preset) => threeCanvasRef.current?.resetCamera(preset)}
               onCenterInView={() => threeCanvasRef.current?.centerInView()}
               onOpenFinishesModal={() => setIsFinishesModalOpen(true)}
@@ -657,6 +836,13 @@ export function PrintStudio() {
                 onPageCountChange={handlePageCountChange}
                 onReorderPage={handleReorderPage}
                 onDeletePages={handleDeletePages}
+                onOpenTemplates={(idx) =>
+                  setTemplatesModal({
+                    open: true,
+                    target: idx !== undefined && idx !== null ? pages[idx]?.index ?? 1 : 1
+                  })
+                }
+                onOpenPageDesign={(idx) => setDesignIndex(idx)}
               />
             )}
 
@@ -728,6 +914,8 @@ export function PrintStudio() {
             onClose={() => setIsBATModalOpen(false)}
             settings={settings}
             batApproval={batApproval}
+            batHistory={batHistory}
+            currentPagesHash={hashPages(pages)}
             onSaveBAT={handleSaveBAT}
           />
 
@@ -742,6 +930,37 @@ export function PrintStudio() {
               url.searchParams.set('p', projectId);
               window.location.href = url.toString();
             }}
+          />
+
+          <PrintTemplatesModal
+            isOpen={templatesModal.open}
+            onClose={() => setTemplatesModal((prev) => ({ ...prev, open: false }))}
+            format={settings.format}
+            defaultPageIndex={templatesModal.target}
+            pageCount={pages.length}
+            onApply={handleApplyTemplate}
+          />
+
+          {designIndex !== null && pages[designIndex] && (
+            <PageDesignModal
+              isOpen
+              onClose={() => setDesignIndex(null)}
+              page={pages[designIndex]}
+              format={settings.format}
+              finish={settings.insidePaperFinish || settings.paperFinish}
+              onChange={(next) => handleReplacePage(designIndex, next)}
+            />
+          )}
+
+          <PrintExportModal
+            isOpen={exportOpen}
+            onClose={() => setExportOpen(false)}
+            settings={settings}
+            pages={pages}
+            projectName={projectMeta.name}
+            onCaptureView={handleCaptureView}
+            onExportLivretPdf={handleExportLivretPdf}
+            onExportMontage={handleExportMontage}
           />
         </>
       )}

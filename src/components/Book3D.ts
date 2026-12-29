@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BookSettings, FORMAT_DIMENSIONS, PageSlot, PaperFinish, PaperWeight } from '../types';
-import { createDefaultPageTexture, loadUserTexture, clearTextureCache } from '../utils/textureGenerator';
+import { createComposedPageTexture, createDefaultPageTexture, loadUserTexture, clearTextureCache } from '../utils/textureGenerator';
+import { pageUsesCompose } from '../print/pageRenderer';
 
 interface LeafMeshGroup {
   pivot: THREE.Group;
@@ -146,7 +147,13 @@ export class Book3DModel {
       const sheetIndex = Math.floor(pIdx / 2);
       const finish = this.getSheetFinish(sheetIndex, totalSheets);
 
-      if (page.imageUrl) {
+      if (pageUsesCompose(page)) {
+        try {
+          this.textures.push(await createComposedPageTexture(page, this.settings.format, finish));
+        } catch {
+          this.textures.push(createDefaultPageTexture(page, finish));
+        }
+      } else if (page.imageUrl) {
         try {
           const tex = await loadUserTexture(page.imageUrl);
           tex.anisotropy = 16;

@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 3 terminée (modèles d'aménagement, charte de marque, édition des visuels, versions nommées, copier/coller entre projets, calques). Les idées notées en cours de route sont versées dans les phases 9 à 12, planifiées à la suite des phases 4 à 8.
+Dernière mise à jour : phase 4 terminée (Print : modèles de pages et sommaire automatique, visuels multiples et retouches colorimétriques, export PDF prêt à imprimer, plan de montage imposé, vues 3D PNG, correcteur orthographique, historique des BAT). Les idées notées en cours de route sont versées dans les phases 9 à 13, planifiées à la suite des phases 5 à 8.
 
 ---
 
@@ -37,14 +37,14 @@ Dernière mise à jour : phase 3 terminée (modèles d'aménagement, charte de m
 - [x] 3.6 **Calques** (Mobilier, Scène, Déco, Sol, Stand) : visibilité et verrouillage par calque, compteurs, fusion avec les drapeaux des éléments ; synchronisés avec le Plan 2D (rendu, marquee, mesures, export PDF / SVG / DXF) et la 3D (glissé, flèches, Suppr) (`src/space/layers.ts`, 7 tests).
 
 ### Phase 4 : Print (livret 3D)
-- [ ] 4.1 **Gabarits et modèles de pages** réutilisables.
-- [ ] 4.2 **Pagination automatique**, sommaire, réorganisation au glisser-déposer.
-- [ ] 4.3 **Images multiples par page**, recadrage intelligent, ajustements colorimétriques.
-- [ ] 4.4 **Export PDF avec fond perdu et traits de coupe**, avertissement CMJN.
-- [ ] 4.5 **Plan de montage** (imposition, pliage, façonnage) généré automatiquement.
-- [ ] 4.6 **Vues 3D du livret en PNG** (couverture, double page ouverte, détail).
-- [ ] 4.7 **Correcteur orthographique** et suggestions de textes.
-- [ ] 4.8 **Historique des BAT** (qui a validé, quand, quelle version).
+- [x] 4.1 **Gabarits et modèles de pages réutilisables** : 7 modèles intégrés aux dimensions réelles des formats (couverture, ouverture de section, texte courant, citation, galerie 1 à 4 images, contact, sommaire automatique), accent, fonds clair / sombre / kraft, aperçu en direct et modèles personnalisés enregistrés localement (24 max) dans la modale « Modèles de pages » (`src/print/pageTemplates.ts`, 7 tests).
+- [x] 4.2 **Pagination automatique, sommaire et réorganisation** : titre de page éditable et sommaire automatique régénéré à chaque titre, ordre ou format (`updateSummaryPages` stable), réorganisation au glisser et à la montée / descente, ±4 pages et suppression par lots qui conservent titre, modèle et visuels (`renumberPageSlots`), badges « n img. » et « Modèle ».
+- [x] 4.3 **Visuels multiples par page, recadrage intelligent, retouches** : 1 à 4 images par page réparties en grille automatique, remplir / ajuster, zoom 1–3, cadrage ±50 %, rotation ±180°, luminosité / contraste / saturation, point focal par énergie de luminance et recentrage, composition canvas utilisée par la 3D et les exports (`src/print/pageImages.ts`, `pageRenderer.ts`, `PageDesignModal.tsx`, 8 tests).
+- [x] 4.4 **Export PDF prêt à imprimer** : une page par volet à 150 dpi, fond perdu 0 / 3 / 5 mm (œuvre étendue), traits de coupe aux quatre angles, mention de marge « P. x · RVB (non CMJN) · fond perdu n mm », écrivain PDF 1.4 multi-pages avec xref exacte (`src/print/printExporters.ts`, `pdfPages.ts`, 4 tests) et avertissement CMJN explicite dans la modale.
+- [x] 4.5 **Plan de montage automatique** : imposition piqûre à cheval (recto / verso par feuille, chaque page exactement une fois), planche A4 portrait par feuille avec aperçus des pages imposées, pli central, repères de coupe, consignes de retournement et de façonnage (pliage, agrafage 2 points, rognage 2 mm) (`src/print/imposition.ts`, 5 tests).
+- [x] 4.6 **Vues 3D du livret en PNG** : vue actuelle, couverture, double page ouverte et détail capturées depuis la modale Exporter (caméra et ouverture placées automatiquement puis restaurées, `zoomBy` sur ThreeCanvas), aperçu et téléchargement individuel.
+- [x] 4.7 **Correcteur orthographique et suggestions de textes** : fautes courantes (dictionnaire d’environ 80 mots, accents), répétitions, espaces multiples, ponctuation française, majuscules, correction en un clic ou « Tout corriger » (passes en chaîne) et phrases types pour commentaires et remarques BAT (`src/print/spellcheck.ts`, `ProofreadBar.tsx`, 5 tests).
+- [x] 4.8 **Historique des BAT** : chaque validation enregistre une version (révision), sa date, son signataire et l’empreinte de la maquette validée ; liste dans la modale, alerte « BAT dépassé » quand les pages changent, re-validation en un clic ; stockage local, cloud, bundles et suppression (`src/print/batHistory.ts`, 5 tests).
 
 ### Phase 5 : contenu (catalogue) — par lots
 - [ ] 5.1 Mobilier et accueil : fauteuil, canapé, pouf, tabouret, table haute, table basse, comptoir d'angle, porte-brochures, portant, mannequin, caisse/TPE, frigo, vitrine réfrigérée, machine à café, fontaine à eau, corbeille, extincteur, escabeau, cloisons ajourées, cimaises.
@@ -117,8 +117,20 @@ Dernière mise à jour : phase 3 terminée (modèles d'aménagement, charte de m
 - [ ] 12.3 **Purge** : versions et presse-papiers orphelins, modèles inutilisés, rappel de l'espace occupé dans Réglages.
 - [ ] 12.4 **Note d'usage** : encart discret la première fois qu'on ouvre Calques, Charte, Réutiliser et Versions.
 
+### Phase 13 : Print, suite (idées notées en cours de route de la phase 4)
+- [ ] 13.1 **Modèles de pages** : familles typographiques (polices, graisses, couleurs de texte), aperçu avec les vrais titres du livret, duplication d’un modèle, import / export de modèles en fichier JSON, page maître (charte) appliquée aux nouveaux modèles.
+- [ ] 13.2 **Gabarits de document** : presets format + nombre de pages + papiers + finitions + ambiance, appliqués en un clic.
+- [ ] 13.3 **Design de page** : recadrage à la souris sur l’aperçu (poignées), formes de cadre (cercle, coins arrondis), masques, glisser-déposer une image sur la page, copier les réglages d’un visuel à l’autre, remplacer une image sans perdre ses réglages.
+- [ ] 13.4 **Sommaire** : mise en page sur deux colonnes, entrées manuelles, sous-titres, numérotation romane des préliminaires, renvoi vers la page (lien cliquable dans la vue client).
+- [ ] 13.5 **Export** : profils colorimétriques (ICC RVB / CMJN), aide à la conversion CMJN, fond perdu réglable par bord, export PNG / JPEG page par page, filigrane BAT, QR code de vérification sur le BAT.
+- [ ] 13.6 **Plan de montage** : variante 4 pages par feuille (A4 → A6), cotes de pliage et d’agrafage, feuille de calage pour massicot, export DXF.
+- [ ] 13.7 **BAT** : signature manuscrite (dessin), envoi e-mail / notification, comparaison des versions BAT (pages modifiées), verrouillage d’une version validée, export PDF du certificat.
+- [ ] 13.8 **Correcteur** : dictionnaire personnalisé, langue anglaise, grammaire, soulignement au fil de la frappe, conversion d’une remarque en commentaire.
+- [ ] 13.9 **Vues 3D** : séquence animée de feuilletage (MP4 / GIF), vue éclatée du pliage, capture avec fond transparent.
+- [ ] 13.10 **Performance** : mise en cache des textures composées et des aperçus de pages, génération du PDF par lots avec annulation.
+
 ---
-## 9. Idées notées en cours de route (versées dans les phases 9 à 12)
+## 9. Idées notées en cours de route (versées dans les phases 9 à 13)
 
 - **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F).
 - **Palette** : garder la palette ouverte avec un modificateur (Maj + Entrée) pour enchaîner plusieurs ajouts ; récents en tête de liste ; compteur de résultats dans le champ.
@@ -151,6 +163,16 @@ Dernière mise à jour : phase 3 terminée (modèles d'aménagement, charte de m
 - **Calques** (phase 3) : renommer, réordonner, calque libre, tout afficher / tout verrouiller, masquer les figurants à l'export.
 - **Copier / coller** (phase 3) : scène entière, collage à l'emplacement du clic, aperçu avant collage, ⌘⇧V.
 - **Robustesse** (phase 3) : version automatique avant restauration, purge des versions / modèles / presse-papiers orphelins, espace occupé visible dans Réglages.
+- **Modèles de pages** (phase 4) : familles typographiques, aperçu avec les vrais titres, duplication, import / export JSON, page maître de charte.
+- **Gabarits de document** (phase 4) : presets format + pages + papiers + finitions.
+- **Design de page** (phase 4) : recadrage à la souris, formes de cadre, masques, glisser-déposer d’image, copier les réglages entre visuels.
+- **Sommaire** (phase 4) : deux colonnes, entrées manuelles, sous-titres, numérotation romane, lien vers la page.
+- **Export** (phase 4) : profils ICC, aide à la conversion CMJN, fond perdu par bord, PNG / JPEG par page, filigrane BAT, QR code de vérification.
+- **Plan de montage** (phase 4) : 4 pages par feuille, cotes de pliage / agrafage, feuille de calage massicot, DXF.
+- **BAT** (phase 4) : signature manuscrite, e-mail / notification, comparaison de versions, verrouillage de version, PDF du certificat.
+- **Correcteur** (phase 4) : dictionnaire personnalisé, anglais, grammaire, soulignement en direct, remarque convertie en commentaire.
+- **Vues 3D** (phase 4) : feuilletage animé MP4 / GIF, vue éclatée du pliage, fond transparent.
+- **Performance Print** (phase 4) : cache des textures composées et des aperçus, PDF par lots annulable.
 
 ---
 
@@ -168,3 +190,5 @@ Dernière mise à jour : phase 3 terminée (modèles d'aménagement, charte de m
 - Contrôles navigateur du lot O : cotes 6,00 m / 4,00 m sur les quatre murs ; mesures 24,0 m² / 19,4 m² libre / 16 places / effectif 12 ; zone Accueil ajoutée, glissée à (−0,75 ; 0,50), renommée « Accueil & billetterie », recolorée ; 3 repères posés (EX, PS, IS) et contrôles mis à jour (2 alertes, 1 à vérifier, 3 OK) ; répétition ligne 5 → 9, cercle → 13 (positions 0/±1,5 m), miroir → 14 ; fond 800 × 600 importé (5,01 × 3,76 m), calé par 2 points : 2,00 m mesurés → 5,00 m réels (×2,50, largeur 12,52 m, A fixe) ; exports téléchargés : PDF 335 Ko (%PDF-1.4, 300 dpi), SVG 18,8 Ko (aucun NaN), DXF 8,2 Ko (3 sections, EOF) ; audit 1440 / 1024 / 390 / 360 : 0 débordement, 0 texte coupé.
 - Phase 3 : les modules sont purs et testés séparément (`layers.ts`, `brand.ts`, `visualTransform.ts`, `templates.ts`, `clipboard.ts`, `versions.ts`). Les calques sont fusionnés avec les drapeaux des éléments (`hidden` / `locked`) au moment d'alimenter la 3D (`SpaceStudio`) et le Plan 2D (`visibleFurniture`, `visibleFreePanels`) : le reste du code n'a pas changé de contrat. Les versions sont stockées par projet (`mockz-space-versions-<id>`, 12 max, aperçu JPEG 320 px retiré si le quota est dépassé) ; les modèles (`mockz-space-templates-v1`) et le presse-papiers (`mockz-space-clipboard-v1`) sont locaux au navigateur. `normalizeSpaceProject` assainit désormais aussi `brand`, `layers`, `zones`, `safety` et `planBackground`.
 - Contrôles navigateur du lot T : calques (Déco masqué → plante absente du plan 2D et du SVG ; Mobilier verrouillé → glissé, flèche et suppression neutralisés), charte (#1e3a8a / #f5a623 → banc teinté, option « nouveaux » mémorisée), visuels (import 640 × 320, zoom 180 %, rotation 45°, cadrage +25 %, fond perdu 1,12, réinitialiser ; panneau mural zoom 150 % visible en 3D), modèles et presse-papiers entre deux projets (banc copié puis collé ; modèle réinséré), versions (aperçu JPEG 4,7 Ko, restauration 8 → 7 meubles, suppression) ; audit 1440 / 390 : 0 débordement, 0 texte coupé.
+- Print (phase 4) : `pageImages.ts` porte le modèle `PageImage` (4 max par page) et `normalizePageImages` ignore `imageUrl` quand la page a un modèle (l'`imageUrl` d'une page à modèle est l'image du gabarit ; les visuels utilisateur vivent dans `images`). `pageRenderer.ts` compose les pages en canvas (modèle rasterisé + visuels clippés, rotation, `ctx.filter`) ; `Book3D` bascule sur cette texture composée dès qu'une page a un modèle ou des visuels multiples. `printExporters.ts` produit le PDF du livret (150 dpi, MediaBox = format + 2 × (fond perdu + marge de traits de 6 mm), mention RVB dans la marge) et le plan de montage (planches SVG rastérisées) via `pdfPages.ts`. `spellcheck.ts` est purement textuel ; `ProofreadBar` affiche alertes et phrases types. `batHistory.ts` stocke par projet (`mockz_bat_history_<id>`) la liste des validations (révision, `pagesHash`) ; `cloudSync`, `printProjects` et `printFiles` transportent `batHistory`.
+- Contrôles navigateur de la phase 4 : modèles de pages (7 gabarits, aperçu 559 × 794, « Chapitre maison » enregistré, couverture « Édition 2027 » page 1, sommaire page 2 régénéré après titre et réorganisation), Design page 4 (2 images en grille, zoom 140 %, luminosité 120 %, contraste 110 %, recadrage intelligent 56 % / 56 %, cadrages −19 % / −9 %, 3D double page P. 4 · 5), +4 / −4 pages sans perte, exports (4 vues PNG, livret PDF 8 pages 170 × 232 mm, plan de montage 2 feuilles), correcteur et BAT (versions 1 et 2, empreintes 9029de89 → a4d3c56d, alerte BAT dépassé), audits modales 1440 / 390 : cadres dans l'écran, 0 débordement.

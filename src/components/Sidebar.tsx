@@ -13,7 +13,9 @@ import {
   GripVertical,
   CheckSquare,
   Square,
-  AlertCircle
+  AlertCircle,
+  LayoutTemplate,
+  SlidersHorizontal
 } from 'lucide-react';
 import { PageSlot, BookSettings } from '../types';
 import { convertPdfToImages } from '../utils/pdfProcessor';
@@ -31,6 +33,8 @@ interface SidebarProps {
   onPageCountChange: (count: number) => void;
   onReorderPage: (fromIndex: number, toIndex: number) => void;
   onDeletePages: (indices: number[]) => void;
+  onOpenTemplates: (pageIndex?: number) => void;
+  onOpenPageDesign: (pageIndex: number) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -45,6 +49,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onPageCountChange,
   onReorderPage,
   onDeletePages,
+  onOpenTemplates,
+  onOpenPageDesign,
 }) => {
   const [isConvertingPdf, setIsConvertingPdf] = useState(false);
   const [conversionProgress, setConversionProgress] = useState({ current: 0, total: 0 });
@@ -184,6 +190,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-dark-800 text-gold-400 border border-dark-700/60 font-mono font-medium">
                 {pages.length} pages
               </span>
+              <button
+                type="button"
+                onClick={() => onOpenTemplates()}
+                className="p-1.5 rounded-lg text-dark-400 hover:text-gold-400 hover:bg-gold-400/10 transition-colors"
+                title="Modèles de pages (gabarits réutilisables)"
+                aria-label="Modèles de pages"
+              >
+                <LayoutTemplate className="w-3.5 h-3.5" />
+              </button>
               <button
                 onClick={() => {
                   if (confirm('Réinitialiser le projet ? Toutes les pages seront vidées.')) {
@@ -442,13 +457,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="w-5 h-5 rounded-md bg-dark-750 text-gold-400 font-mono text-[10px] font-bold flex items-center justify-center border border-dark-600/50">
                       {page.index}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <h4 className="text-xs font-semibold text-dark-100">
                         {page.label}
                       </h4>
                       <span className="text-[10px] text-dark-400 block leading-tight">
                         {page.sublabel}
                       </span>
+                      {page.title && (
+                        <span
+                          className="text-[10px] text-gold-400/90 font-semibold block leading-tight truncate max-w-[150px]"
+                          title={page.title}
+                        >
+                          {page.title}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -484,6 +507,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ) : (
                       <span className="text-[10px] text-dark-400 px-2 py-0.5 rounded-full bg-dark-750 border border-dark-700/50">
                         Vierge
+                      </span>
+                    )}
+                    {page.images && page.images.length > 1 && (
+                      <span
+                        className="text-[10px] text-gold-400 font-semibold bg-gold-400/10 px-2 py-0.5 rounded-full border border-gold-400/25"
+                        title={`${page.images.length} visuels sur cette page`}
+                      >
+                        {page.images.length} img.
+                      </span>
+                    )}
+                    {page.template && (
+                      <span
+                        className="text-[10px] text-dark-300 font-semibold bg-dark-750 px-2 py-0.5 rounded-full border border-dark-700/60"
+                        title="Page issue d’un modèle"
+                      >
+                        Modèle
                       </span>
                     )}
                   </div>
@@ -533,6 +572,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <FileUp className="w-3.5 h-3.5 text-dark-400" />
                       <span>Remplacer visuel</span>
                     </button>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTemplates(idx)}
+                        className="px-1.5 py-1.5 text-[11px] font-semibold bg-dark-800 hover:bg-dark-700 text-dark-300 hover:text-gold-400 rounded-lg border border-dark-700/60 flex items-center justify-center gap-1 transition-all"
+                        title="Appliquer un modèle de page (gabarit)"
+                      >
+                        <LayoutTemplate className="w-3 h-3" />
+                        <span>Gabarit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenPageDesign(idx)}
+                        className="px-1.5 py-1.5 text-[11px] font-semibold bg-dark-800 hover:bg-dark-700 text-dark-300 hover:text-gold-400 rounded-lg border border-dark-700/60 flex items-center justify-center gap-1 transition-all"
+                        title="Design de la page : images, cadrage, retouches"
+                      >
+                        <SlidersHorizontal className="w-3 h-3" />
+                        <span>Design</span>
+                      </button>
+                    </div>
 
                     {hasImage && (
                       <button

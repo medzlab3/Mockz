@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { PageSlot, PaperFinish } from '../types';
+import { PageFormat, PageSlot, PaperFinish } from '../types';
+import { composePageCanvas } from '../print/pageRenderer';
 
 // Cache for generated default textures; cleared on every full rebuild
 const textureCache = new Map<string, THREE.Texture>();
@@ -147,4 +148,24 @@ function addPaperNoise(ctx: CanvasRenderingContext2D, width: number, height: num
   }
 
   ctx.putImageData(imgData, 0, 0);
+}
+
+
+/**
+ * Texture d'une page composée : modèle de page (SVG rasterisé) ou plusieurs
+ * visuels avec leurs réglages, dessinés par `composePageCanvas`.
+ */
+export async function createComposedPageTexture(
+  page: PageSlot,
+  format: PageFormat,
+  finish: PaperFinish
+): Promise<THREE.Texture> {
+  const canvas = await composePageCanvas(page, format, { widthPx: 1024, finish });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  return texture;
 }

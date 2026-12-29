@@ -92,6 +92,7 @@ export function importPrintBundle(raw: string): { id: string; name: string } {
     pages: project.pages,
     comments: Array.isArray(project.comments) ? project.comments : [],
     batApproval: project.batApproval ?? null,
+    ...(Array.isArray(project.batHistory) ? { batHistory: project.batHistory } : {}),
     meta: {
       id: newId,
       name,

@@ -97,6 +97,7 @@ export function readPrintProject(id: string): ProjectData | null {
   if (!settings || !Array.isArray(pages)) return null;
   const comments = readJson<ClientComment[]>(`mockz_comments_${id}`) || [];
   const batApproval = readJson<BATApproval | null>(`mockz_bat_${id}`);
+  const batHistory = readJson<BATApproval[]>(`mockz_bat_history_${id}`);
   const meta = loadPrintMeta(id);
   return {
     id,
@@ -107,6 +108,7 @@ export function readPrintProject(id: string): ProjectData | null {
     pages,
     comments,
     batApproval: batApproval || null,
+    ...(Array.isArray(batHistory) && batHistory.length > 0 ? { batHistory } : {}),
     updatedAt: meta.updatedAt
   };
 }
@@ -194,6 +196,17 @@ export function writePrintProjectLocal(
     try {
       if (data.batApproval) writeJson(`mockz_bat_${id}`, data.batApproval);
       else localStorage.removeItem(`mockz_bat_${id}`);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (data.batHistory !== undefined) {
+    try {
+      if (Array.isArray(data.batHistory) && data.batHistory.length > 0) {
+        writeJson(`mockz_bat_history_${id}`, data.batHistory);
+      } else {
+        localStorage.removeItem(`mockz_bat_history_${id}`);
+      }
     } catch {
       /* ignore */
     }
@@ -336,6 +349,7 @@ export function deletePrintProject(id: string): void {
     localStorage.removeItem(`mockz_pages_${id}`);
     localStorage.removeItem(`mockz_comments_${id}`);
     localStorage.removeItem(`mockz_bat_${id}`);
+    localStorage.removeItem(`mockz_bat_history_${id}`);
     localStorage.removeItem(`${META_PREFIX}${id}`);
     if (localStorage.getItem(ACTIVE_KEY) === id) localStorage.removeItem(ACTIVE_KEY);
   } catch {
