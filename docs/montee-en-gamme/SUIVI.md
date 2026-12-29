@@ -11,8 +11,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 ## État vérifié
 
 - `npx tsc --noEmit` : 0 erreur.
-- `npx vitest run` : 18 fichiers, 168 tests, tous verts.
-- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples.
+- `npx vitest run` : 19 fichiers, 173 tests, tous verts.
+- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px.
 
 ## Lots livrés
 
@@ -39,7 +39,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] P2b ordre des vues au glisser-déposer
 - [x] P3 nouveau projet Print vierge, exemple toujours disponible
 - [x] P4 raccourcis dupliquer, pivoter, étapes, aide `?`
-- [ ] P5 filtres masqués à zéro projet et écran mobile resserré ; miniatures réelles restantes
+- [x] P5 filtres masqués à zéro projet, écran mobile resserré, miniatures 3D réelles (scène Espace, livret Print) avec aperçu simplifié en repli
 - [x] P6 Plan 2D : portes dessinées ; panneaux muraux restants
 - [x] P7 « Commentaires » partout (Print)
 
@@ -86,4 +86,4 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Ancien lien client Espace `s=4d62SWiXqCnMzKEm` rouvert à 390 px après la montée en gamme : version 2, commentaire, BAT, vues libellées à 44 px, accueil de première visite, dock complet, aucune erreur console.
 - Ancien projet Print « Livret Ramadan » : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
-- Reste : miniatures 3D des cartes (P5), apparition des objets ajoutés (D2), deuxième passe nouvel utilisateur complète.
+- Reste : apparition des objets ajoutés (D2), compteurs de la bibliothèque (A10), deuxième passe nouvel utilisateur complète.

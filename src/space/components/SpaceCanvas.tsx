@@ -43,6 +43,7 @@ import { RoomModel } from '../scene/SceneBuilder';
 import { SVG_EXTRUSION_READY_EVENT } from '../scene/svgOpenwork';
 import { TourController, TourLiveState } from '../scene/TourController';
 import { ensureImagesLoaded } from '../scene/textures';
+import { AMBIENCE, STUDIO_FOV } from '../scene/ambience';
 
 // ─────────────────────────────────────────────────────────────
 //  Canvas 3D de la pièce — vues animées, coupe automatique,
@@ -189,27 +190,12 @@ function playbackDuration(fb: DronePlayback): number {
     : (fb.plan as ImmersionPlan).totalSeconds;
 }
 
-interface AmbienceConfig {
-  background: number;
-  exposure: number;
-  hemi: number;
-  key: number;
-  fill: number;
-  env: number;
-}
-
-const AMBIENCE: Record<Ambience, AmbienceConfig> = {
-  studio: { background: 0x16120d, exposure: 1.0, hemi: 0.3, key: 2.05, fill: 0.5, env: 0.42 },
-  gallery: { background: 0x0f0d0b, exposure: 0.92, hemi: 0.22, key: 1.45, fill: 0.38, env: 0.3 },
-  night: { background: 0x050403, exposure: 0.8, hemi: 0.14, key: 0.9, fill: 0.22, env: 0.16 }
-};
-
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const FOV = 45;
+const FOV = STUDIO_FOV;
 
 export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
   (

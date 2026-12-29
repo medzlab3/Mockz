@@ -65,6 +65,8 @@ import { WorkspaceModal } from '../space/components/WorkspaceModal';
 import { ConfirmDialog } from '../space/components/ConfirmDialog';
 import { ProjectPlanPreview } from '../space/components/ProjectsDashboard';
 import { PrintCoverPreview } from '../print/components/PrintProjectsDashboard';
+import { ProjectThumbnail } from './ProjectThumbnail';
+import { deleteThumbnail, thumbKey } from '../thumbnails/service';
 
 type Kind = 'space' | 'print';
 type Filter = 'all' | Kind;
@@ -513,6 +515,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
     setDeleteTarget(null);
     if (target.kind === 'space') deleteSpaceProject(target.id);
     else deletePrintProject(target.id);
+    void deleteThumbnail(thumbKey(target.kind, target.id));
     refresh();
     if (loadWorkspaceProfile()) {
       markProjectDeleted(target.id);
@@ -701,9 +704,22 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
                   aria-label={`Ouvrir ${row.name}`}
                 >
                   {row.kind === 'space' ? (
-                    <ProjectPlanPreview project={row.spaceDraft ?? null} />
+                    <ProjectThumbnail
+                      kind="space"
+                      id={row.id}
+                      stamp={row.updatedAt}
+                      project={row.spaceDraft ?? null}
+                      fallback={<ProjectPlanPreview project={row.spaceDraft ?? null} />}
+                    />
                   ) : (
-                    <PrintCoverPreview summary={row.printSummary as PrintProjectSummary} />
+                    <ProjectThumbnail
+                      kind="print"
+                      id={row.id}
+                      stamp={row.updatedAt}
+                      fallback={
+                        <PrintCoverPreview summary={row.printSummary as PrintProjectSummary} />
+                      }
+                    />
                   )}
                   <span className="ud-kind">
                     {row.kind === 'space' ? (

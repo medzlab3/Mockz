@@ -876,6 +876,21 @@ button.mz-cloud:hover { color: var(--mz-gold); }
 }
 .ud-preview > svg, .ud-preview > div { transition: transform .35s cubic-bezier(.22, .8, .26, 1); }
 .ud-preview:hover > svg, .ud-preview:hover > div { transform: scale(1.025); }
+.ud-thumb { position: absolute; inset: 0; display: block; transition: transform .35s cubic-bezier(.22, .8, .26, 1); }
+.ud-preview:hover .ud-thumb { transform: scale(1.025); }
+.ud-thumb-fallback { position: absolute; inset: 0; display: block; transition: opacity .3s ease; }
+.ud-thumb.is-ready .ud-thumb-fallback { opacity: 0; }
+.ud-thumb-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+.ud-thumb.is-ready .ud-thumb-img { opacity: 1; }
 .ud-kind {
   position: absolute;
   left: 14px;
