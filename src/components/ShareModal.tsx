@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useModalFocus } from '../utils/useModalFocus';
 import { X, Copy, Check, ExternalLink, ShieldCheck, Eye, Sparkles, RefreshCw } from 'lucide-react';
 import { BookSettings } from '../types';
 
@@ -18,6 +19,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   onSwitchToClientMode,
 }) => {
   const [copied, setCopied] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalFocus(modalRef, isOpen, { onEscape: onClose });
 
   if (!isOpen) return null;
 
@@ -36,8 +39,19 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md select-none animate-in fade-in duration-200">
-      <div className="bg-dark-900 border border-dark-700/80 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl shadow-black">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md select-none"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={modalRef}
+        className="bg-dark-900 border border-dark-700/80 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl shadow-black"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title-share"
+      >
         {/* Modal Header */}
         <div className="p-5 border-b border-dark-700/60 flex items-center justify-between bg-dark-900">
           <div className="flex items-center gap-2.5">
@@ -45,16 +59,17 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               <ShareIcon className="w-4 h-4 text-gold-400" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-dark-50">
-                Partager la Maquette au Client
+              <h3 id="modal-title-share" className="font-bold text-base text-dark-50">
+                Partager avec le client
               </h3>
               <p className="text-xs text-dark-400">
-                Lien interactif sécurisé et synchronisé en temps réel
+                Un lien interactif, mis à jour en direct
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
+            aria-label="Fermer"
             className="p-1.5 rounded-lg text-dark-400 hover:text-dark-100 hover:bg-dark-800 transition-colors"
           >
             <X className="w-5 h-5" />

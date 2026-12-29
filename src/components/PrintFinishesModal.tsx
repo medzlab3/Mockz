@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useModalFocus } from '../utils/useModalFocus';
 import { X, Sparkles, Check, Info, BookOpen, Layers } from 'lucide-react';
 import { BookSettings, PaperFinish, PaperWeight } from '../types';
 
@@ -15,6 +16,9 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
   settings,
   onUpdateSettings,
 }) => {
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalFocus(modalRef, isOpen, { onEscape: onClose });
+
   const [activeTab, setActiveTab] = useState<'cover' | 'inside'>('cover');
 
   if (!isOpen) return null;
@@ -97,8 +101,19 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md select-none animate-in fade-in duration-200">
-      <div className="bg-dark-900 border border-dark-700/80 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl shadow-black flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md select-none"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={modalRef}
+        className="bg-dark-900 border border-dark-700/80 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl shadow-black flex flex-col max-h-[90vh]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title-pf"
+      >
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-dark-700/60 flex items-center justify-between bg-dark-900">
           <div className="flex items-center gap-2.5">
@@ -106,17 +121,19 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
               <Sparkles className="w-4 h-4 text-gold-400" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-dark-50">
-                Papiers &amp; Finitions d'Impression
+              <h3 id="modal-title-pf" className="font-bold text-base text-dark-50">
+                Papiers et finitions
               </h3>
               <p className="text-xs text-dark-400">
-                Personnalisez séparément le papier de la couverture et des pages intérieures
+                Le papier de la couverture et celui des pages intérieures, séparément
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-dark-400 hover:text-dark-100 hover:bg-dark-800 transition-colors"
+            aria-label="Fermer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -133,7 +150,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
             }`}
           >
             <BookOpen className="w-4 h-4" />
-            <span>Papier de Couverture (4 pages)</span>
+            <span>Papier de couverture</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-dark-800 border border-dark-700 font-mono">
               {currentCoverWeight}g • {finishShort(currentCoverFinish)}
             </span>
@@ -148,7 +165,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
             }`}
           >
             <Layers className="w-4 h-4" />
-            <span>Feuillets Intérieurs</span>
+            <span>Feuillets intérieurs</span>
             {!isFourPages && (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-dark-800 border border-dark-700 font-mono">
                 {currentInsideWeight}g • {finishShort(currentInsideFinish)}
@@ -175,7 +192,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <label className="text-xs font-bold uppercase tracking-wider text-dark-300">
-                    1. Grammage de la Couverture
+                     Grammage de la couverture
                   </label>
                   <span className="text-xs text-gold-400 font-mono font-bold">
                     {currentCoverWeight} g/m² sélectionné
@@ -219,7 +236,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <label className="text-xs font-bold uppercase tracking-wider text-dark-300">
-                    2. Finition de la Couverture
+                     Finition de la couverture
                   </label>
                   <span className="text-xs text-gold-400 font-bold">
                     {finishShort(currentCoverFinish)}
@@ -290,7 +307,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-3">
                       <label className="text-xs font-bold uppercase tracking-wider text-dark-300">
-                        1. Grammage des Pages Intérieures
+                         Grammage des pages intérieures
                       </label>
                       <span className="text-xs text-gold-400 font-mono font-bold">
                         {currentInsideWeight} g/m² sélectionné
@@ -334,7 +351,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-3">
                       <label className="text-xs font-bold uppercase tracking-wider text-dark-300">
-                        2. Finition des Pages Intérieures
+                         Finition des pages intérieures
                       </label>
                       <span className="text-xs text-gold-400 font-bold">
                         {finishShort(currentInsideFinish)}
@@ -396,7 +413,7 @@ export const PrintFinishesModal: React.FC<PrintFinishesModalProps> = ({
             onClick={onClose}
             className="px-5 py-2 rounded-xl text-xs font-bold bg-gold-400 hover:bg-gold-300 text-dark-950 transition-all shadow-md shadow-gold-500/20 active:scale-95"
           >
-            Appliquer &amp; Fermer
+            Appliquer et fermer
           </button>
         </div>
       </div>

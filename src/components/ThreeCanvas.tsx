@@ -269,6 +269,11 @@ export const ThreeCanvas = forwardRef<ThreeCanvasHandle, ThreeCanvasProps>(
 
       prevSettingsRef.current = settings;
       prevPagesRef.current = pages;
+
+      return () => {
+        prevSettingsRef.current = null;
+        prevPagesRef.current = null;
+      };
     }, [settings, pages]);
 
     return (

@@ -97,6 +97,10 @@ export class RoomModel {
   >();
   private commentPinsGroup: THREE.Group | null = null;
   private pinMaterials: THREE.Material[] = [];
+  /** Aides d'édition (contours de sélection) : jamais dans un export. */
+  private editorOverlays: THREE.Object3D[] = [];
+  private overlaysHidden = false;
+  private numbersBeforeHide = true;
   /** Textes 3D recto/verso : n'afficher que la face tournée vers la caméra. */
   private textPairs: Array<{ front: THREE.Object3D; back: THREE.Object3D | null }> = [];
 
@@ -176,6 +180,24 @@ export class RoomModel {
     for (const node of this.panelBadgeNodes) node.visible = visible;
   }
 
+  /**
+   * Masque toutes les aides d'édition avant un export (image ou vidéo) :
+   * numéros de panneaux, contours de sélection et épingles de commentaires.
+   * Le livrable client ne doit jamais montrer l'état de l'éditeur.
+   */
+  setEditorOverlaysVisible(visible: boolean): void {
+    if (!visible && !this.overlaysHidden) this.numbersBeforeHide = this.showPanelNumbers;
+    this.overlaysHidden = !visible;
+    this.setPanelNumbersVisible(visible ? this.numbersBeforeHide : false);
+    for (const node of this.editorOverlays) node.visible = visible;
+    if (this.commentPinsGroup) this.commentPinsGroup.visible = visible;
+  }
+
+  private registerOverlay(node: THREE.Object3D): void {
+    this.editorOverlays.push(node);
+    if (this.overlaysHidden) node.visible = false;
+  }
+
   // ── Ancres & épingles de commentaires ─────────────────────
 
   /** Convertit un point monde touchant un panneau en coordonnées locales (u,v ∈ 0..1). */
@@ -238,6 +260,7 @@ export class RoomModel {
 
     const group = new THREE.Group();
     group.name = 'comment-pins';
+    group.visible = !this.overlaysHidden;
     this.root.add(group);
     this.commentPinsGroup = group;
     const size = Math.max(0.22, Math.min(0.6, this.maxDim * 0.03));
@@ -1024,6 +1047,7 @@ export class RoomModel {
       });
       if (!tex) return null;
       const isCutout = visual.alphaMode === 'cutout';
+      const backlit = panel.material === 'backlit';
       const mat = this.mat(
         new THREE.MeshStandardMaterial({
           map: tex,
@@ -1032,9 +1056,10 @@ export class RoomModel {
           roughness: spec.roughness,
           metalness: spec.metalness,
           side: isCutout ? THREE.DoubleSide : THREE.FrontSide,
-          emissive: panel.material === 'backlit' ? new THREE.Color(0xffffff) : undefined,
-          emissiveMap: panel.material === 'backlit' ? tex : null,
-          emissiveIntensity: panel.material === 'backlit' ? 0.4 : 0
+          // Ne jamais passer `emissive: undefined` : Three.js l'annonce en console.
+          ...(backlit
+            ? { emissive: new THREE.Color(0xffffff), emissiveMap: tex, emissiveIntensity: 0.4 }
+            : {})
         })
       );
       return { mat, isCutout };
@@ -1125,6 +1150,8 @@ export class RoomModel {
         this.geometries.push(edgeGeo);
         const outline = new THREE.LineSegments(edgeGeo, outlineMat);
         outline.renderOrder = 2;
+        outline.raycast = () => undefined;
+        this.registerOverlay(outline);
         group.add(outline);
       }
     } else {
@@ -1219,6 +1246,8 @@ export class RoomModel {
         const outline = new THREE.LineSegments(edgeGeo, outlineMat);
         outline.position.z = (ext.maxZ + ext.minZ) / 2;
         outline.renderOrder = 2;
+        outline.raycast = () => undefined;
+        this.registerOverlay(outline);
         group.add(outline);
       }
     }
@@ -1319,6 +1348,7 @@ export class RoomModel {
     outline.renderOrder = 2;
     // Un contour ne doit jamais intercepter les clics de sélection.
     outline.raycast = () => undefined;
+    this.registerOverlay(outline);
     group.add(outline);
   }
 
@@ -1396,6 +1426,7 @@ export class RoomModel {
     this.materials = [];
     this.assetData = {};
     this.panelBadgeNodes = [];
+    this.editorOverlays = [];
     this.panelGroups.clear();
     this.textPairs = [];
     this.commentPinsGroup = null;

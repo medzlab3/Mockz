@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useModalFocus } from '../utils/useModalFocus';
 import {
   MessageSquare,
   Trash2,
@@ -50,6 +51,8 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
   // Replying state (for studio)
   const [replyingCommentId, setReplyingCommentId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+  const drawerRef = useRef<HTMLElement>(null);
+  useModalFocus(drawerRef, isOpen, { onEscape: onClose });
 
   const quickTags = [
     'Correction texte',
@@ -139,6 +142,10 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
 
       {/* Collapsible Side Panel Drawer */}
       <aside
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title-comments"
         className={`fixed top-0 bottom-0 right-0 z-50 w-full sm:w-[420px] md:w-[460px] bg-dark-900/98 backdrop-blur-2xl border-l border-dark-700/80 shadow-2xl shadow-black flex flex-col select-none transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
@@ -151,7 +158,7 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm sm:text-base text-dark-50">
+                <h3 id="modal-title-comments" className="font-bold text-sm sm:text-base text-dark-50">
                   Commentaires &amp; Remarques
                 </h3>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-gold-400/15 text-gold-400 border border-gold-400/25">
@@ -168,6 +175,7 @@ export const ClientCommentsModal: React.FC<ClientCommentsModalProps> = ({
             onClick={onClose}
             className="p-1.5 rounded-xl text-dark-400 hover:text-dark-100 hover:bg-dark-800 transition-colors"
             title="Masquer le volet de commentaires"
+            aria-label="Fermer les commentaires"
           >
             <ChevronRight className="w-5 h-5" />
           </button>

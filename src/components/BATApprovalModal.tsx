@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useModalFocus } from '../utils/useModalFocus';
 import {
   X,
   CheckCircle2,
@@ -35,6 +36,8 @@ export const BATApprovalModal: React.FC<BATApprovalModalProps> = ({
   const [notes, setNotes] = useState(batApproval?.notes || '');
   const [hasAgreed, setHasAgreed] = useState(batApproval?.approved || false);
   const [copied, setCopied] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalFocus(modalRef, isOpen, { onEscape: onClose });
 
   if (!isOpen) return null;
 
@@ -154,8 +157,19 @@ Conforme aux spécifications transmises pour lancement en production.
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md select-none animate-in fade-in duration-200">
-      <div className="bg-dark-900 border border-dark-700/80 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl shadow-black flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md select-none"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={modalRef}
+        className="bg-dark-900 border border-dark-700/80 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl shadow-black flex flex-col max-h-[90vh]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title-bat"
+      >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-dark-700/60 flex items-center justify-between bg-dark-900">
           <div className="flex items-center gap-2.5">
@@ -171,8 +185,8 @@ Conforme aux spécifications transmises pour lancement en production.
               )}
             </div>
             <div>
-              <h3 className="font-bold text-base text-dark-50 flex items-center gap-2">
-                <span>Validation du Bon À Tirer (BAT)</span>
+              <h3 id="modal-title-bat" className="font-bold text-base text-dark-50 flex items-center gap-2">
+                <span>Bon à tirer</span>
                 {batApproval?.approved && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
                     Validé
@@ -186,6 +200,7 @@ Conforme aux spécifications transmises pour lancement en production.
           </div>
           <button
             onClick={onClose}
+            aria-label="Fermer"
             className="p-1.5 rounded-lg text-dark-400 hover:text-dark-100 hover:bg-dark-800 transition-colors"
           >
             <X className="w-5 h-5" />
