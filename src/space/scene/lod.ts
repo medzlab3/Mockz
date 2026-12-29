@@ -48,12 +48,12 @@ export function buildLiteFigure(opts: {
   const legMat = mat(accent, 0.8);
   const skinMat = mat('#5d3a24', 0.8);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.3, w * 0.36, h * 36, 8), mainMat);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.3, w * 0.36, h * 0.36, 8), mainMat);
   torso.position.y = h * 0.58;
   torso.castShadow = true;
   g.add(torso);
 
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.22, w * 0.26, h * 42, 6), legMat);
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.22, w * 0.26, h * 0.42, 6), legMat);
   legs.position.y = h * 0.21;
   legs.castShadow = true;
   g.add(legs);

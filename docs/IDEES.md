@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 7 terminée (performance et technique : LOD des figurants, instancing pavés et graviers, PWA hors-ligne avec resynchronisation, entretien des visuels — comptage réel, purge guidée, fusion des doublons, mode économie, accessibilité clavier et ARIA, thème clair, portail client bilingue FR/EN, tests Playwright avec captures de régression, mesure produit locale avec collecteur auto-hébergé facultatif). Reste noté en 7.6b : traduction complète du studio (Espace et Print). Les idées notées en cours de route sont versées dans les phases 9 à 15.
+Dernière mise à jour : phase 8 terminée (offre gratuite finement limitée — 3 projets, exports image Full HD avec filigrane discret, vidéo 1080p —, déblocage Pro ou par pack via code d’activation vérifié hors ligne, six packs de contenus à l’achat, tableau de bord des liens clients avec visites, dernière ouverture et temps passé ; correction de la silhouette allégée des figurants en LOD, qui était 40 fois trop grande).
 
 ---
 
@@ -83,10 +83,11 @@ Dernière mise à jour : phase 7 terminée (performance et technique : LOD des f
 - [x] 7.9 **Parcours POV à l’extérieur** : points hors de la pièce et départ dehors (marge 2,5 à 8 m, plan élargi) — 5 tests `tourExterior.test.ts`.
 - [x] 7.10 **Couleurs compactes et échange** : trois cercles sans texte, principale et secondaire sur une ligne avec bouton d’échange.
 
-### Phase 8 : produit et modèle économique (sans coût fixe)
-- [ ] 8.1 **Version gratuite finement limitée** (projets, export HD, filigrane discret).
-- [ ] 8.2 **Packs de contenus premium** achetés à l'acte.
-- [ ] 8.3 **Tableau de bord des liens clients** (visites, dernière ouverture, temps passé).
+### Phase 8 : produit et modèle économique
+- [x] 8.1 **Version gratuite finement limitée** : 3 projets (Espace + Print) en gratuit, création bloquée au-delà avec invite vers Offre et packs ; exports image limités au Full HD (1920 px) avec filigrane discret « Mockz » apposé sur le rendu ; vidéo limitée au 1080p. Pro : projets illimités, images jusqu’en 4K sans filigrane, vidéo 2K. Code de déblocage vérifié localement, sans serveur ni abonnement (`src/utils/plan.ts`, `src/utils/watermark.ts`, modale `PlanModal`, garde-fous dans le tableau de bord et les modales d’export ; codes générés par `npm run code:unlock -- PRO` ou `-- FOOD`, etc.) — 3 tests `plan.test.ts`.
+- [x] 8.2 **Packs de contenus premium achetés à l’acte** : six familles de spécialité (Restauration & bar 7, Scène & spectacle 11, Extérieur & circulation 14, Végétal 8, Déco murale 7, Jeux & animation 6 = 53 éléments) ; le mobilier, l’accueil et les panneaux restent gratuits. Les éléments verrouillés restent visibles dans la bibliothèque avec un badge « Pack » et une explication au clic ; ajout par palette et dépôt 3D également protégés ; un code de pack débloque sa famille, Pro débloque tout (`src/space/contentPacks.ts`) — 2 tests `contentPacks.test.ts`.
+- [x] 8.3 **Tableau de bord des liens clients** : chaque ouverture d’un lien publié crée une visite (date, appareil, durée cumulée tenue à jour toutes les 15 s et à la fermeture) enregistrée dans le partage ; résumé des visites dans les retours de la modale Partager ; modale « Liens clients » du tableau de bord listant les liens publiés avec visites, dernière ouverture, temps total et moyen, commentaires et état du BAT (`src/space/shareStats.ts`, `ClientLinksModal`, `updateShareVisits`) — 3 tests `shareStats.test.ts`.
+- [x] 8.4 **Correction LOD** : la silhouette allégée des figurants mesurait 36 à 42 fois la taille humaine (cylindres `h * 36` au lieu de `h * 0.36`) ; échelle rétablie et hauteur bornée par test.
 
 ### Phase 9 : finitions de la palette, de la bibliothèque et de l'alignement (idées notées en cours de route)
 - [ ] 9.1 **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F) ; garder la palette ouverte avec Maj + Entrée ; récents en tête ; compteur de résultats dans le champ ; surlignage du terme trouvé.

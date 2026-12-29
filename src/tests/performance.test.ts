@@ -66,6 +66,12 @@ describe('LOD des figurants (7.1b)', () => {
     });
     expect(meshes).toBe(4);
     expect(mats.size).toBeLessThanOrEqual(3);
+    // La silhouette doit rester à l'échelle humaine (hauteur ≈ 1,72 m, pas 40 ×).
+    lite.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(lite);
+    const height = box.max.y - box.min.y;
+    expect(height).toBeGreaterThan(1.55);
+    expect(height).toBeLessThan(1.95);
   });
 });
 

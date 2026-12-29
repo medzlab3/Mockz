@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
+  Crown,
+  Link2,
   BookOpen,
   Check,
   Cloud,
@@ -24,6 +26,9 @@ import {
 import '../styles/space-shell.css';
 import { ThemeToggle } from './ThemeToggle';
 import { UsageStatsModal } from './UsageStatsModal';
+import { PlanModal } from './PlanModal';
+import { ClientLinksModal } from './ClientLinksModal';
+import { canCreateProject, FREE_LIMITS, readEntitlements } from '../utils/plan';
 import { isReconnect, offlineMessage, useOnlineStatus } from '../utils/offline';
 import { SpaceProject } from '../space/types';
 import { resolveVenue } from '../space/geometry/room';
@@ -219,6 +224,8 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
   const [workspace, setWorkspace] = useState<WorkspaceProfile | null>(() => loadWorkspaceProfile());
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncLabel, setSyncLabel] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
@@ -418,6 +425,14 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
   }, [form]);
 
   const openCreate = () => {
+    if (!canCreateProject(rows.length, readEntitlements())) {
+      showToast(
+        `Offre gratuite : ${FREE_LIMITS.maxProjects} projets maximum — débloquez Mockz Pro pour en créer plus.`,
+        true
+      );
+      setPlanOpen(true);
+      return;
+    }
     setForm({
       mode: 'create',
       kind: filter === 'print' ? 'print' : 'space',
@@ -447,6 +462,15 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
     const client = form.clientName.trim();
 
     if (form.mode === 'create') {
+      if (!canCreateProject(rows.length, readEntitlements())) {
+        showToast(
+          `Limite gratuite atteinte (${FREE_LIMITS.maxProjects} projets) — débloquez Mockz Pro pour continuer.`,
+          true
+        );
+        setPlanOpen(true);
+        setForm(null);
+        return;
+      }
       if (form.kind === 'space') {
         const project = createSpaceProject(name, client);
         window.location.href = `${baseHref}?app=space&p=${encodeURIComponent(project.id)}`;
@@ -586,6 +610,24 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
           aria-label="Statistiques d’usage"
         >
           <BarChart3 aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setLinksOpen(true)}
+          className="mz-icon-btn"
+          title="Liens clients"
+          aria-label="Liens clients"
+        >
+          <Link2 aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setPlanOpen(true)}
+          className="mz-icon-btn"
+          title="Offre et packs"
+          aria-label="Offre et packs"
+        >
+          <Crown aria-hidden="true" />
         </button>
         <ThemeToggle className="mz-icon-btn" />
       </header>
@@ -991,6 +1033,12 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
         onProfileChange={(profile) => setWorkspace(profile)}
       />
       <UsageStatsModal open={metricsOpen} onClose={() => setMetricsOpen(false)} />
+      <PlanModal
+        open={planOpen}
+        onClose={() => setPlanOpen(false)}
+        projectCount={rows.length}
+      />
+      <ClientLinksModal open={linksOpen} onClose={() => setLinksOpen(false)} />
     </div>
   );
 };

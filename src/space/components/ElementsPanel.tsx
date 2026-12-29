@@ -166,6 +166,8 @@ import { NumberField, fmtNumber } from './NumberField';
 import { ColorField } from './ColorField';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
+import { readEntitlements } from '../../utils/plan';
+import { isKindUnlocked, packForKind } from '../contentPacks';
 import { AssetPickerModal } from './AssetPickerModal';
 import { Plan2DModal } from './Plan2DModal';
 import { matchesFreePanel, searchFurnitureKinds } from '../furnitureSearch';
@@ -502,6 +504,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [libFamily, setLibFamily] = useState<string>('all');
   const [favorites, setFavorites] = useState<string[]>(() => getFavoriteKinds());
   const [recents, setRecents] = useState<string[]>(() => getRecentKinds());
+  const [packNotice, setPackNotice] = useState<string | null>(null);
   const toggleSection = (
     id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | 'layers' | 'brand' | 'reuse' | 'versions'
   ) => setOpenSection((prev) => (prev === id ? null : id));
@@ -803,6 +806,14 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const addFurniture = (kind: FurnitureKind) => {
+    if (!isKindUnlocked(kind, readEntitlements())) {
+      const pack = packForKind(kind);
+      setPackNotice(
+        `« ${FURNITURE_SPECS[kind].label} » fait partie du pack « ${pack?.name ?? 'premium'} » — débloquez-le dans Offre & packs (tableau de bord).`
+      );
+      return;
+    }
+    setPackNotice(null);
     const id = makeId('fur');
     const spec = FURNITURE_SPECS[kind];
     let x: number;
@@ -1010,11 +1021,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     const spec = FURNITURE_SPECS[kind];
     const Icon = KIND_ICONS[kind];
     const fav = favorites.includes(kind);
+    const pack = packForKind(kind);
+    const locked = pack ? !isKindUnlocked(kind, readEntitlements()) : false;
     return (
       <div
         key={kind}
         className="mz-lib-cell"
-        draggable
+        draggable={!locked}
         onDragStart={(e) => {
           e.dataTransfer.setData(LIB_DRAG_MIME, kind);
           e.dataTransfer.setData('text/plain', spec.label);
@@ -1023,14 +1036,19 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       >
         <button
           type="button"
-          title={spec.hint}
+          title={locked ? `${spec.label} — pack ${pack?.name ?? 'premium'}` : spec.hint}
           onClick={() => addFurniture(kind)}
-          className="mz-lib-tile group"
+          className={`mz-lib-tile group relative${locked ? ' is-locked opacity-70' : ''}`}
         >
           <span className="mz-lib-art" aria-hidden="true">
             <Icon />
           </span>
           <span className="mz-lib-label">{spec.label}</span>
+          {locked && (
+            <span className="pointer-events-none absolute right-1.5 top-1.5 rounded-md border border-gold-400/40 bg-dark-950/85 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-gold-400">
+              Pack
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -1468,6 +1486,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </button>
             ))}
           </div>
+
+          {packNotice && (
+            <div
+              role="status"
+              className="mb-2 rounded-xl border border-gold-400/40 bg-gold-400/10 px-3 py-2 text-[10px] leading-relaxed text-gold-300"
+            >
+              {packNotice}
+            </div>
+          )}
 
           {libFiltering ? (
             libResultCount === 0 ? (

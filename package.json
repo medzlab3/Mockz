@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots"
+    "test:e2e:update": "playwright test --update-snapshots",
+    "code:unlock": "node scripts/unlock-code.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

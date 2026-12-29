@@ -60,6 +60,9 @@ import { VideoExportOptions, videoAspect } from './video/exportSettings';
 import { FlightSettings } from './components/FlightSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { QualityMode, readQuality, saveQuality } from './performance';
+import { isKindUnlocked, packForKind } from './contentPacks';
+import { readEntitlements, watermarkFor } from '../utils/plan';
+import { addDiscreetWatermark } from '../utils/watermark';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
   assignAssetsFromPanel,
@@ -349,9 +352,11 @@ export const SpaceStudio: React.FC = () => {
   }, [tourState, handleStopTour]);
 
   const handleExportImage = useCallback(
-    ({ width, height }: { width: number; height: number }) => {
-      const dataUrl = canvasRef.current?.exportImage('png', { width, height });
+    async ({ width, height }: { width: number; height: number }) => {
+      let dataUrl = canvasRef.current?.exportImage('png', { width, height });
       if (!dataUrl) return false;
+      const mark = watermarkFor(readEntitlements());
+      if (mark) dataUrl = await addDiscreetWatermark(dataUrl, mark);
       const slug = (project.name || 'vue')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -410,6 +415,13 @@ export const SpaceStudio: React.FC = () => {
   // ── Palette de commandes (⌘/Ctrl + K) ─────────────────────
   const addFurnitureFromPalette = useCallback(
     (kind: FurnitureKind) => {
+      if (!isKindUnlocked(kind, readEntitlements())) {
+        const pack = packForKind(kind);
+        showToast(
+          `${FURNITURE_SPECS[kind].label} : pack « ${pack?.name ?? 'premium'} » — débloquez-le dans Offre & packs.`
+        );
+        return;
+      }
       const id = makeId('fur');
       const spec = FURNITURE_SPECS[kind];
       let x: number;
@@ -465,6 +477,13 @@ export const SpaceStudio: React.FC = () => {
       }
       const spec = FURNITURE_SPECS[kind as FurnitureKind];
       if (!spec) return;
+      if (!isKindUnlocked(kind as FurnitureKind, readEntitlements())) {
+        const pack = packForKind(kind as FurnitureKind);
+        showToast(
+          `${spec.label} : pack « ${pack?.name ?? 'premium'} » — débloquez-le dans Offre & packs.`
+        );
+        return;
+      }
       const id = makeId('fur');
       const snapped = snapPlacement(
         resolveVenue(project.venue),

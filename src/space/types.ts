@@ -1,3 +1,4 @@
+import type { ShareVisit } from './shareStats';
 // ─────────────────────────────────────────────────────────────
 //  Mockz Espace — modèle de données (Phase 1 : la pièce)
 //  Unités : 1 unité Three.js = 1 mètre.
@@ -542,6 +543,7 @@ export interface SpaceShare {
   variants?: SpaceVariantSnapshot[];
   votes?: SpaceVote[];
   validations?: SpaceValidation[];
+  visits?: ShareVisit[];
 }
 
 /** Épingle de commentaire à afficher dans la scène 3D. */

@@ -35,8 +35,8 @@ import {
   updateShareBAT,
   updateShareComments,
   updateShareValidations,
-  updateShareVotes
-} from './cloud/share';
+  updateShareVotes,
+  updateShareVisits} from './cloud/share';
 import {
   CLIENT_STEPS,
   DEFAULT_SHARE_OPTIONS,
@@ -51,6 +51,7 @@ import { projectFromSnapshot, voteFor, variantLetter, tallyVotes } from './varia
 import { buildWebhookPayload, dispatchWebhook } from './notify';
 import { buildProjectBundle, downloadProjectBundle } from './state/projectFiles';
 import { detectLang, getLang, setLang, tr, Lang } from '../i18n';
+import { appendVisit, closeVisit, createVisit } from './shareStats';
 import { referencedAssetIds } from './cloud/snapshot';
 import { buildSnapshot } from './cloud/snapshot';
 import { loadDraft } from './state/projectStore';
@@ -102,10 +103,48 @@ export function ClientSpaceApp() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  // Suivi du temps passé sur un lien publié (tableau de bord des liens clients).
+  useEffect(() => {
+    if (isPreview || !shareId) return;
+    let last = Date.now();
+    const tick = () => {
+      const now = Date.now();
+      if (document.visibilityState === 'visible') activeSecRef.current += Math.max(0, (now - last) / 1000);
+      last = now;
+    };
+    const flush = () => {
+      const id = visitIdRef.current;
+      if (!id) return;
+      const next = closeVisit(visitsRef.current, id, activeSecRef.current);
+      visitsRef.current = next;
+      void updateShareVisits(shareId, next).catch(() => {});
+    };
+    const iv = window.setInterval(() => {
+      tick();
+      flush();
+    }, 15000);
+    const onVis = () => {
+      tick();
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      tick();
+      flush();
+      window.clearInterval(iv);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [isPreview, shareId]);
+
   const canvasRef = useRef<SpaceCanvasHandle>(null);
   const loadTokenRef = useRef(0);
   const assetDataRef = useRef<Record<string, string>>({});
   const readyRef = useRef(false);
+  const visitsRef = useRef<ReturnType<typeof appendVisit>>([]);
+  const visitIdRef = useRef<string | null>(null);
+  const activeSecRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
 
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -305,6 +344,16 @@ export function ClientSpaceApp() {
         setVariants(sh.variants ?? []);
         setVotes(sh.votes ?? []);
         setValidations(sh.validations ?? []);
+        if (!isPreview) {
+          const visit = createVisit(
+            new Date(),
+            typeof window !== 'undefined' && 'ontouchstart' in window
+          );
+          const nextVisits = appendVisit(sh.visits ?? [], visit);
+          visitsRef.current = nextVisits;
+          visitIdRef.current = visit.id;
+          void updateShareVisits(sh.shareId, nextVisits).catch(() => {});
+        }
         setActiveVariantId(null);
         setVersion(sh.version);
         setPublishedAt(sh.publishedAt);

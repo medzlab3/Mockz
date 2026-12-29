@@ -12,6 +12,7 @@ import {
   SpaceVariantSnapshot,
   SpaceVote
 } from '../types';
+import type { ShareVisit } from '../shareStats';
 import { sanitizeShareOptions } from '../shareLink';
 import { fsGetDoc, fsPatchDoc } from './firestoreRest';
 import { referencedAssetIds } from './snapshot';
@@ -40,7 +41,8 @@ export async function loadShare(shareId: string): Promise<SpaceShare | null> {
     votes: Array.isArray(doc.votes) ? (doc.votes as SpaceVote[]).filter(Boolean) : [],
     validations: Array.isArray(doc.validations)
       ? (doc.validations as SpaceValidation[]).filter(Boolean)
-      : []
+      : [],
+    visits: Array.isArray(doc.visits) ? (doc.visits as ShareVisit[]).filter((v) => v && v.id && v.at) : []
   };
 }
 
@@ -49,6 +51,11 @@ export async function updateShareComments(
   comments: SpaceComment[]
 ): Promise<void> {
   await fsPatchDoc(`spaceShares/${shareId}`, { comments }, ['comments']);
+}
+
+/** Enregistre les visites du lien client (tableau complet, plafonné côté client). */
+export async function updateShareVisits(shareId: string, visits: ShareVisit[]): Promise<void> {
+  await fsPatchDoc(`spaceShares/${shareId}`, { visits }, ['visits']);
 }
 
 export async function updateShareVotes(

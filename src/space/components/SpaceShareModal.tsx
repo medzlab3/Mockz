@@ -1,3 +1,4 @@
+import { ShareVisit, formatLastVisit, formatShareDuration, summarizeVisits } from '../shareStats';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import {
   AlertTriangle,
@@ -131,6 +132,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
   const [passwordDraft, setPasswordDraft] = useState('');
   const [votes, setVotes] = useState<SpaceVote[]>([]);
   const [validations, setValidations] = useState<SpaceValidation[]>([]);
+  const [feedbackVisits, setFeedbackVisits] = useState<ShareVisit[]>([]);
   const [feedbackVariants, setFeedbackVariants] = useState<SpaceVariantSnapshot[]>([]);
   const [qrData, setQrData] = useState<string | null>(null);
   const [reportBusy, setReportBusy] = useState(false);
@@ -153,6 +155,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
         setFeedbackRuns(sh.snapshot.runs);
         setVotes(sh.votes ?? []);
         setValidations(sh.validations ?? []);
+        setFeedbackVisits(sh.visits ?? []);
         setFeedbackVariants(sh.variants ?? []);
         onFeedback(sh.comments);
       } catch (err) {
@@ -177,6 +180,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
       setBat(null);
       setVotes([]);
       setValidations([]);
+      setFeedbackVisits([]);
       setFeedbackVariants([]);
       setFeedbackError(null);
     }
@@ -1036,6 +1040,19 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
                 </div>
               </div>
 
+              {(() => {
+                const visitSummary = summarizeVisits(feedbackVisits);
+                if (visitSummary.count === 0) return null;
+                return (
+                  <div className="mt-2 rounded-xl border border-dark-800 bg-dark-950/40 px-3 py-2 text-[10px] leading-relaxed text-dark-400">
+                    <span className="font-semibold text-dark-200">
+                      Visites : {visitSummary.count}
+                    </span>
+                    {' · '}dernière ouverture {formatLastVisit(visitSummary.lastAt)}
+                    {' · '}temps moyen {formatShareDuration(visitSummary.avgSec)}
+                  </div>
+                );
+              })()}
               {(validations.length > 0 || voteTally.length > 0) && (
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {validations.length > 0 && (

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { useModalFocus } from '../../utils/useModalFocus';
+import { qualityUnlocked, readEntitlements } from '../../utils/plan';
 
 type RatioId = 'paysage' | 'carre' | 'portrait' | 'story';
 type QualityId = 'hd' | 'uhd' | 'max';
@@ -22,31 +23,33 @@ interface ImageExportModalProps {
   open: boolean;
   onClose: () => void;
   /** Retourne true si le fichier a été généré. */
-  onExport: (opts: { width: number; height: number }) => boolean | void;
+  onExport: (opts: { width: number; height: number }) => boolean | void | Promise<boolean | void>;
 }
 
 export const ImageExportModal: React.FC<ImageExportModalProps> = ({ open, onClose, onExport }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [ratio, setRatio] = useState<RatioId>('paysage');
-  const [quality, setQuality] = useState<QualityId>('uhd');
+  const [quality, setQuality] = useState<QualityId>(() => (readEntitlements().pro ? 'uhd' : 'hd'));
   const [busy, setBusy] = useState(false);
   useModalFocus(dialogRef, open, { onEscape: () => { if (!busy) onClose(); } });
 
+  const ent = useMemo(() => readEntitlements(), [open]);
   const dims = useMemo(() => {
     const r = RATIOS.find((x) => x.id === ratio) ?? RATIOS[0];
-    const q = QUALITIES.find((x) => x.id === quality) ?? QUALITIES[0];
+    const wanted = QUALITIES.find((x) => x.id === quality) ?? QUALITIES[0];
+    const q = qualityUnlocked(wanted.long, ent) ? wanted : QUALITIES[0];
     const landscape = r.w >= r.h;
     const width = landscape ? q.long : Math.round((q.long * r.w) / r.h);
     const height = landscape ? Math.round((q.long * r.h) / r.w) : q.long;
     return { width, height };
-  }, [ratio, quality]);
+  }, [ratio, quality, ent]);
 
   if (!open) return null;
 
-  const handleExport = () => {
+  const handleExport = async () => {
     setBusy(true);
     try {
-      const ok = onExport(dims);
+      const ok = await onExport(dims);
       if (ok !== false) onClose();
     } finally {
       setBusy(false);
@@ -114,17 +117,25 @@ export const ImageExportModal: React.FC<ImageExportModalProps> = ({ open, onClos
               <span className="mzv-count">PNG</span>
             </div>
             <div className="mzv-durations">
-              {QUALITIES.map((q) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  className={`mzv-dur${quality === q.id ? ' is-on' : ''}`}
-                  aria-pressed={quality === q.id}
-                  onClick={() => setQuality(q.id)}
-                >
-                  {q.label} · {q.hint}
-                </button>
-              ))}
+              {QUALITIES.map((q) => {
+                const locked = !qualityUnlocked(q.long, ent);
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    className={`mzv-dur${quality === q.id ? ' is-on' : ''}`}
+                    aria-pressed={quality === q.id}
+                    disabled={locked}
+                    title={locked ? `${q.label} : inclus dans Mockz Pro` : undefined}
+                    onClick={() => {
+                      if (!locked) setQuality(q.id);
+                    }}
+                  >
+                    {q.label} · {q.hint}
+                    {locked ? ' · Pro' : ''}
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -133,6 +144,12 @@ export const ImageExportModal: React.FC<ImageExportModalProps> = ({ open, onClos
             Le portrait, le carré et la story gardent le cadrage de l’écran sans couper la scène. La
             définition 4K convient à l’impression ; la 2K est nette pour l’écran.
           </p>
+          {!ent.pro && (
+            <p className="text-[10px] leading-relaxed text-dark-400">
+              Offre gratuite : export Full HD avec un filigrane discret « Mockz ». Les définitions
+              2K et 4K et le retrait du filigrane sont inclus dans Mockz Pro (Offre et packs).
+            </p>
+          )}
         </div>
 
         <div className="mzv-foot">
