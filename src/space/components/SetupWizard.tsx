@@ -376,7 +376,7 @@ const PolygonTemplatePicker: React.FC<{
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-200">
           Forme rapide
         </span>
-        <span className="text-[9px] font-semibold text-dark-400">
+        <span className="text-[10px] font-semibold text-dark-400">
           {template
             ? POLYGON_TEMPLATE_LABELS[template.kind]
             : custom
@@ -390,7 +390,7 @@ const PolygonTemplatePicker: React.FC<{
           onClick={onRegular}
           aria-pressed={!custom}
           title="Polygone régulier à côtés égaux"
-          className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-1.5 text-[9px] font-bold transition-colors active:scale-95 ${
+          className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-1.5 text-[10px] font-bold transition-colors active:scale-95 ${
             !custom
               ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
               : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
@@ -414,7 +414,7 @@ const PolygonTemplatePicker: React.FC<{
               onClick={() => onApply(kind)}
               aria-pressed={active}
               title={POLYGON_TEMPLATE_HINTS[kind]}
-              className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-1.5 text-[9px] font-bold transition-colors active:scale-95 ${
+              className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-1.5 text-[10px] font-bold transition-colors active:scale-95 ${
                 active
                   ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
                   : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
@@ -514,7 +514,7 @@ const SideLengthField: React.FC<{
   };
   return (
     <label className="flex h-8 items-center gap-1.5 rounded-lg border border-dark-700/70 bg-dark-900/70 px-2 transition-colors focus-within:border-gold-400/60">
-      <span className="w-[42px] flex-shrink-0 text-[9px] font-semibold uppercase tracking-wider text-dark-400">
+      <span className="w-[42px] flex-shrink-0 text-[10px] font-semibold uppercase tracking-wider text-dark-400">
         Côté {index + 1}
       </span>
       <input
@@ -541,7 +541,7 @@ const SideLengthField: React.FC<{
         aria-label={`Longueur du côté ${index + 1} en mètres`}
         className="min-w-0 flex-1 bg-transparent text-right font-mono text-[11px] font-semibold text-dark-50 outline-none"
       />
-      <span className="flex-shrink-0 font-mono text-[9px] text-dark-400">m</span>
+      <span className="flex-shrink-0 font-mono text-[10px] text-dark-400">m</span>
     </label>
   );
 };
@@ -809,7 +809,7 @@ const PolygonVertexEditor: React.FC<{
         <div className="mt-2 rounded-xl border border-dark-800/80 bg-dark-950/40 p-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-semibold text-dark-300">Dimensions des côtés</span>
-            <span className="text-[9px] text-dark-400">
+            <span className="text-[10px] text-dark-400">
               {custom ? 'Polygone fermé recalculé' : 'Côtés égaux, surface ajustée'}
             </span>
           </div>

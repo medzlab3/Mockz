@@ -12,7 +12,7 @@ import {
   createFurnitureItem,
   FURNITURE_SPECS
 } from '../furniture';
-import { getRoomBounds, resolveVenue } from '../geometry/room';
+import { getRoomBounds, resolveVenue, getDoorPlacement, getDoorWorld } from '../geometry/room';
 import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { makeId } from '../utils/format';
 import { useModalFocus } from '../../utils/useModalFocus';
@@ -1097,6 +1097,54 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     );
   };
 
+  const renderDoors = () => {
+    if (!rv.doors || rv.doors.length === 0) return null;
+    return (
+      <g aria-label="Entrées">
+        {rv.doors.map((door, i) => {
+          const world = getDoorWorld(rv, door);
+          const dp = getDoorPlacement(rv, door);
+          const [cx, cy] = geom.map(world.x, world.z);
+          // Axe du mur : perpendiculaire à la direction sortante.
+          const tx = -world.outward[1];
+          const tz = world.outward[0];
+          const half = (dp.width / 2) * geom.scale;
+          const x1 = cx - tx * half;
+          const y1 = cy - tz * half;
+          const x2 = cx + tx * half;
+          const y2 = cy + tz * half;
+          const lx = cx + world.outward[0] * 20;
+          const ly = cy + world.outward[1] * 20;
+          return (
+            <g key={`door-${i}`}>
+              <line
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="#ffc300"
+                strokeWidth={5}
+                strokeLinecap="round"
+              />
+              <text
+                x={lx}
+                y={ly}
+                fill="#ffc300"
+                fontSize={11}
+                fontWeight={600}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                style={{ pointerEvents: 'none', userSelect: 'none' }}
+              >
+                Entrée
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
   const renderAnnexes = () => {
     if (annexes.length === 0) return null;
     return (
@@ -1534,6 +1582,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                   )}
                 </g>
                 {renderRoomShape('none', 'rgba(200,180,140,.62)', 2)}
+                {renderDoors()}
                 {renderAnnexes()}
 
                 {freePanels.map(svgFreePanel)}

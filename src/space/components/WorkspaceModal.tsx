@@ -371,7 +371,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                 </div>
 
                 <div className="mt-3 rounded-xl border border-dark-800 bg-dark-950/80 px-3 py-2.5">
-                  <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-dark-500">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-dark-500">
                     Clé d’espace
                   </span>
                   <div className="mt-1 flex items-center justify-between gap-2">

@@ -142,7 +142,7 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
                       <p className="truncate text-[10px] font-semibold text-dark-200">
                         {asset.name}
                       </p>
-                      <p className="text-[9px] text-dark-400">
+                      <p className="text-[10px] text-dark-400">
                         {asset.width}×{asset.height}
                         {asset.hasAlpha ? ' · alpha' : ''}
                       </p>

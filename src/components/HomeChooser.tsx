@@ -46,7 +46,7 @@ export const HomeChooser: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-black text-lg tracking-tight text-dark-50">Mockz</span>
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-400/10 text-gold-400 border border-gold-400/25">
+                <span className="text-[10px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-400/10 text-gold-400 border border-gold-400/25">
                   Studio 3D
                 </span>
               </div>

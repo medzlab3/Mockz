@@ -6,7 +6,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Branche de départ : `feat/plan-2d-maggi`, commit `d3b05d0`.
 - Tag local : `retour/avant-montee-en-gamme` → `d3b05d0`.
-- Branche de travail : `refonte/montee-en-gamme` (poussée sur `origin`). Dernier état : `e636ab1`.
+- Branche de travail : `refonte/montee-en-gamme` (poussée sur `origin`). Dernier état : voir `git log` sur la branche.
 
 ## État vérifié
 
@@ -28,26 +28,26 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] A8 en-tête Print : nom du projet lisible, actions secondaires en icônes sous 1600 px
 - [x] A9 sélection de texte autorisée dans les paragraphes
 - [ ] A10 compteurs de la bibliothèque cohérents
-- [ ] A11 méta des cartes du tableau de bord sur une ligne
-- [ ] E7 panneaux par défaut distincts des murs
-- [ ] E8 démo cadrée d'ensemble
+- [x] A11 méta des cartes du tableau de bord sur une ligne
+- [x] E7 panneaux par défaut distincts des murs
+- [x] E8 démo cadrée d'ensemble
 
 ### Lot B : parcours et regroupements
 - [x] P1a démo unique (en-tête masqué à vide, confirmation partout)
-- [ ] P1b sauvegarde cloud, aperçu local, bibliothèque : doublons restants
+- [x] P1b sauvegarde cloud, aperçu local, bibliothèque : doublons restants
 - [x] P2 modale vidéo plus simple (3 vues simples par défaut, MP4/WebM sans jargon, textes courts)
 - [ ] P2b ordre des vues au glisser-déposer
 - [x] P3 nouveau projet Print vierge, exemple toujours disponible
-- [ ] P4 raccourcis dupliquer, pivoter, étapes, aide `?`
+- [x] P4 raccourcis dupliquer, pivoter, étapes, aide `?`
 - [ ] P5 miniatures 3D, tableau de bord mobile, filtres à zéro projet
-- [ ] P6 Plan 2D : portes et panneaux muraux
+- [ ] P6 Plan 2D : portes dessinées ; panneaux muraux restants
 - [x] P7 « Commentaires » partout (Print)
 
 ### Lot C : système visuel
 - [x] V1a tirets longs retirés des textes d'interface (Espace et Print)
 - [ ] V1b sur-titres empilés allégés
 - [x] V2a polices sous 10 px remontées dans Print
-- [ ] V2b polices sous 10 px restantes côté Espace
+- [x] V2b polices sous 10 px restantes côté Espace
 - [x] V3 modales Print : titres serif Atelier, textes raccourcis
 - [x] V4 titre d'onglet français, favicon M or
 

@@ -154,7 +154,7 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
                         </span>
                       </span>
                       {resolved && (
-                        <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
+                        <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
                           <CheckCircle2 className="h-2.5 w-2.5" />
                           Résolu
                         </span>

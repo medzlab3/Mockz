@@ -506,7 +506,7 @@ export const ProjectsDashboard: React.FC = () => {
                 <span className="truncate text-lg font-black tracking-tight text-dark-50">
                   Mockz Espace
                 </span>
-                <span className="hidden rounded-full border border-dark-700/70 bg-dark-900 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-dark-300 sm:inline">
+                <span className="hidden rounded-full border border-dark-700/70 bg-dark-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-dark-300 sm:inline">
                   Mes projets
                 </span>
               </div>
@@ -612,7 +612,7 @@ export const ProjectsDashboard: React.FC = () => {
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 truncate text-xs font-bold text-dark-100">
                       {workspace.name}
-                      <span className="rounded-full border border-dark-700/60 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-dark-400">
+                      <span className="rounded-full border border-dark-700/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-dark-400">
                         {formatWorkspaceKey(workspace.key).slice(0, 9)}…
                       </span>
                     </p>
@@ -756,16 +756,16 @@ export const ProjectsDashboard: React.FC = () => {
                       aria-label={`Ouvrir le projet ${summary.name}`}
                     >
                       <ProjectPlanPreview project={draft} />
-                      <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-dark-300 backdrop-blur-sm">
+                      <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-dark-300 backdrop-blur-sm">
                         <ShapeIcon className="h-3 w-3 text-gold-400" /> {meta.label}
                       </span>
                       {draft?.share && (
-                        <span className="absolute right-2.5 top-2.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-emerald-300 backdrop-blur-sm">
+                        <span className="absolute right-2.5 top-2.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-emerald-300 backdrop-blur-sm">
                           Partagé
                         </span>
                       )}
                       {summary.panels > 0 && (
-                        <span className="absolute bottom-2.5 right-2.5 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[9px] font-semibold text-dark-300 backdrop-blur-sm">
+                        <span className="absolute bottom-2.5 right-2.5 rounded-full border border-dark-700/70 bg-dark-950/80 px-2 py-0.5 text-[10px] font-semibold text-dark-300 backdrop-blur-sm">
                           {summary.panels} panneau{summary.panels > 1 ? 'x' : ''}
                         </span>
                       )}

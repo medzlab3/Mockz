@@ -592,7 +592,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
                               type="button"
                               onClick={() => toggleResolved(comment)}
                               disabled={busy}
-                              className={`inline-flex h-6 flex-shrink-0 items-center gap-1 rounded-full border px-2 text-[9px] font-bold transition-colors disabled:opacity-50 ${
+                              className={`inline-flex h-6 flex-shrink-0 items-center gap-1 rounded-full border px-2 text-[10px] font-bold transition-colors disabled:opacity-50 ${
                                 comment.resolved
                                   ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300 hover:border-emerald-400/50'
                                   : 'border-dark-700 text-dark-300 hover:border-gold-400/50 hover:text-gold-400'

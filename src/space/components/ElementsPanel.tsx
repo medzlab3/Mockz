@@ -838,7 +838,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       <span className="truncate text-[10px] font-semibold text-dark-200">
                         {fp.label || 'Panneau libre'}
                       </span>
-                      <span className="ml-auto flex-shrink-0 font-mono text-[9px] text-dark-400">
+                      <span className="ml-auto flex-shrink-0 font-mono text-[10px] text-dark-400">
                         {fmtNumber(fp.x, 2)} · {fmtNumber(fp.z, 2)}
                       </span>
                     </button>
@@ -886,7 +886,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                           ? ` · ${item.chairs} ch.`
                           : ''}
                       </span>
-                      <span className="ml-auto flex-shrink-0 font-mono text-[9px] text-dark-400">
+                      <span className="ml-auto flex-shrink-0 font-mono text-[10px] text-dark-400">
                         {fmtNumber(item.x, 2)} · {fmtNumber(item.z, 2)}
                       </span>
                     </button>
@@ -1109,7 +1109,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                               )?.name ?? 'SVG importé'
                             : 'Aucun SVG choisi'}
                         </span>
-                        <span className="block text-[9px] text-dark-400">
+                        <span className="block text-[10px] text-dark-400">
                           Forme découpée et extrudée, les vides transparents restent ajourés
                         </span>
                       </div>
@@ -1510,7 +1510,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       <span className="block text-[10px] font-semibold text-dark-200">
                         Logo du cube
                       </span>
-                      <span className="block text-[9px] text-dark-400">
+                      <span className="block text-[10px] text-dark-400">
                         {selectedFurniture.brandAssetId ? 'Logo appliqué' : 'Aucun logo choisi'}
                       </span>
                     </div>
@@ -1548,7 +1548,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     <span className="text-[10px] font-semibold text-dark-400">
                       Marquage par face
                     </span>
-                    <span className="text-[9px] text-dark-500">4 faces latérales</span>
+                    <span className="text-[10px] text-dark-500">4 faces latérales</span>
                   </div>
                   <div className="mt-1.5 grid grid-cols-4 gap-1">
                     {PILLAR_FACE_LABELS.map((faceLabel, idx) => {
@@ -1641,7 +1641,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       <span className="block text-[10px] font-semibold text-dark-200">
                         Logo · face {activePillarLabel.toLowerCase()}
                       </span>
-                      <span className="block text-[9px] text-dark-400">
+                      <span className="block text-[10px] text-dark-400">
                         {activePillarFace.assetId ? 'Logo appliqué' : 'Aucun logo choisi'}
                       </span>
                     </div>
@@ -2147,7 +2147,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       <span className="block text-[10px] font-semibold text-dark-200">
                         {face === 'inner' ? 'Visuel intérieur' : 'Visuel extérieur'}
                       </span>
-                      <span className="block text-[9px] text-dark-400">
+                      <span className="block text-[10px] text-dark-400">
                         {visual ? 'Visuel appliqué' : 'Aucun visuel'}
                       </span>
                     </div>

@@ -593,7 +593,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
               );
             })}
           </svg>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-dark-800/70 px-3.5 py-2 text-[9px] font-semibold text-dark-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-dark-800/70 px-3.5 py-2 text-[10px] font-semibold text-dark-400">
             {furnitureItems.length > 0 && (
               <span className="inline-flex items-center gap-1">
                 <span
