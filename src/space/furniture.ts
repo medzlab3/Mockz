@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import {
+  BaseFurnitureKind,
+  CatalogKind,
   DecorStyle,
   FigureVariant,
   FreePanelItem,
@@ -14,6 +16,7 @@ import {
   ArcheStyle,
   ArcheTop
 } from './types';
+import { CATALOG_LIMITS, CATALOG_ORDER, CATALOG_SPECS } from './catalogSpecs';
 
 export interface FurnitureSpec {
   kind: FurnitureKind;
@@ -36,7 +39,7 @@ export interface FurnitureSpec {
   };
 }
 
-export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
+const BASE_SPECS: Record<BaseFurnitureKind, FurnitureSpec> = {
   table: {
     kind: 'table',
     label: 'Table & chaises',
@@ -377,6 +380,12 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
   }
 };
 
+/** Catalogue complet : historique + catalogue étendu (phase 5). */
+export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
+  ...BASE_SPECS,
+  ...CATALOG_SPECS
+};
+
 export const FURNITURE_ORDER: FurnitureKind[] = [
   'table',
   'shelf',
@@ -412,7 +421,8 @@ export const FURNITURE_ORDER: FurnitureKind[] = [
   'pavement',
   'grass',
   'stanchion',
-  'barrier'
+  'barrier',
+  ...CATALOG_ORDER
 ];
 
 export const PILLAR_FACE_LABELS = ['Avant', 'Droite', 'Arrière', 'Gauche'] as const;
@@ -425,8 +435,48 @@ export const FIGURE_VARIANTS: Record<
   woman: { label: 'Femme', width: 0.55, depth: 0.5, height: 1.72 },
   man: { label: 'Homme', width: 0.6, depth: 0.52, height: 1.78 },
   child: { label: 'Enfant', width: 0.42, depth: 0.36, height: 1.15 },
-  teen: { label: 'Ado', width: 0.5, depth: 0.42, height: 1.55 }
+  teen: { label: 'Ado', width: 0.5, depth: 0.42, height: 1.55 },
+  girl: { label: 'Fille', width: 0.4, depth: 0.34, height: 1.12 },
+  boy: { label: 'Garçon', width: 0.42, depth: 0.36, height: 1.16 },
+  senior: { label: 'Personne âgée', width: 0.56, depth: 0.56, height: 1.62 },
+  wheelchair: { label: 'Fauteuil roulant', width: 0.74, depth: 0.9, height: 1.08 },
+  waiter: { label: 'Serveur', width: 0.62, depth: 0.56, height: 1.76 },
+  bartender: { label: 'Barman', width: 0.58, depth: 0.52, height: 1.78 },
+  security: { label: 'Agent de sécurité', width: 0.66, depth: 0.54, height: 1.82 },
+  host: { label: 'Hôtesse', width: 0.56, depth: 0.5, height: 1.7 },
+  photographer: { label: 'Photographe', width: 0.62, depth: 0.56, height: 1.74 },
+  stroller: { label: 'Poussette', width: 0.64, depth: 0.95, height: 0.98 },
+  couple: { label: 'Couple', width: 1.16, depth: 0.55, height: 1.78 },
+  group: { label: 'Groupe (3)', width: 1.9, depth: 0.6, height: 1.78 }
 };
+
+/** Variantes de figurants dessinées par le constructeur de rôles (phase 5). */
+export const ROLE_FIGURE_VARIANTS: FigureVariant[] = [
+  'girl',
+  'boy',
+  'senior',
+  'wheelchair',
+  'waiter',
+  'bartender',
+  'security',
+  'host',
+  'photographer',
+  'stroller',
+  'couple',
+  'group'
+];
+
+export function isRoleFigureVariant(variant: FigureVariant): boolean {
+  return ROLE_FIGURE_VARIANTS.includes(variant);
+}
+
+/** Nombre de personnes représentées par un figurant (couple = 2, groupe = 3, poussette = 0). */
+export function figureHeadcount(variant: FigureVariant | undefined): number {
+  if (variant === 'couple') return 2;
+  if (variant === 'group') return 3;
+  if (variant === 'stroller') return 0;
+  return 1;
+}
 
 export function figureVariantPreset(variant: FigureVariant): {
   width: number;
@@ -493,10 +543,20 @@ export function createFurnitureItem(
     ...(d.variant ? { variant: d.variant } : {}),
     ...(d.pailloteShape ? { pailloteShape: d.pailloteShape } : {}),
     ...(d.decorStyle ? { decorStyle: d.decorStyle } : {}),
-    ...(kind === 'kakemono' || kind === 'banner' || kind === 'barrier' || kind === 'star' || kind === 'arche'
+    ...(kind === 'kakemono' ||
+    kind === 'banner' ||
+    kind === 'barrier' ||
+    kind === 'star' ||
+    kind === 'arche' ||
+    kind === 'carpet'
       ? { decorAssetId: null }
       : {}),
     ...(kind === 'sign' || kind === 'arche' ? { brandText: 'MARQUE' } : {}),
+    ...(kind === 'neon' ? { brandText: 'OUVERT' } : {}),
+    ...(kind === 'stage' ? { stageShape: 'rect' as const } : {}),
+    ...(kind === 'counter' ? { counterShape: 'rect' as const } : {}),
+    ...(kind === 'grass' ? { grassBorder: false } : {}),
+    ...(kind === 'kakemono' ? { kakemonoDouble: false } : {}),
     ...(kind === 'sign' || kind === 'arche' || kind === 'star'
       ? { support: true, verso: true }
       : {}),
@@ -550,6 +610,8 @@ export function furnitureLimits(kind: FurnitureKind): {
   minH: number;
   maxH: number;
 } {
+  const catalogLimits = CATALOG_LIMITS[kind as CatalogKind];
+  if (catalogLimits) return catalogLimits;
   switch (kind) {
     case 'table':
       return { minW: 0.6, maxW: 3.6, minD: 0.6, maxD: 2.2, minH: 0.55, maxH: 1.15 };

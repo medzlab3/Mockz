@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { FurnitureItem } from '../types';
 import { getSvgExtrusion } from './svgOpenwork';
-import { pillarFaceBrands } from '../furniture';
+import { isRoleFigureVariant, pillarFaceBrands } from '../furniture';
+import { buildCatalogFurniture, buildRoleFigure, CatalogCtx } from './catalog';
 import { decodeSvgDataUrl } from '../utils/svg';
 import {
   getCubeBrandTexture,
@@ -153,7 +154,8 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     y: number,
     baseColor: string,
     zBase = 0,
-    verso = true
+    verso = true,
+    readableBack = false
   ): void => {
     if (!assetId) return;
     const tex = getPanelFrontTexture({
@@ -175,7 +177,20 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     front.receiveShadow = true;
     parent.add(front);
     if (!verso) return;
-    const back = new THREE.Mesh(geo, mat);
+    // Double face lisible : la texture du verso est retournée horizontalement
+    // pour que le visuel se lise dans le bon sens de l'autre côté.
+    let backMat = mat;
+    if (readableBack) {
+      const backTex = tex.clone();
+      backTex.wrapS = THREE.RepeatWrapping;
+      backTex.repeat.x = -1;
+      backTex.offset.x = 1;
+      backTex.needsUpdate = true;
+      backMat = helpers.mat(
+        new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.72, metalness: 0.02 })
+      );
+    }
+    const back = new THREE.Mesh(geo, backMat);
     back.position.set(0, y, zBase - 0.014);
     back.rotation.y = Math.PI;
     back.castShadow = true;
@@ -240,6 +255,23 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
   const metal = getMat('#bdb7aa', { rough: 0.32, metal: 0.78 });
   const skin = getMat('#5d3a24', { rough: 0.78, metal: 0 });
   const cream = getMat('#f2ede2', { rough: 0.7, metal: 0.02 });
+
+  const catalogCtx = (): CatalogCtx => ({
+    item,
+    content,
+    helpers,
+    getMat,
+    add,
+    box,
+    cyl,
+    rod,
+    main,
+    acc,
+    dark,
+    metal,
+    skin,
+    cream
+  });
 
   switch (item.kind) {
     case 'cube': {
@@ -345,6 +377,26 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     }
 
     case 'counter': {
+      if (item.counterShape === 'curve') {
+        const cw = Math.max(1.0, item.width);
+        const ch = Math.max(0.6, item.height);
+        const cd = Math.max(0.3, item.depth);
+        const bodyH = ch - 0.05;
+        const segments = 12;
+        const arc = Math.min(Math.PI, 1.9);
+        const radius = cw / arc;
+        const zShift = radius * 0.62;
+        for (let i = 0; i < segments; i += 1) {
+          const a = -arc / 2 + (arc * (i + 0.5)) / segments;
+          const x = Math.sin(a) * radius;
+          const z = Math.cos(a) * radius - zShift;
+          const ry = a;
+          box(content, (cw / segments) * 1.08, bodyH - 0.06, cd * 0.9, x, 0.06 + (bodyH - 0.06) / 2, z, main, ry);
+          box(content, (cw / segments) * 1.12, 0.05, cd * 1.02, x, ch - 0.025, z, acc, ry);
+          box(content, (cw / segments) * 1.08, 0.06, cd * 0.14, x, 0.03, z, dark, ry);
+        }
+        break;
+      }
       const w = 1.6;
       const h = 0.95;
       const d = 0.6;
@@ -706,6 +758,30 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         strip(w - border * 5, inner, 0, d / 2 - border * 2.4);
         strip(w - border * 5, inner, 0, -d / 2 + border * 2.4);
       }
+      // Visuel imprimé (tapis imprimable) : image à plat dans la bordure
+      if (item.decorAssetId) {
+        const tex = getPanelFrontTexture({
+          assetId: item.decorAssetId,
+          panelWidth: Math.max(0.1, w - border * 2.4),
+          panelHeight: Math.max(0.1, d - border * 2.4),
+          fit: 'cover',
+          alphaMode: 'substrate',
+          baseColor: item.color
+        });
+        if (tex) {
+          const visMat = helpers.mat(
+            new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0.02 })
+          );
+          const vis = new THREE.Mesh(
+            helpers.geo(new THREE.PlaneGeometry(Math.max(0.1, w - border * 2.4), Math.max(0.1, d - border * 2.4))),
+            visMat
+          );
+          vis.rotation.x = -Math.PI / 2;
+          vis.position.set(0, h + 0.007, 0);
+          vis.receiveShadow = true;
+          content.add(vis);
+        }
+      }
       // Franges aux deux extrémités
       const fringeCount = Math.max(6, Math.min(26, Math.round(w / 0.09)));
       const fringeLen = Math.min(0.08, d * 0.05);
@@ -801,6 +877,10 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
 
     case 'figure': {
       const variant = item.variant ?? 'woman';
+      if (isRoleFigureVariant(variant)) {
+        buildRoleFigure(catalogCtx(), variant);
+        break;
+      }
       // Hauteur du modèle canonique pour chaque silhouette (m).
       const canonH = variant === 'child' ? 1.06 : variant === 'teen' ? 1.45 : 1.75;
       // Socle
@@ -1156,7 +1236,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         // Toile murale : plaque fine sans pied, œillets de fixation
         box(content, w + 0.06, fabricH + 0.08, 0.05, 0, centerY, 0, acc);
         box(content, w, fabricH, 0.03, 0, centerY, 0.03, main);
-        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color, 0.03);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color, 0.03, true, !!item.kakemonoDouble);
         for (const sx of [-1, 1]) {
           for (const sy of [-1, 1]) {
             add(
@@ -1176,7 +1256,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         box(content, w + 0.06, 0.065, 0.07, 0, h - 0.033, 0, acc);
         cyl(content, 0.02, 0.02, fabricH, 0, centerY, 0, metal, 10);
         box(content, w, fabricH, 0.016, 0, centerY, 0, main);
-        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color, 0, true, !!item.kakemonoDouble);
       } else if (style === 'xstand') {
         // En X : croix arrière, œillets dans les coins, bâche tendue
         const zBack = -0.05;
@@ -1198,7 +1278,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         );
         add(content, new THREE.SphereGeometry(0.03, 8, 6), acc, 0, h * 0.5, zBack);
         box(content, w, fabricH, 0.018, 0, centerY, 0, main);
-        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color, 0, true, !!item.kakemonoDouble);
         for (const sx of [-1, 1]) {
           for (const sy of [-1, 1]) {
             add(
@@ -1223,7 +1303,7 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         box(content, w + 0.16, 0.045, 0.045, 0, fabricBottom - 0.025, 0, acc);
         // Toile (fond couleur principale) + visuel recto/verso
         box(content, w, fabricH, 0.022, 0, centerY, 0, main);
-        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color, 0, true, !!item.kakemonoDouble);
       }
       break;
     }
@@ -2002,6 +2082,15 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const w = Math.max(1.4, item.width);
       const d = Math.max(1, item.depth);
       const h = Math.max(0.1, item.height);
+      if (item.stageShape === 'round') {
+        const r = Math.min(w, d) / 2;
+        cyl(content, r, r, Math.max(0.06, h - 0.04), 0, (h - 0.04) / 2, 0, main, 36);
+        add(content, new THREE.TorusGeometry(r - 0.025, 0.028, 8, 44), acc, 0, h - 0.02, 0, Math.PI / 2);
+        cyl(content, r * 0.98, r * 0.98, 0.03, 0, h - 0.03, 0, main, 36);
+        box(content, Math.min(r * 1.2, 1.6), h * 0.5, 0.32, 0, h * 0.25, r + 0.14, main);
+        box(content, Math.min(r * 1.2, 1.6) + 0.02, 0.03, 0.04, 0, h * 0.5, r + 0.3, acc);
+        break;
+      }
       const stepD = Math.min(0.5, d * 0.22);
       const stepH = Math.max(0.06, h * 0.5);
       const stepW = Math.min(w * 0.55, 2.6);
@@ -2190,10 +2279,25 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         m.receiveShadow = true;
         content.add(m);
       }
+      if (item.grassBorder) {
+        const edge = Math.min(0.09, Math.min(w, d) * 0.06);
+        const strip = (sw: number, sd: number, px: number, pz: number) => {
+          const mesh = new THREE.Mesh(helpers.geo(new THREE.BoxGeometry(sw, 0.012, sd)), acc);
+          mesh.position.set(px, h + 0.008, pz);
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          content.add(mesh);
+        };
+        strip(w, edge, 0, d / 2 - edge / 2);
+        strip(w, edge, 0, -d / 2 + edge / 2);
+        strip(edge, d - edge * 2, w / 2 - edge / 2, 0);
+        strip(edge, d - edge * 2, -w / 2 + edge / 2, 0);
+      }
       break;
     }
 
     default:
+      buildCatalogFurniture(catalogCtx());
       break;
   }
 

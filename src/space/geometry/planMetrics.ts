@@ -1,3 +1,4 @@
+import { figureHeadcount } from '../furniture';
 import type {
   AnnexSpace,
   FreePanelItem,
@@ -23,7 +24,16 @@ export const SEAT_SPOTS: Partial<Record<FurnitureItem['kind'], number>> = { benc
 export const PASSAGE_MIN_GAP = 0.45;
 
 /** Revêtements au sol : ils n'occupent pas la surface et ne bloquent pas les passages. */
-const FLOOR_COVERINGS = new Set<FurnitureItem['kind']>(['carpet', 'road', 'pavement', 'grass']);
+const FLOOR_COVERINGS = new Set<FurnitureItem['kind']>([
+  'carpet',
+  'road',
+  'pavement',
+  'grass',
+  'decking',
+  'gravel',
+  'slabs',
+  'curb'
+]);
 
 export function wallDisplayName(wall: WallId): string {
   if (wall === 'n') return 'Mur nord';
@@ -267,7 +277,7 @@ export function computePlanMetrics(input: PlanMetricsInput): PlanMetrics {
   for (const item of furniture) {
     const fp = furnitureFootprint(item);
     occupied += fp;
-    if (item.kind === 'figure') people += 1;
+    if (item.kind === 'figure') people += figureHeadcount(item.variant);
     if (item.kind === 'table') people += Math.max(0, item.chairs ?? 0);
     else people += SEAT_SPOTS[item.kind] ?? 0;
     if (FLOOR_COVERINGS.has(item.kind)) continue;

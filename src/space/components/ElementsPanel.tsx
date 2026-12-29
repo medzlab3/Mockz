@@ -1,6 +1,60 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Amphora,
   Armchair,
+  Beer,
+  Blinds,
+  BookOpen,
+  Boxes,
+  Cable,
+  Cake,
+  Calculator,
+  Camera,
+  CandyCane,
+  CircleDot,
+  ClipboardList,
+  Clock,
+  Cloud,
+  Coffee,
+  Clover,
+  Cuboid,
+  Dices,
+  Disc3,
+  Droplet,
+  Droplets,
+  FireExtinguisher,
+  Footprints,
+  Frame,
+  Gamepad2,
+  Grid2x2,
+  Grip,
+  Leaf,
+  Martini,
+  Mic,
+  MonitorPlay,
+  MoveUp,
+  Paintbrush,
+  PersonStanding,
+  Presentation,
+  Projector,
+  RailSymbol,
+  Refrigerator,
+  Scan,
+  Shirt,
+  Shrub,
+  Signpost,
+  SlidersVertical,
+  Snowflake,
+  Sticker,
+  Table,
+  TableProperties,
+  Target,
+  TentTree,
+  TrafficCone,
+  TreePine,
+  Vegan,
+  Wheat,
+  Zap,
   Bike,
   BookmarkPlus,
   Box,
@@ -226,7 +280,82 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   parasol: Umbrella,
   road: Route,
   pavement: Grid3x3,
-  grass: LeafyGreen
+  grass: LeafyGreen,
+  // Catalogue étendu (phase 5)
+  armchair: Armchair,
+  sofa: Sofa,
+  pouf: Cuboid,
+  stool: CircleDot,
+  highTable: Table,
+  lowTable: TableProperties,
+  sideTable: Table2,
+  cornerCounter: Store,
+  brochureRack: BookOpen,
+  rack: Shirt,
+  mannequin: PersonStanding,
+  posTerminal: Calculator,
+  fridge: Refrigerator,
+  displayFridge: Snowflake,
+  coffeeMachine: Coffee,
+  waterFountain: Droplets,
+  bin: Trash2,
+  extinguisher: FireExtinguisher,
+  stepStool: Footprints,
+  screenWall: Columns3,
+  pictureRail: RailSymbol,
+  barCounter: Martini,
+  beerTower: Beer,
+  chafingDish: UtensilsCrossed,
+  iceBin: Box,
+  cakeStand: Cake,
+  menuBoard: ClipboardList,
+  candyFloss: CandyCane,
+  platform: Theater,
+  stairs: MoveUp,
+  truss: Cable,
+  micStand: Mic,
+  mixer: SlidersVertical,
+  curtain: Blinds,
+  backdrop: Presentation,
+  discoBall: Disc3,
+  smokeMachine: Cloud,
+  logoProjector: Projector,
+  projectionScreen: MonitorPlay,
+  gazebo: TentTree,
+  marquee: Tent,
+  cornhole: Target,
+  jenga: Boxes,
+  photobooth: Camera,
+  arcade: Gamepad2,
+  pingPong: CircleDot,
+  prizeWheel: Dices,
+  vauban: Fence,
+  bollard: TrafficCone,
+  streetLamp: Lamp,
+  hedge: Shrub,
+  bush: Clover,
+  hangingPlanter: Sprout,
+  decking: Grid2x2,
+  gravel: Grip,
+  slabs: Grid3x3,
+  curb: RectangleHorizontal,
+  fountain: Droplet,
+  roadSign: Signpost,
+  bananaTree: TreePalm,
+  bamboo: Wheat,
+  oliveTree: TreeDeciduous,
+  ficus: TreePine,
+  cactus: Flower,
+  grasses: Leaf,
+  greenWall: LeafyGreen,
+  trailingPlant: Vegan,
+  frames: Frame,
+  neon: Zap,
+  clock: Clock,
+  mirror: Scan,
+  wallSticker: Sticker,
+  easel: Paintbrush,
+  urn: Amphora
 };
 
 const PRIMARY_KIND_LABELS: Partial<Record<FurnitureKind, string>> = {
@@ -979,7 +1108,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       'barrier',
       'sign',
       'arche',
-      'star'
+      'star',
+      'stage',
+      'counter',
+      'grass',
+      'neon'
     ].includes(selectedFurniture.kind);
   const primaryLabel =
     selectedFurniture && PRIMARY_KIND_LABELS[selectedFurniture.kind]
@@ -1696,16 +1829,23 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
-            {selectedFurniture.kind === 'sign' && (
+            {(selectedFurniture.kind === 'sign' || selectedFurniture.kind === 'neon') && (
               <div className="space-y-2.5">
                 <div>
                   <span className="text-[10px] font-semibold text-dark-400">
-                    Texte lumineux 3D
+                    {selectedFurniture.kind === 'neon' ? 'Texte du néon' : 'Texte lumineux 3D'}
                   </span>
                   <input
                     type="text"
-                    aria-label="Texte du lettrage lumineux"
-                    value={selectedFurniture.brandText ?? 'MARQUE'}
+                    aria-label={
+                      selectedFurniture.kind === 'neon'
+                        ? 'Texte du néon'
+                        : 'Texte du lettrage lumineux'
+                    }
+                    value={
+                      selectedFurniture.brandText ??
+                      (selectedFurniture.kind === 'neon' ? 'OUVERT' : 'MARQUE')
+                    }
                     maxLength={24}
                     onChange={(e) =>
                       updateFurniture(selectedFurniture.id, { brandText: e.target.value })
@@ -1714,9 +1854,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-dark-50 outline-none transition-colors placeholder:text-dark-500 focus:border-gold-400/60"
                   />
                   <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                    Lettres 3D extrudées. Vider le champ retire le texte.
+                    {selectedFurniture.kind === 'neon'
+                      ? 'Lettres néon lumineuses sur socle et mâts fins, dans la couleur du néon.'
+                      : 'Lettres 3D extrudées. Vider le champ retire le texte.'}
                   </p>
                 </div>
+                {selectedFurniture.kind === 'sign' && (
+                <>
                 <div>
                   <span className="text-[10px] font-semibold text-dark-400">Support</span>
                   <div className="mt-1">
@@ -1755,6 +1899,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     3D réel que l’on voit depuis l’arrière.
                   </p>
                 </div>
+                </>
+                )}
               </div>
             )}
 
@@ -1775,7 +1921,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-dark-50 outline-none transition-colors focus:border-gold-400/60"
                   >
                     <option value="orientale">Brisée orientale</option>
-                    <option value="romane">Romane (plein cintre)</option>
+                    <option value="romane">Romane (arche ronde)</option>
                     <option value="gothique">Gothique (ogive)</option>
                     <option value="portique">Portique droit</option>
                     <option value="svg">SVG importé (Illustrator)</option>
@@ -1934,6 +2080,27 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   Sur pied : pieds croisés et mâts latéraux. Roll-up : base enrouleur et
                   cassette. En X : croix arrière et œillets. Mural : toile fine sans pied.
                 </p>
+                <span className="mt-2.5 block text-[10px] font-semibold text-dark-400">
+                  Impression du verso
+                </span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'simple', label: 'Verso simple' },
+                      { id: 'double', label: 'Double face lisible' }
+                    ]}
+                    value={selectedFurniture.kakemonoDouble ? 'double' : 'simple'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, {
+                        kakemonoDouble: id === 'double'
+                      })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Le verso simple reprend le visuel inversé. Le double face retourne le visuel
+                  pour qu’il se lise dans le bon sens de l’autre côté du kakémono.
+                </p>
               </div>
             )}
 
@@ -2010,6 +2177,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               selectedFurniture.kind === 'banner' ||
               selectedFurniture.kind === 'barrier' ||
               selectedFurniture.kind === 'star' ||
+              selectedFurniture.kind === 'carpet' ||
               (selectedFurniture.kind === 'arche' &&
                 (selectedFurniture.archeTop ?? 'text') === 'logo')) && (
               <div>
@@ -2018,7 +2186,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     ? 'Logo ou visuel lumineux (SVG, PNG, JPG)'
                     : selectedFurniture.kind === 'arche'
                       ? 'Logo du sommet de l’arche (SVG, PNG, JPG)'
-                      : 'Visuel ou logo imprimé'}
+                      : selectedFurniture.kind === 'carpet'
+                        ? 'Visuel imprimé sur le tapis (SVG, PNG, JPG)'
+                        : 'Visuel ou logo imprimé'}
                 </span>
                 <div className="mt-1.5 flex items-center gap-2.5">
                   <div
@@ -2070,7 +2240,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     ? 'Un SVG est découpé et extrudé en volume lumineux, teinté par la couleur du lumineux ci-dessus ; ses vides transparents restent ajourés (motif visible à travers). Un PNG ou JPG s’affiche sur une plaque lumineuse.'
                     : selectedFurniture.kind === 'arche'
                       ? 'Le logo est affiché sur une plaque au sommet, sur les deux faces (ou recto seul selon l’option Verso). Un SVG est préférable pour un rendu net.'
-                      : 'Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG transparent laisse apparaître le fond de la toile.'}
+                      : selectedFurniture.kind === 'carpet'
+                        ? 'Le visuel est imprimé à plat au centre du tapis rectangulaire, dans sa bordure, sans déformation. Un tapis rond reste uni.'
+                        : 'Le visuel est imprimé sur les deux faces, ajusté sans déformation. Un PNG/SVG transparent laisse apparaître le fond de la toile.'}
                 </p>
               </div>
             )}
@@ -2144,29 +2316,112 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">Silhouette</span>
                 <div className="mt-1">
+                  <div className="grid grid-cols-3 gap-1">
+                    {(Object.entries(FIGURE_VARIANTS) as Array<
+                      [FigureVariant, { label: string }]
+                    >).map(([id, v]) => {
+                      const active = (selectedFurniture.variant ?? 'woman') === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            const preset = figureVariantPreset(id);
+                            updateFurniture(selectedFurniture.id, {
+                              variant: id,
+                              height: preset.height,
+                              width: preset.width,
+                              depth: preset.depth
+                            });
+                          }}
+                          className={`min-h-[28px] rounded-lg border px-1.5 py-1 text-[10px] font-semibold leading-tight transition-colors ${
+                            active
+                              ? 'border-gold-400/60 bg-gold-400/15 text-gold-300'
+                              : 'border-dark-800 bg-dark-950/60 text-dark-300 hover:border-dark-600 hover:text-dark-100'
+                          }`}
+                        >
+                          {v.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Silhouettes aux proportions réelles : enfant 1,15 m, ado 1,55 m, fille et
+                  garçon ~1,1 m, serveur et hôtesse avec plateau ou tablette, agent en gilet,
+                  photographe, personne âgée à la canne, fauteuil roulant, poussette, couple ou
+                  groupe de trois.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'stage' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Forme de l’estrade</span>
+                <div className="mt-1">
                   <Segmented
                     options={[
-                      { id: 'woman', label: 'Femme' },
-                      { id: 'man', label: 'Homme' },
-                      { id: 'child', label: 'Enfant' },
-                      { id: 'teen', label: 'Ado' }
+                      { id: 'rect', label: 'Rectangulaire' },
+                      { id: 'round', label: 'Ronde' }
                     ]}
-                    value={selectedFurniture.variant ?? 'woman'}
-                    onChange={(id) => {
-                      const variant = id as FigureVariant;
-                      const preset = figureVariantPreset(variant);
+                    value={selectedFurniture.stageShape ?? 'rect'}
+                    onChange={(id) =>
                       updateFurniture(selectedFurniture.id, {
-                        variant,
-                        height: preset.height,
-                        width: preset.width,
-                        depth: preset.depth
-                      });
-                    }}
+                        stageShape: id as 'rect' | 'round'
+                      })
+                    }
                   />
                 </div>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                  Chaque silhouette a ses propres proportions et sa taille réelle (enfant
-                  1,15 m, ado 1,55 m).
+                  L’estrade ronde garde un plateau circulaire centré sur son emprise, avec sa
+                  marche à l’avant.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'counter' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Forme du comptoir</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'rect', label: 'Droit' },
+                      { id: 'curve', label: 'Courbe' }
+                    ]}
+                    value={selectedFurniture.counterShape ?? 'rect'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, {
+                        counterShape: id as 'rect' | 'curve'
+                      })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Le comptoir courbe dessine un arc tourné vers l’avant du stand, avec plateau
+                  continu et plinthe assortie.
+                </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'grass' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Bordure du gazon</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={[
+                      { id: 'none', label: 'Sans bordure' },
+                      { id: 'border', label: 'Avec bordure' }
+                    ]}
+                    value={selectedFurniture.grassBorder ? 'border' : 'none'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { grassBorder: id === 'border' })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  La bordure contrastée entoure la pelouse sur ses quatre côtés, pour marquer
+                  la limite d’un espace extérieur.
                 </p>
               </div>
             )}

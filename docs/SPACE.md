@@ -193,7 +193,8 @@ npm run build           # build production Vite
 - `tests/polygonSides.test.ts` : conversion côté / surface des polygones réguliers, reconstruction fermée convexe d’un quadrilatère, triangles.
 - `tests/signageFurniture.test.ts` : libellés des éléments scénographiques (`Buffet`, `Barrière avec visuels`, `Lettrage lumineux`, `Arche d’entrée`, `Logo lumineux`) et marque par défaut (`MARQUE`).
 - `tests/annexes.test.ts` : résolution des espaces secondaires, portes d’annexe et instantané client.
-- `tests/furnitureCatalog.test.ts` : catalogue étendu (12 nouveaux éléments, familles, bornes, kakémonos, silhouettes de figurant).
+- `tests/furnitureCatalog.test.ts` : catalogue étendu (12 nouveaux éléments historiques puis 109 éléments après la phase 5, familles, bornes, kakémonos, silhouettes de figurant).
+- `tests/catalogPhase5.test.ts` : couverture des 74 éléments de la phase 5 (ordre, specs, mots-clés, libellés courts, limites et valeurs par défaut dans les bornes), options (estrade ronde, comptoir courbe, gazon bordé, kakémono double face, néon texte, tapis imprimable), 12 rôles de figurants et comptage des personnes (couple 2, groupe 3, poussette 0).
 - `tests/furnitureSearch.test.ts` : recherche du catalogue (accents, casse, pluriel, synonymes, multi-mots, panneau libre).
 - `tests/align.test.ts` : alignement X/Z (bord, centre, bord opposé), répartition régulière, arrondi au centimètre.
 - `tests/snap.test.ts` : aimantation 3D (grille 25 cm, centre, murs, cercle, désactivation).

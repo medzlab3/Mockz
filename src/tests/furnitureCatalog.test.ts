@@ -31,7 +31,7 @@ describe('catalogue étendu : mobilier, végétal, scène et sol', () => {
       expect(FURNITURE_SPECS[kind].label.length).toBeGreaterThan(2);
       expect(FURNITURE_SPECS[kind].hint.toLowerCase()).not.toContain('maggi');
     }
-    expect(FURNITURE_ORDER).toHaveLength(35);
+    expect(FURNITURE_ORDER).toHaveLength(109);
   });
 
   it('répartit les nouveautés dans les bonnes familles', () => {

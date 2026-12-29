@@ -154,7 +154,8 @@ export interface Stand {
 
 // ── Mobilier, paillote, figuration & panneaux libres ────────
 
-export type FurnitureKind =
+/** Éléments historiques du catalogue (avant la phase 5). */
+export type BaseFurnitureKind =
   | 'table'
   | 'shelf'
   | 'counter'
@@ -191,6 +192,23 @@ export type FurnitureKind =
   | 'pavement'
   | 'grass';
 
+/** Catalogue étendu (phase 5) : mobilier, restauration, scène, extérieur, végétal, déco, jeux. */
+export type CatalogKind =
+  | 'armchair' | 'sofa' | 'pouf' | 'stool' | 'highTable' | 'lowTable' | 'sideTable'
+  | 'cornerCounter' | 'brochureRack' | 'rack' | 'mannequin' | 'posTerminal' | 'fridge'
+  | 'displayFridge' | 'coffeeMachine' | 'waterFountain' | 'bin' | 'extinguisher' | 'stepStool'
+  | 'screenWall' | 'pictureRail'
+  | 'barCounter' | 'beerTower' | 'chafingDish' | 'iceBin' | 'cakeStand' | 'menuBoard' | 'candyFloss'
+  | 'platform' | 'stairs' | 'truss' | 'micStand' | 'mixer' | 'curtain' | 'backdrop' | 'discoBall'
+  | 'smokeMachine' | 'logoProjector' | 'projectionScreen' | 'gazebo' | 'marquee'
+  | 'vauban' | 'bollard' | 'streetLamp' | 'decking' | 'gravel' | 'slabs' | 'curb' | 'roadSign'
+  | 'hedge' | 'bush' | 'hangingPlanter' | 'fountain' | 'bananaTree' | 'bamboo' | 'oliveTree'
+  | 'ficus' | 'cactus' | 'grasses' | 'greenWall' | 'trailingPlant'
+  | 'frames' | 'neon' | 'clock' | 'mirror' | 'wallSticker' | 'easel' | 'urn'
+  | 'cornhole' | 'jenga' | 'photobooth' | 'arcade' | 'pingPong' | 'prizeWheel';
+
+export type FurnitureKind = BaseFurnitureKind | CatalogKind;
+
 export type DecorStyle =
   | 'round'
   | 'square'
@@ -206,7 +224,23 @@ export type DecorStyle =
 
 export type TableShape = 'rect' | 'round' | 'oval';
 export type CarpetShape = 'rect' | 'round';
-export type FigureVariant = 'woman' | 'man' | 'child' | 'teen';
+export type FigureVariant =
+  | 'woman'
+  | 'man'
+  | 'child'
+  | 'teen'
+  | 'girl'
+  | 'boy'
+  | 'senior'
+  | 'wheelchair'
+  | 'waiter'
+  | 'bartender'
+  | 'security'
+  | 'host'
+  | 'photographer'
+  | 'stroller'
+  | 'couple'
+  | 'group';
 export type PailloteShape = 'round' | 'square' | 'rect';
 export type BrandMode = 'none' | 'letter' | 'logo';
 
@@ -260,6 +294,14 @@ export interface FurnitureItem {
   groupId?: string | null;
   /** Tapis : rectangle ou rond (frange et bordure adaptées). */
   carpetShape?: CarpetShape;
+  /** Estrade : plateau rectangulaire ou rond (estrade ronde). */
+  stageShape?: 'rect' | 'round';
+  /** Comptoir : droit ou courbe (arc). */
+  counterShape?: 'rect' | 'curve';
+  /** Gazon : bordure périphérique contrastée. */
+  grassBorder?: boolean;
+  /** Kakémono : visuel identique imprimé au verso (double face). */
+  kakemonoDouble?: boolean;
   /** Barrière à cordes : nombre de piliers (2..8), corde tendue entre chacun. */
   posts?: number;
   /** Lettrage / logo lumineux / arche : support (mâts, socle, piétement) affiché ou non. */

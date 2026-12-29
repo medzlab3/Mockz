@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 4 terminée (Print : modèles de pages et sommaire automatique, visuels multiples et retouches colorimétriques, export PDF prêt à imprimer, plan de montage imposé, vues 3D PNG, correcteur orthographique, historique des BAT). Les idées notées en cours de route sont versées dans les phases 9 à 13, planifiées à la suite des phases 5 à 8.
+Dernière mise à jour : phase 5 terminée (catalogue porté à 109 éléments : mobilier et accueil, restauration et bar, scène et spectacle, extérieur et circulation, végétal, déco murale et signalétique, jeux et animation, 12 rôles de figurants et variantes estrade ronde, comptoir courbe, gazon bordé, kakémono double face, tapis imprimable, néon texte). Les idées notées en cours de route sont versées dans les phases 9 à 14, planifiées à la suite des phases 6 à 8.
 
 ---
 
@@ -47,15 +47,16 @@ Dernière mise à jour : phase 4 terminée (Print : modèles de pages et sommair
 - [x] 4.8 **Historique des BAT** : chaque validation enregistre une version (révision), sa date, son signataire et l’empreinte de la maquette validée ; liste dans la modale, alerte « BAT dépassé » quand les pages changent, re-validation en un clic ; stockage local, cloud, bundles et suppression (`src/print/batHistory.ts`, 5 tests).
 
 ### Phase 5 : contenu (catalogue) — par lots
-- [ ] 5.1 Mobilier et accueil : fauteuil, canapé, pouf, tabouret, table haute, table basse, comptoir d'angle, porte-brochures, portant, mannequin, caisse/TPE, frigo, vitrine réfrigérée, machine à café, fontaine à eau, corbeille, extincteur, escabeau, cloisons ajourées, cimaises.
-- [ ] 5.2 Restauration et bar : comptoir bar, tireuse, chafing dish, bac à glace, présentoir à gâteaux, ardoise/menu, barbe à papa.
-- [ ] 5.3 Scène et spectacle : praticable, escalier, truss + lyres, micro sur pied, table de mixage, rideau, fond de scène, boule à facettes, machine à fumée, projecteur de logo, écran de projection.
-- [ ] 5.4 Extérieur et circulation : tonnelle, chapiteau, barrière Vauban, potelet, lampadaire urbain, haie, buisson, jardinière suspendue, platelage, gravier, dalles, bordure, fontaine, panneau de signalisation.
-- [ ] 5.5 Végétal : bananier, bambou, olivier, ficus, cactus, graminées, mur végétal, plantes retombantes.
-- [ ] 5.6 Figurants : fille/garçon, personne âgée, fauteuil roulant, couple, groupe, serveur, barman, agent de sécurité, animateur, photographe, hôtesse, poussette.
-- [ ] 5.7 Déco murale et signalétique : cadres, néon en lettres, horloge, miroir, stickers muraux, chevalet, urne.
-- [ ] 5.8 Jeux et animation : cornhole, Jenga géant, photobooth, borne d'arcade, table de ping-pong, roue de la chance.
-- [ ] 5.9 Variantes des existants : arche ronde, panneau libre courbe, tapis imprimable, estrade ronde, gazon avec bordure, kakémono double face, comptoir courbe, table d'appoint.
+- [x] 5.1 **Mobilier et accueil** : 21 éléments — fauteuil, canapé, pouf, tabouret, table haute, table basse, table d'appoint, comptoir d'angle, porte-brochures, portant à vêtements, mannequin, caisse & TPE, frigo, vitrine réfrigérée, machine à café, fontaine à eau, corbeille, extincteur, escabeau, cloison ajourée, cimaise. Chacun a ses volumes procéduraux (`src/space/scene/catalog.ts`), ses dimensions par défaut et ses bornes (`src/space/catalogSpecs.ts`), son icône, ses synonymes de recherche et son libellé court de plan.
+- [x] 5.2 **Restauration et bar** : comptoir bar, tireuse à bière, chafing dish, bac à glace, présentoir à gâteaux sur pied, ardoise menu sur chevalet, chariot barbe à papa.
+- [x] 5.3 **Scène et spectacle** : praticable modulaire, escalier trois marches, truss avec lyres suspendues, micro sur pied, table de mixage, rideau à plis, fond de scène à cadre, boule à facettes, machine à fumée, projecteur de logo, écran de projection sur trépied, tonnelle et chapiteau.
+- [x] 5.4 **Extérieur et circulation** : barrière Vauban, potelet à bande réfléchissante, lampadaire urbain, haie taillée, buisson, jardinière suspendue, platelage à lames, gravier, dalles décalées, bordure, fontaine à bassin et panneau de signalisation. Platelage, gravier, dalles et bordure sont traités comme revêtements au sol (hors surface occupée et hors contrôle des passages).
+- [x] 5.5 **Végétal** : bananier, bambou, olivier, ficus, cactus avec fleur, graminées en bac, mur végétal et plantes retombantes sur présentoir.
+- [x] 5.6 **Figurants** : 12 nouveaux rôles — fille, garçon, personne âgée à la canne, fauteuil roulant, serveur au plateau, barman au shaker, agent de sécurité en gilet, hôtesse à la tablette, photographe, poussette, couple et groupe de trois ; grille de 16 silhouettes dans les options, tailles réelles conservées, effectif du plan pondéré (couple 2 personnes, groupe 3, poussette 0).
+- [x] 5.7 **Déco murale et signalétique** : cadres sur tablette, néon en lettres lumineux avec texte éditable, horloge sur pied, miroir en arche, stickers muraux, chevalet et urne sur piédestal.
+- [x] 5.8 **Jeux et animation** : cornhole, Jenga géant, photobooth à rideaux et ring light, borne d'arcade, table de ping-pong et roue de la chance.
+- [x] 5.9 **Variantes des existants** : estrade ronde (`stageShape`), comptoir courbe (`counterShape`), gazon avec bordure contrastée (`grassBorder`), kakémono double face lisible (texture du verso retournée, `kakemonoDouble`), tapis imprimable (visuel à plat dans la bordure), néon texte éditable, arche romane renommée « Romane (arche ronde) », panneau libre courbe déjà couvert par les formes de panneaux.
+- [x] Vérifié : `src/tests/catalogPhase5.test.ts` (8 tests : ordre, specs, mots-clés, libellés courts, limites et défauts dans les bornes, options initiales, rôles, comptage des personnes, recherche par synonymes) ; 44 fichiers / 311 tests verts ; navigateur : les 74 nouveaux éléments ajoutés un par un sans erreur console, options et rôles enregistrés, recherche (« barbe a papa » → 1, « serveur » → 1, « arche ronde » → 2, « tapis imprimable » → 1), Plan 2D avec les nouveaux libellés, audit 390 px du volet Options : 0 débordement.
 
 ### Phase 6 : partage, client et collaboration
 - [ ] 6.1 **Lien client enrichi** : mot de passe, expiration, filigrane.
@@ -129,8 +130,19 @@ Dernière mise à jour : phase 4 terminée (Print : modèles de pages et sommair
 - [ ] 13.9 **Vues 3D** : séquence animée de feuilletage (MP4 / GIF), vue éclatée du pliage, capture avec fond transparent.
 - [ ] 13.10 **Performance** : mise en cache des textures composées et des aperçus de pages, génération du PDF par lots avec annulation.
 
+### Phase 14 : catalogue, suite (idées notées en cours de route de la phase 5)
+- [ ] 14.1 **Bibliothèque** : filtres par sous-famille (assise, tables, bar, scène, végétal, jeux), tri par taille ou par date, compteur par famille et vignettes 3D réelles des éléments.
+- [ ] 14.2 **Dimensions prédéfinies** : presets par élément (table haute 60 / 80 / 110 cm, tonnelle 3 × 3 ou 4 × 4, chapiteau 5 × 5 ou 8 × 8) et alerte hors norme.
+- [ ] 14.3 **Couleurs par partie** : pot / feuillage, plateau / piètement, toile / armature, en plus des couleurs principale et accent.
+- [ ] 14.4 **Assises composées** : ajouter plusieurs chaises autour d'une table ou des tabourets le long d'un comptoir en un clic.
+- [ ] 14.5 **Figurants** : positions assise ou debout, groupes de 4 à 6, fauteuil roulant avec accompagnant, orientation vers un point (scène, comptoir).
+- [ ] 14.6 **Éclairage** : intensité réglable du néon, du lampadaire, du projecteur de logo et de l'écran rétroéclairé, halo au sol, visibilité en ambiance Nuit.
+- [ ] 14.7 **Visuels** : logo ou image sur la borne d'arcade, le photobooth, l'écran de projection, les cadres et le fond de scène.
+- [ ] 14.8 **Sols** : sens des lames du platelage, décalage des dalles, densité du gravier, bordure arrondie.
+- [ ] 14.9 **Performance 3D** : mettre en cache les géométries du catalogue répété (Jenga, gravier, mur végétal) et ne reconstruire que les éléments visibles.
+
 ---
-## 9. Idées notées en cours de route (versées dans les phases 9 à 13)
+## 9. Idées notées en cours de route (versées dans les phases 9 à 14)
 
 - **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F).
 - **Palette** : garder la palette ouverte avec un modificateur (Maj + Entrée) pour enchaîner plusieurs ajouts ; récents en tête de liste ; compteur de résultats dans le champ.
@@ -173,6 +185,16 @@ Dernière mise à jour : phase 4 terminée (Print : modèles de pages et sommair
 - **Correcteur** (phase 4) : dictionnaire personnalisé, anglais, grammaire, soulignement en direct, remarque convertie en commentaire.
 - **Vues 3D** (phase 4) : feuilletage animé MP4 / GIF, vue éclatée du pliage, fond transparent.
 - **Performance Print** (phase 4) : cache des textures composées et des aperçus, PDF par lots annulable.
+
+- **Catalogue** (phase 5) : sous-familles et filtres, vignettes 3D réelles dans la bibliothèque, compteur par famille.
+- **Dimensions** (phase 5) : presets de tailles par élément et alerte hors norme.
+- **Couleurs** (phase 5) : pot / feuillage, plateau / piètement, toile / armature.
+- **Assises** (phase 5) : chaises autour d'une table, tabourets le long d'un comptoir.
+- **Figurants** (phase 5) : positions assise / debout, groupes de 4 à 6, orientation vers un point.
+- **Éclairage** (phase 5) : intensité du néon, lampadaire, projecteur et écran, halo au sol, ambiance Nuit.
+- **Visuels** (phase 5) : logo sur borne d'arcade, photobooth, écran de projection, cadres et fond de scène.
+- **Sols** (phase 5) : sens des lames, décalage des dalles, densité du gravier, bordure arrondie.
+- **Performance 3D** (phase 5) : cache des géométries du catalogue répété, reconstruction limitée au visible.
 
 ---
 
