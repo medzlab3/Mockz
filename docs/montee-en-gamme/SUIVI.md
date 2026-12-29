@@ -27,7 +27,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] A7 aide caméra sans retour à la ligne (1024 px)
 - [x] A8 en-tête Print : nom du projet lisible, actions secondaires en icônes sous 1600 px
 - [x] A9 sélection de texte autorisée dans les paragraphes
-- [ ] A10 compteurs de la bibliothèque cohérents
+- [x] A10 compteurs de la bibliothèque cohérents (une seule source, badge d’utilisation légendé)
 - [x] A11 méta des cartes du tableau de bord sur une ligne
 - [x] E7 panneaux par défaut distincts des murs
 - [x] E8 démo cadrée d'ensemble
@@ -86,4 +86,4 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Ancien lien client Espace `s=4d62SWiXqCnMzKEm` rouvert à 390 px après la montée en gamme : version 2, commentaire, BAT, vues libellées à 44 px, accueil de première visite, dock complet, aucune erreur console.
 - Ancien projet Print « Livret Ramadan » : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
-- Reste : apparition des objets ajoutés (D2), compteurs de la bibliothèque (A10), deuxième passe nouvel utilisateur complète.
+- Reste : apparition des objets ajoutés (D2), deuxième passe nouvel utilisateur complète.

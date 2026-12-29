@@ -87,12 +87,17 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
       0
     );
 
+  // Un seul compteur pour tout le panneau : en-tête, section et état vide
+  // lisent la même valeur, ils ne peuvent plus se contredire.
+  const assetCount = project.assets.length;
+  const assetLabel = `${assetCount} visuel${assetCount > 1 ? 's' : ''}`;
+
   return (
     <div className="flex flex-col">
       <SidebarHeader
         eyebrow="Bibliothèque"
         title="Visuels"
-        meta={project.assets.length > 0 ? `${project.assets.length}` : undefined}
+        meta={assetCount > 0 ? `${assetCount}` : undefined}
         description="PNG transparent, JPG, WebP, SVG ou PDF multi-pages · conservés sur cet appareil."
       />
 
@@ -142,14 +147,10 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
 
         <Collapsible
           title="Bibliothèque"
-          summary={
-            project.assets.length === 0
-              ? 'Vide · importez un visuel'
-              : `${project.assets.length} visuel${project.assets.length > 1 ? 's' : ''}`
-          }
+          summary={assetCount === 0 ? 'Vide · importez un visuel' : assetLabel}
           defaultOpen
         >
-        {project.assets.length === 0 ? (
+        {assetCount === 0 ? (
           <div className="rounded-2xl border border-dashed border-dark-700/70 bg-dark-950/40 p-5 text-center">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-dark-800 bg-dark-950/60 text-dark-400">
               <ImageIcon className="h-5 w-5" />
@@ -160,6 +161,11 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
             </p>
           </div>
         ) : (
+          <>
+          <p className="mb-2.5 text-[10px] leading-relaxed text-dark-400">
+            {assetLabel} dans la bibliothèque · le badge sur une vignette indique le nombre de
+            panneaux qui l’utilisent.
+          </p>
           <div className="grid grid-cols-2 gap-2.5">
             {project.assets.map((asset) => {
               const dataUrl = assetData[asset.id];
@@ -186,8 +192,9 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
                       <span
                         className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full border border-gold-400/25 bg-dark-950/85 px-1.5 py-0.5 text-[10px] font-bold text-gold-400"
                         title={`Utilisé sur ${used} panneau${used > 1 ? 'x' : ''}`}
+                        aria-label={`Utilisé sur ${used} panneau${used > 1 ? 'x' : ''}`}
                       >
-                        <CheckCircle2 className="h-2.5 w-2.5" />
+                        <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
                         {used}
                       </span>
                     )}
@@ -252,6 +259,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
               );
             })}
           </div>
+          </>
         )}
         </Collapsible>
       </div>
