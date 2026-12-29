@@ -12,7 +12,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - `npx tsc --noEmit` : 0 erreur.
 - `npx vitest run` : 20 fichiers, 178 tests, tous verts.
-- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px, bibliothèque de visuels cohérente (en-tête, section, badge légendé), pose des objets ajoutés (images du canvas modifiées pendant ~380 ms puis repos, aucune animation en mouvement réduit).
+- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px, bibliothèque de visuels cohérente (en-tête, section, badge légendé), pose des objets ajoutés (images du canvas modifiées pendant ~380 ms puis repos, aucune animation en mouvement réduit), aide clavier à 1440 et en hauteur réduite (520 px), redimensionnement en direct du studio Print (1024 → 390), noms de projet très longs.
 
 ## Lots livrés
 
@@ -70,6 +70,14 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] C3 nom du client, aide adaptée souris ou tactile
 - [x] C4 client Print : nom du projet et du client
 - [x] C5 accueil de première visite
+
+### Lot G : débordements et boutons (troisième passe)
+- [x] G1 aide clavier Espace : marges intérieures, titre loin de la croix, contenu qui défile au lieu d'être coupé
+- [x] G2 aide caméra : plus de texte coupé (largeur réelle, retour à la ligne propre), masquée entre 1024 et 1279 px
+- [x] G3 Print : redimensionnement en direct (rotation, fenêtre) sans décalage du livre ni débordement (`min-w-0` sur la scène)
+- [x] G4 Print : l'indicateur « synchronisation… » ne reste plus bloqué hors ligne (`try/finally`)
+- [x] G5 vue client : plein écran à 44 px sur mobile
+- [x] G6 balayage automatisé 1440 / 1024 / 390 / 360 px : tableau de bord, 4 étapes Espace, modales (aide, bibliothèque, partage, vidéo, image, plan 2D), studio Print et ses modales, espace cloud, aperçu client — 0 débordement de page, 0 texte hors bouton, 0 conteneur coupé, noms très longs tronqués proprement, aucun groupe de boutons hétérogène
 
 ## Commits
 

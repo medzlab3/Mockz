@@ -204,3 +204,4 @@ Points techniques à ne pas régresser :
 - Divers : titre d'onglet français, favicon M or, toast hors de la barre de vues, textes sans tiret long ni police sous 10 px côté Print, sélection de texte possible, démo à contrôle unique.
 - Tableau de bord : miniatures 3D réelles des cartes (scène Espace ou livret Print fermé, rendues hors écran, cache IndexedDB, aperçu simplifié en repli).
 - Studio Espace : pose animée des objets ajoutés (mobilier et panneaux libres), compteurs de la bibliothèque unifiés et badge d'utilisation légendé.
+- Débordements : aide clavier avec marges intérieures et défilement, aide caméra sans texte coupé, studio Print qui se redimensionne proprement (rotation, fenêtre), indicateur de synchronisation Print jamais bloqué hors ligne, cible plein écran client à 44 px. Balayage automatisé 1440 / 1024 / 390 / 360 px sur tableau de bord, studios, modales et vue client : aucun débordement ni groupe de boutons hétérogène.

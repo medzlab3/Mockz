@@ -261,31 +261,39 @@ export function PrintStudio() {
 
     const timer = setTimeout(async () => {
       setIsSavingCloud(true);
-      const now = new Date().toISOString();
-      const saved = await saveProjectToCloud(projectId, {
-        id: projectId,
-        name: projectMeta.name,
-        clientName: projectMeta.clientName || '',
-        createdAt: projectMeta.createdAt,
-        settings,
-        pages,
-        comments,
-        batApproval,
-        updatedAt: now,
-      });
-      if (saved) {
-        const meta = loadPrintMeta(projectId);
-        const summary = summarizePrintProject(meta, {
+      try {
+        const now = new Date().toISOString();
+        const saved = await saveProjectToCloud(projectId, {
           id: projectId,
+          name: projectMeta.name,
+          clientName: projectMeta.clientName || '',
+          createdAt: projectMeta.createdAt,
           settings,
           pages,
           comments,
           batApproval,
-          updatedAt: now
+          updatedAt: now,
         });
-        void pushPrintProjectSummaryToCloud(summary);
+        if (saved) {
+          const meta = loadPrintMeta(projectId);
+          const summary = summarizePrintProject(meta, {
+            id: projectId,
+            name: projectMeta.name,
+            clientName: projectMeta.clientName || '',
+            createdAt: projectMeta.createdAt,
+            settings,
+            pages,
+            comments,
+            batApproval,
+            updatedAt: now
+          });
+          void pushPrintProjectSummaryToCloud(summary);
+        }
+      } catch {
+        /* hors ligne : le brouillon local reste la référence, l'indicateur ne reste pas bloqué */
+      } finally {
+        setIsSavingCloud(false);
       }
-      setIsSavingCloud(false);
     }, 1200);
 
     return () => clearTimeout(timer);
@@ -652,7 +660,7 @@ export function PrintStudio() {
               />
             )}
 
-            <main className="flex-1 relative h-full">
+            <main className="relative h-full min-w-0 flex-1">
               <ThreeCanvas
                 ref={threeCanvasRef}
                 settings={settings}

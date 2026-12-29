@@ -1296,7 +1296,7 @@ export const SpaceStudio: React.FC = () => {
             >
               <X aria-hidden="true" />
             </button>
-            <div className="mz-modal-body">
+            <div className="mz-modal-body mz-help-body">
               <span className="mz-eyebrow">Aide</span>
               <h2
                 id="mz-help-title"

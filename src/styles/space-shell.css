@@ -405,16 +405,18 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   bottom: 18px;
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 4px 7px;
   padding: 6px 12px;
   border-radius: var(--mz-r-pill);
   background: rgba(20, 16, 12, .55);
   border: 1px solid rgba(244, 234, 218, .07);
   color: var(--mz-faint);
   font-size: 10px;
-  max-width: calc(100% - 320px);
-  overflow: hidden;
+  line-height: 1.5;
+  max-width: calc(100% - 232px);
+  /* Jamais de texte coupé : les items passent à la ligne si la place manque. */
   white-space: nowrap;
   backdrop-filter: blur(10px);
 }
@@ -624,6 +626,9 @@ button.mz-cloud:hover { color: var(--mz-gold); }
 }
 .mz-modal-bar > span { font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--mz-muted); }
 .mz-modal-body { min-height: 0; overflow-y: auto; }
+/* Aide clavier : le contenu respire et ne passe plus sous la croix ni sous les coins. */
+.mz-help-body { padding: 24px 26px 26px; }
+.mz-help-body h2 { padding-right: 34px; }
 
 .mz-confirm-card { width: min(460px, 100%); }
 .mz-confirm-body { position: relative; padding: 26px 26px 24px; }
@@ -650,6 +655,11 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   .mz-inspector { margin: 10px 10px 12px 0; border-radius: 24px; }
   .mz-project-link span { display: none; }
   .mz-project-link { padding: 0 9px; }
+}
+
+@media (max-width: 1279px) and (min-width: 1024px) {
+  /* L'aide caméra ne tient plus sur une ligne : elle laisse la place à la scène. */
+  .mz-hint { display: none; }
 }
 
 @media (max-width: 1023px) {
