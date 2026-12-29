@@ -4,95 +4,80 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 ## Point de retour
 
-- Branche de départ : `feat/plan-2d-maggi`, commit `d3b05d0` (export MP4 H.264).
-- Tag local de retour : `retour/avant-montee-en-gamme` → `d3b05d0`.
-- Revenir en arrière : `git checkout feat/plan-2d-maggi` (rien n'y est modifié) ou `git reset --hard retour/avant-montee-en-gamme` sur la branche de travail.
-- Branche de travail : `refonte/montee-en-gamme` (poussée sur `origin`).
+- Branche de départ : `feat/plan-2d-maggi`, commit `d3b05d0`.
+- Tag local : `retour/avant-montee-en-gamme` → `d3b05d0`.
+- Branche de travail : `refonte/montee-en-gamme` (poussée sur `origin`). Dernier état : `e636ab1`.
 
-## État de référence (avant toute modification)
+## État vérifié
 
 - `npx tsc --noEmit` : 0 erreur.
 - `npx vitest run` : 18 fichiers, 168 tests, tous verts.
-- `npm run build` : OK (avertissement de taille de chunks > 500 kB).
+- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples.
 
-## Avancement
-
-- [x] 1. Audit complet → `AUDIT.md`, captures dans `captures/avant/`
-- [x] 2. Plan (ci-dessous)
-- [ ] 3. Lot A : bugs et débordements
-- [ ] 4. Lot B : parcours et regroupements
-- [ ] 5. Lot C : système visuel
-- [ ] 6. Lot D : animations
-- [ ] 7. Lot E : 3D et exports
-- [ ] 8. Lot F : vue client
-- [ ] 9. Deuxième passe (nouvel utilisateur, client sur téléphone)
-- [ ] 10. Recette (inventaire complet, ancien projet, ancien lien client)
-- [ ] 11. `PROJECT_OVERVIEW.md` à jour, rapport final
-
-## Garde-fous (demander avant)
-
-- Supprimer une fonctionnalité.
-- Modifier le modèle de données ou les règles Firestore.
-- Introduire un service payant.
-- Publier en production (hosting ou règles).
-
-## Plan et suivi
-
-Répartition : Espace, tableau de bord et exports par l'agent principal ; Print (studio, modales, vue client) par un sous-agent qui ne commite pas, revu puis commité par l'agent principal. Outil partagé : `src/utils/useModalFocus.ts`.
+## Lots livrés
 
 ### Lot A : bugs et débordements
-
-- [ ] A1 Avertissements `emissive undefined` supprimés (0 message console)
-- [ ] E2 Contour de sélection, épingles et numéros masqués dans tous les exports
-- [ ] A2 Print : livre visible après remontage (StrictMode) (sous-agent)
-- [ ] A3 Modales Print accessibles (dialog, Échap, focus) (sous-agent) ; sélecteur de visuels Espace
-- [ ] A4 Focus dans toutes les modales Espace, Échap sur le tiroir de commentaires client
-- [ ] A5 Champs à 16 px sur écran tactile (pas de zoom iOS)
-- [ ] A6 Toast sans chevauchement de la barre de vues
-- [ ] A7 Aide caméra compacte, sans chevauchement à 1024 px
-- [ ] A8 En-tête Print : nom du projet lisible (sous-agent)
-- [ ] A9 Sélection de texte rendue possible hors scène 3D
-- [ ] A10 Compteurs de la bibliothèque cohérents
-- [ ] A11 Méta des cartes du tableau de bord sur une ligne propre
-- [ ] E7 Panneaux par défaut distincts des murs
-- [ ] E8 Démo : vue d'ensemble cadrée, sans suivi automatique du panneau 1
+- [x] A1 avertissements `emissive undefined` supprimés
+- [x] E2 contours, numéros, épingles masqués dans tous les exports
+- [x] A2 Print : livre reconstruit à chaque remontage (StrictMode)
+- [x] A3 modales Print et sélecteur de visuels Espace accessibles (rôle, aria, Échap, focus)
+- [x] A4 focus dans toutes les modales Espace, Échap sur le tiroir de commentaires
+- [x] A5 champs à 16 px sur écran tactile
+- [x] A6 toast hors de la barre de vues
+- [x] A7 aide caméra sans retour à la ligne (1024 px)
+- [x] A8 en-tête Print : nom du projet lisible, actions secondaires en icônes sous 1600 px
+- [x] A9 sélection de texte autorisée dans les paragraphes
+- [ ] A10 compteurs de la bibliothèque cohérents
+- [ ] A11 méta des cartes du tableau de bord sur une ligne
+- [ ] E7 panneaux par défaut distincts des murs
+- [ ] E8 démo cadrée d'ensemble
 
 ### Lot B : parcours et regroupements
-
-- [ ] P1 Un seul contrôle par action et par écran
-- [ ] P2 Modale vidéo : défauts courts, sans jargon, ordre au glisser-déposer
-- [ ] P3 Nouveau projet Print vierge (exemple toujours disponible) (sous-agent)
-- [ ] P4 Raccourcis : dupliquer, pivoter, étapes, aide `?`
-- [ ] P5 Tableau de bord : miniatures 3D réelles, projets d'abord sur mobile, filtres masqués à zéro projet
-- [ ] P6 Plan 2D : portes et panneaux muraux dessinés
-- [ ] P7 « Commentaires » partout (sous-agent) pour Print
+- [x] P1a démo unique (en-tête masqué à vide, confirmation partout)
+- [ ] P1b sauvegarde cloud, aperçu local, bibliothèque : doublons restants
+- [x] P2 modale vidéo plus simple (3 vues simples par défaut, MP4/WebM sans jargon, textes courts)
+- [ ] P2b ordre des vues au glisser-déposer
+- [x] P3 nouveau projet Print vierge, exemple toujours disponible
+- [ ] P4 raccourcis dupliquer, pivoter, étapes, aide `?`
+- [ ] P5 miniatures 3D, tableau de bord mobile, filtres à zéro projet
+- [ ] P6 Plan 2D : portes et panneaux muraux
+- [x] P7 « Commentaires » partout (Print)
 
 ### Lot C : système visuel
-
-- [ ] V1 Textes : sans tiret long, sur-titres allégés, phrases courtes
-- [ ] V2 Aucun texte sous 10 px
-- [ ] V3 Modales Print restylées (tokens Atelier) (sous-agent)
-- [ ] V4 Titre d'onglet français par écran, favicon M
+- [x] V1a tirets longs retirés des textes d'interface (Espace et Print)
+- [ ] V1b sur-titres empilés allégés
+- [x] V2a polices sous 10 px remontées dans Print
+- [ ] V2b polices sous 10 px restantes côté Espace
+- [x] V3 modales Print : titres serif Atelier, textes raccourcis
+- [x] V4 titre d'onglet français, favicon M or
 
 ### Lot D : animations
-
-- [ ] D1 Transitions de caméra en arc, sans traverser les murs, durée selon la distance
-- [ ] D2 Pose des objets ajoutés (apparition courte)
-- [ ] D3 Ouverture des panneaux et modales, retour au clic
-- [ ] D4 `prefers-reduced-motion` respecté aussi dans la 3D
+- [x] D1 transitions de caméra en arc qui surplombent les murs (vidéo et vues à l'écran)
+- [ ] D2 pose des objets ajoutés
+- [ ] D3 ouverture des panneaux et modales
+- [ ] D4 `prefers-reduced-motion` dans la 3D
 
 ### Lot E : 3D et exports
-
-- [ ] E1 Export image HD : formats prêts à envoyer, définition jusqu'à 4K, rendu suréchantillonné
-- [ ] E3 Export vidéo image par image (WebCodecs + MP4), régulier, fondus entre plans, repli MediaRecorder
-- [ ] E4 Plans vidéo sans traversée de mur
-- [ ] E5 Rendu plus beau par défaut (lumières, ombres de contact, matériaux)
-- [ ] E6 Rendu à la demande (0 image au repos), qualité adaptée à l'appareil
+- [x] E1 export image HD : 16:9, 1:1, 4:5, 9:16 ; Full HD, 2K, 4K ; suréchantillonné 2× jusqu'à 2K
+- [x] E3 export vidéo MP4 image par image (WebCodecs + `mp4-muxer`), repli MediaRecorder
+- [x] E4 plans vidéo sans traversée de mur
+- [ ] E5 rendu plus beau par défaut (lumières, ombres de contact, matériaux)
+- [ ] E6 rendu à la demande (0 image au repos)
 
 ### Lot F : vue client
+- [ ] C1 vues libellées, cibles 44 px
+- [ ] C2 cadrage adapté au portrait
+- [ ] C3 nom du client, aide adaptée souris ou tactile
+- [x] C4 client Print : nom du projet et du client
+- [ ] C5 accueil de première visite
 
-- [ ] C1 Vues libellées, cibles 44 px
-- [ ] C2 Cadrage adapté au portrait
-- [ ] C3 Nom du client, aide adaptée souris ou tactile
-- [ ] C4 Client Print : nom du projet (sous-agent)
-- [ ] C5 Accueil de première visite
+## Commits
+
+- `34ff8b5` modales Print accessibles, StrictMode Print, emissive, registre des aides d'édition
+- `20d6f73` Print : nom du projet en vue client, en-tête, modales Atelier, tiroir inerte, projets vierges, textes
+- `12749b1` Espace : focus des modales, masquage des aides dans les exports, toast, aide, champs 16 px
+- `ff20af8` export image HD (formats et définitions)
+- `d67109b` export vidéo MP4 image par image + transitions en arc (package `mp4-muxer` ajouté)
+- `acf97ed` démo unique, modale vidéo simplifiée
+- `9eaa9e3` titre d'onglet, favicon, tirets longs
+- `e636ab1` PROJECT_OVERVIEW mis à jour
