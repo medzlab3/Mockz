@@ -1087,7 +1087,11 @@ export class RoomModel {
         panelHeight: panel.height,
         fit: visual.fit,
         alphaMode: visual.alphaMode,
-        baseColor: spec.baseColor
+        baseColor: spec.baseColor,
+        scale: visual.scale,
+        offsetX: visual.offsetX,
+        offsetY: visual.offsetY,
+        rotation: visual.rotation
       });
       if (!tex) return null;
       const isCutout = visual.alphaMode === 'cutout';

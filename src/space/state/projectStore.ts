@@ -10,6 +10,9 @@ import {
 } from '../types';
 import { resolveVenue, sanitizeVenue } from '../geometry/room';
 import { fitRunsToVenue, normalizeRunsForVenue } from '../geometry/panels';
+import { sanitizeBrand } from '../brand';
+import { sanitizeLayers } from '../layers';
+import { sanitizePlanBackground, sanitizeSafety, sanitizeZones } from '../planData';
 
 // ─────────────────────────────────────────────────────────────
 //  Brouillon local Mockz Espace (Phase 1)
@@ -255,7 +258,12 @@ export function normalizeSpaceProject(
       furniture: Array.isArray(parsed.furniture) ? parsed.furniture : [],
       freePanels: Array.isArray(parsed.freePanels) ? parsed.freePanels : [],
       views: Array.isArray(parsed.views) ? parsed.views : [],
-      assets: Array.isArray(parsed.assets) ? parsed.assets : []
+      assets: Array.isArray(parsed.assets) ? parsed.assets : [],
+      zones: sanitizeZones(parsed.zones),
+      safety: sanitizeSafety(parsed.safety),
+      planBackground: sanitizePlanBackground(parsed.planBackground),
+      ...(parsed.brand ? { brand: sanitizeBrand(parsed.brand) } : {}),
+      ...(parsed.layers ? { layers: sanitizeLayers(parsed.layers) } : {})
     };
   } catch {
     return null;

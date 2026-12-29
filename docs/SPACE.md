@@ -32,6 +32,9 @@ La racine `?app=space` sans `p` affiche le tableau de bord ; l'ancien comporteme
 | `mockz_space_workspace_v1` | Profil cloud : `{ key, name, email?, createdAt, lastSyncAt? }` |
 | `mockz_space_uploaded_assets_v1` | Cache des ids d'assets déjà envoyés dans `spaceAssets` |
 | `mockz_space_deleted_ids_v1` | Tombstones de projets supprimés à propager au cloud |
+| `mockz-space-templates-v1` | Modèles d'aménagement enregistrés (40 max, coordonnées relatives au centre) |
+| `mockz-space-clipboard-v1` | Presse-papiers entre projets (sélection + métadonnées d'assets, 200 éléments max) |
+| `mockz-space-versions-<projectId>` | Versions nommées du projet (12 max, aperçu JPEG 320 px, sans aperçu si quota atteint) |
 | `mockz_print_meta_<printId>` | Méta d'un projet Print : `{ id, name, clientName?, createdAt, updatedAt }` |
 | `mockz_print_projects_index_v1` | Index multi-projets Print (nom, client, format, pages, BAT, retours) |
 | `mockz_settings_<printId>` / `_pages_` / `_comments_` / `_bat_` | Données historiques d'un projet Print (inchangées) |
@@ -110,6 +113,8 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 - `PanelRun` par mur : `margin`, `height`, `depth`, `pillar`, `pillarWidth`, `gap`, `panels: Panel[]`.
 - `Panel` : `width`, `height`, `material` (pvc/forex/wood/acrylic/backlit), `trim`, `shape?` (`flat|zigzag|curve|wave|fold`), `shapeCount?` (nombre de zigzags / courbes / vagues / plis, 1 à 16), `shapeStrength?` (force du relief, 0 à 5, défaut 1), `visual` (intérieur) et `outerVisual` (extérieur) indépendants (`fit`, `offsetX/Y`, `scale`, `rotation`, `alphaMode: substrate|cutout`).
 - `Stand`, `FurnitureItem` (catalogue dans `furniture.ts`), `FreePanelItem` avec `elevation` (0 à 8 m), `AnnexSpace` (`shape`, `area`, `aspect`, `wallHeight`, `x/z`, `floor`, `walls`, `polygonSides`, `polygonPoints`, `doors?: DoorSpec[]` — mêmes entrées complètes que `VenueSpec`) et `SpaceProject.annexes`. Dans l’étape Espace, le bloc **Espace de travail** sélectionne la pièce principale ou une annexe (nom et position X / Z de l’annexe dans ce bloc) ; les sections **Espace, Entrées et Finitions** sont strictement identiques pour la pièce principale et les annexes, avec les mêmes contrôles et les mêmes réglages de portes (designs `DoorSpec`, enseigne, logo, SVG, couleurs, dimensions, position, `DoorPlanPicker`). `resolveAnnex` réutilise `resolveVenue` et `getAnnexDoors` normalise les entrées (migration des anciennes portes simplifiées, entrée par défaut). Un clic sur une annexe en 3D l’active. Le **Plan 2D** (`Plan2DModal.tsx`) édite `furniture`, `freePanels` et la position des annexes depuis une vue de dessus, avec sélection multiple (Maj/Ctrl + clic et cadre de sélection au clic-glissé), réglages groupés des tables, générateur de grille ciblé sur la pièce principale ou une annexe (forme des tables et chaises réglées avant génération) ; les espaces secondaires s’y déplacent à la souris et aux flèches. Les côtés de polygone se règlent au clavier dans `geometry/polygonSides.ts`.
+- `SpaceProject.brand?: BrandPalette` (`colors: [principale, secondaire, fond, accent]`, `applyToNew`) et `SpaceProject.layers?: LayerStates` (`Record<LayerId, { visible, locked }>`, `LayerId = mobilier | scene | decor | circulation | stand`) ; assainis par `sanitizeBrand` / `sanitizeLayers` dans `normalizeSpaceProject`. `SpaceZone`, `SafetyMarker`, `PlanBackground` complètent les données du plan.
+- `PanelVisual` : `fit` (`contain | cover | fill`), `offsetX/Y` (fraction ±0,5), `scale` (0,5 → 3), `rotation` (radians ±π), `alphaMode` (`substrate | cutout`) ; `sanitizeVisualFrame` borne et `computeVisualDraw` calcule le rectangle dessiné.
 - `FurnitureItem` : `kind`, `x/z/rotation/width/depth/height`, `color`, `accent`, et options selon le type : `tableShape`, `chairs`, `levels`, `variant`, `pailloteShape: round|square|rect`, `decorStyle`, `decorAssetId`, `brandMode/brandText/brandAssetId`, `faceBrands[4]`, `posts`.
 
 ---
@@ -165,6 +170,8 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 | Guirlande | portée 0,8 → 16 m, flèche 0,05 → 1,5 m, accroche 0,4 → 10 m |
 | Kakémono / logo suspendu | 0,3 → 4,5 m / 0,4 → 10 m de large ; élévation bannière ≤ 6 m |
 | Brouillons / export | undo 60 pas, assets 2048 px, artboard WebM 960 px |
+| Cadrage des visuels | zoom 0,5 → 3, décalages ±50 %, rotation ±180°, fond perdu +12 % |
+| Modèles / presse-papiers / versions | 40 modèles, 200 éléments copiés, 12 versions par projet, 5 calques |
 
 ---
 
@@ -197,6 +204,14 @@ npm run build           # build production Vite
 - `tests/planBackground.test.ts` : ajustement du fond de plan dans l'espace, calage par deux points (A fixe).
 - `tests/planExport.test.ts` : planche A3 (échelle normalisée, cartouche, légende, cotes), SVG autonome, DXF R12 en millimètres réels.
 - `tests/pdfWriter.test.ts` : structure PDF 1.4 (image DCTDecode, métadonnées latin1, table xref pointant chaque objet).
+- `tests/layers.test.ts` : calques du catalogue (famille → calque), fusion des drapeaux visible / verrouillé, panneaux libres, bascule, compteurs, assainissement.
+- `tests/brand.test.ts` : charte de marque (nettoyage de palette, application à un meuble ou une liste, teinte des nouveaux éléments).
+- `tests/visualTransform.test.ts` : cadrage des visuels (contenir / couvrir / remplir, zoom, décalages, rotation, bornes, fond perdu, retouches).
+- `tests/templates.test.ts` : modèles d'aménagement (extraction relative au centre, encombrement, instanciation bornée, stockage, plafond).
+- `tests/clipboard.test.ts` : presse-papiers entre projets (copie multi-types, stockage, collage décalé / borné, fusion des assets).
+- `tests/versions.test.ts` : versions nommées (aperçu, copie profonde, plafond 12, renommage, suppression, restauration, repli quota).
+
+QA navigateur effectuée pour la phase 3 : calques (Déco masqué → plante absente de la 3D, du plan 2D et du SVG exporté ; Mobilier verrouillé → glissé, flèche et suppression neutralisés avec notice), charte de marque (#1e3a8a / #f5a623 → banc ajouté teinté, option « nouveaux éléments » mémorisée), édition des visuels (import PNG 640 × 320, zoom 180 %, rotation 45°, cadrage +25 %, fond perdu 1,12, réinitialiser ; panneau mural zoom 150 % visible en 3D), modèles et presse-papiers entre deux projets (modèle « Banc seul » enregistré puis inséré, presse-papiers « Espace Phase 3 » collé dans « Espace Récepteur »), versions (« Avant essai » avec aperçu JPEG 4,7 Ko, restaurée après ajout d'un banc, supprimée), audits 1440 / 390 : 0 débordement.
 
 QA navigateur effectuée : tableaux de bord Espace et Print (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeurs (polygone + déco + paillote, header projet, statut cloud ; Print avec nom/client), aperçu client, et scénarios « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets Espace **et** Print + visuels restaurés depuis Firestore).
 

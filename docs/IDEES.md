@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : lot O (phase 2 terminée : cotes et mesures, zones nommées, flux et sécurité, répétition/miroir, fond de plan calé, export PDF/SVG/DXF, alignement 2D).
+Dernière mise à jour : phase 3 terminée (modèles d'aménagement, charte de marque, édition des visuels, versions nommées, copier/coller entre projets, calques). Les idées notées en cours de route sont versées dans les phases 9 à 12, planifiées à la suite des phases 4 à 8.
 
 ---
 
@@ -29,12 +29,12 @@ Dernière mise à jour : lot O (phase 2 terminée : cotes et mesures, zones nomm
 - [x] 2.7 **Alignement et répartition en 2D** : mêmes règles que la 3D (Gauche / Centre / Droite, Avant / Milieu / Arrière, En largeur X / En profondeur Z dès 3 éléments) dans le volet du plan, avec icônes ; calcul partagé `src/space/align.ts`.
 
 ### Phase 3 : modèles, marque et réutilisation
-- [ ] 3.1 **Groupes et modèles d'aménagement** réutilisables d'un projet à l'autre.
-- [ ] 3.2 **Charte de marque** : palette de couleurs appliquée d'un clic aux nouveaux éléments.
-- [ ] 3.3 **Édition des visuels** : recadrage, rotation, fond transparent, contenir / couvrir, fond perdu.
-- [ ] 3.4 **Historique de versions** nommées avec aperçu et restauration.
-- [ ] 3.5 **Duplication entre projets** (objet, sélection ou scène entière).
-- [ ] 3.6 **Calques** (mobilier, déco, sol, structure) avec visibilité et verrouillage, synchronisés avec le Plan 2D.
+- [x] 3.1 **Modèles d'aménagement réutilisables** : extraction de la sélection (meubles, panneaux libres, zones) en coordonnées relatives au centre avec encombrement, enregistrement local (40 max, nom éditable), insertion au centre de la pièce courante bornée à l'enceinte, suppression (`src/space/templates.ts`, 5 tests).
+- [x] 3.2 **Charte de marque** : palette à quatre rôles (Principale, Secondaire, Fond, Accent), application à la sélection ou à tout l'espace (couleur + accent des meubles), option « teinter automatiquement les nouveaux éléments » branchée sur la bibliothèque, la palette ⌘K, le dépôt 3D et la grille du Plan 2D, compteur d'éléments aux couleurs de la charte (`src/space/brand.ts`, 3 tests).
+- [x] 3.3 **Édition des visuels** : contenir / couvrir / remplir, fond perdu (couvrir + 12 %), zoom 50–300 %, cadrage horizontal et vertical ±50 %, rotation ±180°, transparence Impression / Découpe, « Réinitialiser » ; composant `VisualAdjust` partagé par les panneaux muraux et les panneaux libres (faces intérieure et extérieure), textures 3D recadrées et rotatées (`src/space/visualTransform.ts`, 4 tests).
+- [x] 3.4 **Historique de versions nommées** : nom, aperçu miniature 3D en JPEG (320 px, repli sans aperçu si quota), date lisible, 12 versions par projet, restauration avec confirmation qui conserve l'identifiant et le lien de partage, renommage, suppression (`src/space/versions.ts`, `versionPreview.ts`, 5 tests).
+- [x] 3.5 **Duplication entre projets** : copier la sélection multi-types avec ses métadonnées d'assets, coller dans un autre projet (centré dans l'espace, borné, assets fusionnés sans doublon, 200 éléments max), vider le presse-papiers (`src/space/clipboard.ts`, 4 tests) ; scène entière et collage à l'emplacement du clic en phase 11.
+- [x] 3.6 **Calques** (Mobilier, Scène, Déco, Sol, Stand) : visibilité et verrouillage par calque, compteurs, fusion avec les drapeaux des éléments ; synchronisés avec le Plan 2D (rendu, marquee, mesures, export PDF / SVG / DXF) et la 3D (glissé, flèches, Suppr) (`src/space/layers.ts`, 7 tests).
 
 ### Phase 4 : Print (livret 3D)
 - [ ] 4.1 **Gabarits et modèles de pages** réutilisables.
@@ -82,9 +82,43 @@ Dernière mise à jour : lot O (phase 2 terminée : cotes et mesures, zones nomm
 - [ ] 8.2 **Packs de contenus premium** achetés à l'acte.
 - [ ] 8.3 **Tableau de bord des liens clients** (visites, dernière ouverture, temps passé).
 
----
+### Phase 9 : finitions de la palette, de la bibliothèque et de l'alignement (idées notées en cours de route)
+- [ ] 9.1 **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F) ; garder la palette ouverte avec Maj + Entrée ; récents en tête ; compteur de résultats dans le champ ; surlignage du terme trouvé.
+- [ ] 9.2 **Alignement** : option « Aligner sur le dernier sélectionné » (objet de référence) ; répartition avec intervalles d'air égaux (bords) en plus des centres ; toast de confirmation ; barre compacte sur mobile.
+- [ ] 9.3 **Aimant** : repère visuel discret au sol quand l'accrochage agit ; accrochage aux bords des autres objets (aligner deux meubles) ; aimant partagé avec le Plan 2D.
+- [ ] 9.4 **Bibliothèque** : « Derniers ajouts » en tête ; bouton « ajouter un autre du même type » sur la carte de sélection ; bouton « effacer » et suggestion cliquable dans l'état vide ; réordonner les favoris, purger un récent, favoris par famille.
+- [ ] 9.5 **Groupes** : nommer un groupe (étiquette visible), le déplacer en 2D, le supprimer en gardant ses éléments ; verrouiller un groupe nommé.
+- [ ] 9.6 **Sélection par rectangle** : soustraction avec Alt ; prendre en compte les éléments dont le centre est hors rectangle mais la surface dedans.
+- [ ] 9.7 **Glisser-déposer** : aperçu fantôme sous le curseur pendant le glissé ; dépôt hors enceinte recentré proprement.
 
-## 9. Idées notées en cours de route (lot J)
+### Phase 10 : Plan 2D, cotes et sécurité (suite)
+- [ ] 10.1 **Mini-palette d'ajout dans le Plan 2D** (le glisser depuis la bibliothèque est impossible en plein écran).
+- [ ] 10.2 **Zones** : marquage au sol des zones dans la scène 3D, rotation des zones, aimant de zone (bord à bord avec les murs), zones importables depuis un modèle.
+- [ ] 10.3 **Cotes** : distance entre deux éléments sélectionnés, cotes déplaçables, choix de l'unité (m / cm / ft), diagonales.
+- [ ] 10.4 **Sécurité** : enseigne « Sortie » 3D au-dessus des issues repérées, fiche sécurité exportée à part, ratio m²/personne réglable (0,5 debout serré à 2 confortable).
+- [ ] 10.5 **Flux** : ajouter et glisser les étapes directement dans le Plan 2D ; alerte quand le flux traverse un meuble.
+- [ ] 10.6 **Répétition** : borner les copies à l'enceinte, grille N × M depuis la sélection, mémoriser les derniers réglages.
+- [ ] 10.7 **Fond de plan** : import PDF, calage avec rotation automatique (A→B à l'horizontale), stockage hors brouillon, inclusion optionnelle dans l'export.
+- [ ] 10.8 **Export du plan** : couleurs réelles des éléments sur la planche, cartouche personnalisable avec logo client, export PNG, note « échelle exacte à 100 % ».
+- [ ] 10.9 **Plan 2D mobile** : regrouper Cotes / Flux / Zones dans un menu « Affichage » sous 640 px.
+- [ ] 10.10 **Performances** : distances calculées uniquement pour les éléments proches pendant les glissés.
+
+### Phase 11 : modèles, marque, visuels et calques (suite de la phase 3)
+- [ ] 11.1 **Modèles** : vignette d'aperçu dans la liste, renommage, export / import d'un modèle en fichier, inclusion du parcours, de l'ambiance et des vues enregistrées.
+- [ ] 11.2 **Charte de marque** : logo et typographies par espace, palette appliquée aux panneaux libres et kakémonos, contrôle de contraste, palette par vue.
+- [ ] 11.3 **Visuels** : recadrage à la souris sur l'aperçu (poignées), copier le cadrage d'une face à l'autre, fond perdu réglable (valeur libre), détourage alpha automatique.
+- [ ] 11.4 **Versions** : comparaison avant / après, verrouiller une version, export du projet en fichier `.mockz` (sauvegarde et transfert), conservation des assets restaurés.
+- [ ] 11.5 **Calques** : renommer, réordonner, ajouter un calque libre, « tout afficher / tout verrouiller », règles d'affichage (masquer les figurants à l'export).
+- [ ] 11.6 **Duplication** : scène entière entre projets, collage à l'emplacement du clic, aperçu avant collage.
+
+### Phase 12 : robustesse et finitions
+- [ ] 12.1 **Raccourcis** : ⌘S enregistre une version, ⌘⇧V colle la sélection, V compare la version courante ; aide clavier mise à jour (calques, versions, copier / coller).
+- [ ] 12.2 **Version automatique** : sauvegarde de secours créée avant chaque restauration de version ou import.
+- [ ] 12.3 **Purge** : versions et presse-papiers orphelins, modèles inutilisés, rappel de l'espace occupé dans Réglages.
+- [ ] 12.4 **Note d'usage** : encart discret la première fois qu'on ouvre Calques, Charte, Réutiliser et Versions.
+
+---
+## 9. Idées notées en cours de route (versées dans les phases 9 à 12)
 
 - **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F).
 - **Palette** : garder la palette ouverte avec un modificateur (Maj + Entrée) pour enchaîner plusieurs ajouts ; récents en tête de liste ; compteur de résultats dans le champ.
@@ -110,6 +144,13 @@ Dernière mise à jour : lot O (phase 2 terminée : cotes et mesures, zones nomm
 - **Export** : couleurs réelles des éléments sur la planche, cartouche personnalisable (logo client), export PNG, note d'impression « échelle exacte à 100 % ».
 - **Plan 2D mobile** : regrouper Cotes / Flux / Zones dans un menu « Affichage » sous 640 px (la barre passe à 3 lignes).
 - **Performances** : les mesures utilisent `useDeferredValue` pendant les glissés ; à terme, calculer les distances uniquement pour les éléments proches.
+- **Modèles** (phase 3) : vignette d'aperçu, renommage, export / import en fichier, inclure ambiance / parcours / vues.
+- **Charte** (phase 3) : logo et typographies, application aux panneaux libres et kakémonos, contrôle de contraste, palette par vue.
+- **Visuels** (phase 3) : recadrage à la souris sur l'aperçu, copier le cadrage d'une face à l'autre, fond perdu réglable, détourage alpha automatique.
+- **Versions** (phase 3) : comparaison avant / après, verrouiller une version, export `.mockz`, ⌘S.
+- **Calques** (phase 3) : renommer, réordonner, calque libre, tout afficher / tout verrouiller, masquer les figurants à l'export.
+- **Copier / coller** (phase 3) : scène entière, collage à l'emplacement du clic, aperçu avant collage, ⌘⇧V.
+- **Robustesse** (phase 3) : version automatique avant restauration, purge des versions / modèles / presse-papiers orphelins, espace occupé visible dans Réglages.
 
 ---
 
@@ -125,3 +166,5 @@ Dernière mise à jour : lot O (phase 2 terminée : cotes et mesures, zones nomm
 - `Plan2DModal` garde ses propres listes (mobilier, panneaux, annexes, zones, sécurité, fond) et les réécrit au projet via `mutateProject` à chaque commit ; `normalizeSpaceProject` conserve ces champs (spread) et `planData.ts` les assainit (bornes, couleurs, data URL d'image uniquement). Le fond de plan n'entre pas dans le snapshot client.
 - Export : `buildPlanSheet` produit une planche A3 paysage en millimètres (échelle normalisée 1:2 à 1:500 choisie pour tenir dans 268 × 254 mm), `sheetToSvg` la sérialise (cotes, zones, légende, cartouche, échelle graphique, clip du cadre de plan), `buildPlanDxf` sort un DXF R12 en millimètres réels avec calques. Le PDF est un raster JPEG 3508 × 2480 (A4 300 dpi) écrit par `pdfWriter.ts` (objets, image DCTDecode, xref exacte).
 - Contrôles navigateur du lot O : cotes 6,00 m / 4,00 m sur les quatre murs ; mesures 24,0 m² / 19,4 m² libre / 16 places / effectif 12 ; zone Accueil ajoutée, glissée à (−0,75 ; 0,50), renommée « Accueil & billetterie », recolorée ; 3 repères posés (EX, PS, IS) et contrôles mis à jour (2 alertes, 1 à vérifier, 3 OK) ; répétition ligne 5 → 9, cercle → 13 (positions 0/±1,5 m), miroir → 14 ; fond 800 × 600 importé (5,01 × 3,76 m), calé par 2 points : 2,00 m mesurés → 5,00 m réels (×2,50, largeur 12,52 m, A fixe) ; exports téléchargés : PDF 335 Ko (%PDF-1.4, 300 dpi), SVG 18,8 Ko (aucun NaN), DXF 8,2 Ko (3 sections, EOF) ; audit 1440 / 1024 / 390 / 360 : 0 débordement, 0 texte coupé.
+- Phase 3 : les modules sont purs et testés séparément (`layers.ts`, `brand.ts`, `visualTransform.ts`, `templates.ts`, `clipboard.ts`, `versions.ts`). Les calques sont fusionnés avec les drapeaux des éléments (`hidden` / `locked`) au moment d'alimenter la 3D (`SpaceStudio`) et le Plan 2D (`visibleFurniture`, `visibleFreePanels`) : le reste du code n'a pas changé de contrat. Les versions sont stockées par projet (`mockz-space-versions-<id>`, 12 max, aperçu JPEG 320 px retiré si le quota est dépassé) ; les modèles (`mockz-space-templates-v1`) et le presse-papiers (`mockz-space-clipboard-v1`) sont locaux au navigateur. `normalizeSpaceProject` assainit désormais aussi `brand`, `layers`, `zones`, `safety` et `planBackground`.
+- Contrôles navigateur du lot T : calques (Déco masqué → plante absente du plan 2D et du SVG ; Mobilier verrouillé → glissé, flèche et suppression neutralisés), charte (#1e3a8a / #f5a623 → banc teinté, option « nouveaux » mémorisée), visuels (import 640 × 320, zoom 180 %, rotation 45°, cadrage +25 %, fond perdu 1,12, réinitialiser ; panneau mural zoom 150 % visible en 3D), modèles et presse-papiers entre deux projets (banc copié puis collé ; modèle réinséré), versions (aperçu JPEG 4,7 Ko, restauration 8 → 7 meubles, suppression) ; audit 1440 / 390 : 0 débordement, 0 texte coupé.

@@ -69,6 +69,7 @@ import { NumberField, fmtNumber } from './NumberField';
 import { CHECKER_STYLE, getWallLabel, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import { VisualAdjust } from './VisualAdjust';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
 
@@ -1191,90 +1192,16 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                     </div>
 
                     {activeVisual && (
-                      <>
-                        <div className="mt-3">
-                          <span className="text-[10px] font-semibold text-dark-400">
-                            Ajustement
-                          </span>
-                          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                            {(
-                              [
-                                ['contain', 'Contenir'],
-                                ['cover', 'Couvrir'],
-                                ['fill', 'Remplir']
-                              ] as const
-                            ).map(([fit, label]) => (
-                              <button
-                                key={fit}
-                                type="button"
-                                onClick={() =>
-                                  patchFaceVisual((v) => (v ? { ...v, fit } : v))
-                                }
-                                aria-pressed={activeVisual.fit === fit}
-                                className={chipClass(activeVisual.fit === fit)}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="mt-3">
-                          <span className="text-[10px] font-semibold text-dark-400">
-                            Transparence
-                          </span>
-                          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                            {(
-                              [
-                                [
-                                  'substrate',
-                                  'Impression',
-                                  'Le transparent laisse voir le support.'
-                                ],
-                                [
-                                  'cutout',
-                                  'Découpe',
-                                  'Silhouette découpée : on voit à travers.'
-                                ]
-                              ] as const
-                            ).map(([mode, label, hint]) => (
-                              <button
-                                key={mode}
-                                type="button"
-                                onClick={() =>
-                                  patchFaceVisual((v) =>
-                                    v ? { ...v, alphaMode: mode } : v
-                                  )
-                                }
-                                aria-pressed={activeVisual.alphaMode === mode}
-                                className={`rounded-xl border px-2.5 py-2 text-left transition-colors ${
-                                  activeVisual.alphaMode === mode
-                                    ? 'border-gold-400/60 bg-gold-400/10'
-                                    : 'border-dark-700/70 bg-dark-950/50 hover:border-dark-500'
-                                }`}
-                              >
-                                <span
-                                  className={`block text-[10px] font-bold ${
-                                    activeVisual.alphaMode === mode
-                                      ? 'text-gold-400'
-                                      : 'text-dark-200'
-                                  }`}
-                                >
-                                  {label}
-                                </span>
-                                <span className="mt-0.5 block text-[10px] leading-snug text-dark-400">
-                                  {hint}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                          {activeAsset?.hasAlpha && (
-                            <p className="mt-1.5 text-[10px] text-gold-400/80">
-                              Ce visuel contient de la transparence (PNG/SVG alpha).
-                            </p>
-                          )}
-                        </div>
-                      </>
+                      <div className="mt-3">
+                        <VisualAdjust
+                          visual={activeVisual}
+                          onChange={(patch) =>
+                            patchFaceVisual((v) => (v ? { ...v, ...patch } : v))
+                          }
+                          showAlpha
+                          hasAlpha={activeAsset?.hasAlpha}
+                        />
+                      </div>
                     )}
                   </Collapsible>
                 )}

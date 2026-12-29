@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Armchair,
   Bike,
+  BookmarkPlus,
   Box,
   Columns3,
   Copy,
@@ -15,6 +16,7 @@ import {
   GalleryVerticalEnd,
   Goal,
   Grid3x3,
+  History,
   Image as ImageIcon,
   Lamp,
   Layers,
@@ -52,6 +54,7 @@ import {
 import {
   AssetMeta,
   BrandMode,
+  BrandPalette,
   CarpetShape,
   FreePanelItem,
   FurnitureItem,
@@ -64,7 +67,8 @@ import {
   TableShape,
   FigureVariant,
   ArcheStyle,
-  ArcheTop
+  ArcheTop,
+  LayerId
 } from '../types';
 import {
   createFreePanelItem,
@@ -120,6 +124,55 @@ import {
 } from '../libraryPrefs';
 import { CHECKER_STYLE } from './uiStyles';
 import { makeId } from '../utils/format';
+import { LAYERS, getLayerState, layerCounts, toggleLayerFlag } from '../layers';
+import {
+  BRAND_SLOT_LABELS,
+  HEX_RE,
+  applyBrandToList,
+  applyBrandToItem,
+  brandNewFurniture,
+  countBranded,
+  sanitizeBrand
+} from '../brand';
+import {
+  addTemplate,
+  extractTemplate,
+  instantiateTemplate,
+  loadTemplates,
+  removeTemplate,
+  type SpaceTemplate
+} from '../templates';
+import {
+  buildClipboard,
+  clipboardSummary,
+  clearClipboard,
+  pasteIntoProject,
+  readClipboard,
+  writeClipboard,
+  type ClipboardPayload
+} from '../clipboard';
+import {
+  deleteVersion,
+  getVersion,
+  listVersions,
+  restoreProjectFromVersion,
+  saveVersion,
+  type SpaceVersionSummary
+} from '../versions';
+import { makeVersionPreview } from '../versionPreview';
+import { getRoomBounds, resolveVenue } from '../geometry/room';
+import { VisualAdjust } from './VisualAdjust';
+import { ConfirmDialog } from './ConfirmDialog';
+
+/** Date lisible d'une version : 29/12/2026 · 14:32. */
+function formatVersionDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} · ${p2(d.getHours())}:${p2(
+    d.getMinutes()
+  )}`;
+}
 
 export interface SelectedElement {
   type: 'furniture' | 'freePanel';
@@ -303,15 +356,39 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [planOpen, setPlanOpen] = useState(false);
   const [pillarFace, setPillarFace] = useState(0);
   const [openSection, setOpenSection] = useState<
-    'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | null
+    | 'library'
+    | 'placed'
+    | 'opts'
+    | 'dims'
+    | 'colors'
+    | 'free-look'
+    | 'layers'
+    | 'brand'
+    | 'reuse'
+    | 'versions'
+    | null
   >('library');
   const [libQuery, setLibQuery] = useState('');
   const [libFamily, setLibFamily] = useState<string>('all');
   const [favorites, setFavorites] = useState<string[]>(() => getFavoriteKinds());
   const [recents, setRecents] = useState<string[]>(() => getRecentKinds());
   const toggleSection = (
-    id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look'
+    id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | 'layers' | 'brand' | 'reuse' | 'versions'
   ) => setOpenSection((prev) => (prev === id ? null : id));
+
+  // Phase 3 : visuels, modèles, presse-papiers, versions.
+  const [freeVisualFace, setFreeVisualFace] = useState<'inner' | 'outer'>('inner');
+  const [templates, setTemplates] = useState<SpaceTemplate[]>(() => loadTemplates());
+  const [templateName, setTemplateName] = useState('');
+  const [clipboard, setClipboard] = useState<ClipboardPayload | null>(() => readClipboard());
+  const [reuseNotice, setReuseNotice] = useState('');
+  const [versions, setVersions] = useState<SpaceVersionSummary[]>(() =>
+    listVersions(project.id)
+  );
+  const [versionName, setVersionName] = useState('');
+  const [versionBusy, setVersionBusy] = useState(false);
+  const [versionNotice, setVersionNotice] = useState('');
+  const [restoreTarget, setRestoreTarget] = useState<SpaceVersionSummary | null>(null);
 
   const furniture = useMemo(() => project.furniture ?? [], [project.furniture]);
   const freePanels = useMemo(() => project.freePanels ?? [], [project.freePanels]);
@@ -428,6 +505,173 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     setOpenSection(hasOpts ? 'opts' : 'dims');
   }, [selectionKey]);
 
+  // ── Calques du catalogue ────────────────────────────────
+  const layers = project.layers;
+  const toggleLayer = (id: LayerId, flag: 'visible' | 'locked') => {
+    mutateProject((prev) => ({ ...prev, layers: toggleLayerFlag(prev.layers, id, flag) }));
+  };
+  const layerStats = layerCounts(project);
+
+  // ── Charte de marque ────────────────────────────────────
+  const brand = useMemo(() => sanitizeBrand(project.brand), [project.brand]);
+  const updateBrand = (patch: Partial<BrandPalette>) => {
+    mutateProject((prev) => ({ ...prev, brand: { ...sanitizeBrand(prev.brand), ...patch } }));
+  };
+  const setBrandColor = (index: number, hex: string) => {
+    if (!HEX_RE.test(hex)) return;
+    const colors = [...brand.colors] as BrandPalette['colors'];
+    colors[index] = hex.toLowerCase();
+    updateBrand({ colors });
+  };
+  const applyBrandToSelection = () => {
+    const ids = new Set(selectedFurnitureItems.map((f) => f.id));
+    if (ids.size === 0) return;
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) =>
+        ids.has(f.id) ? applyBrandToItem(f, brand) : f
+      )
+    }));
+  };
+  const applyBrandToAll = () => {
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: applyBrandToList(prev.furniture ?? [], brand)
+    }));
+  };
+  const brandedCount = countBranded(furniture, brand);
+
+  // ── Modèles d'aménagement & presse-papiers entre projets ──
+  const selectedFurnitureIds = selectedFurnitureItems.map((f) => f.id);
+  const selectedFreeIds = selectedFreeItems.map((f) => f.id);
+
+  const saveSelectionAsTemplate = () => {
+    const tpl = extractTemplate(templateName || 'Modèle', project, {
+      furnitureIds: selectedFurnitureIds,
+      freePanelIds: selectedFreeIds
+    });
+    if (!tpl) {
+      setReuseNotice('Sélectionnez d’abord des éléments à enregistrer.');
+      return;
+    }
+    setTemplates(addTemplate(tpl));
+    setTemplateName('');
+    setReuseNotice(
+      `Modèle « ${tpl.name} » enregistré (${tpl.entries.length} élément${
+        tpl.entries.length > 1 ? 's' : ''
+      }).`
+    );
+  };
+
+  const deleteSavedTemplate = (id: string) => {
+    setTemplates(removeTemplate(id));
+    setReuseNotice('Modèle supprimé.');
+  };
+
+  const insertTemplate = (tpl: SpaceTemplate) => {
+    const rv = resolveVenue(project.venue);
+    const b = getRoomBounds(rv);
+    const inst = instantiateTemplate(tpl, {
+      center: { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 },
+      clamp: (x, z, w, d) => ({
+        x: Math.max(b.minX + w / 2, Math.min(b.maxX - w / 2, x)),
+        z: Math.max(b.minZ + d / 2, Math.min(b.maxZ - d / 2, z))
+      })
+    });
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: [...(prev.furniture ?? []), ...inst.furniture],
+      freePanels: [...(prev.freePanels ?? []), ...inst.freePanels],
+      zones: [...(prev.zones ?? []), ...inst.zones]
+    }));
+    const n = inst.furniture.length + inst.freePanels.length + inst.zones.length;
+    setReuseNotice(
+      `Modèle « ${tpl.name} » inséré : ${n} élément${n > 1 ? 's' : ''}.`
+    );
+  };
+
+  const copySelection = () => {
+    const payload = buildClipboard(project, {
+      furnitureIds: selectedFurnitureIds,
+      freePanelIds: selectedFreeIds
+    });
+    if (!payload) {
+      setReuseNotice('Sélectionnez un élément à copier.');
+      return;
+    }
+    writeClipboard(payload);
+    setClipboard(payload);
+    setReuseNotice(`Copié : ${clipboardSummary(payload)}.`);
+  };
+
+  const pasteClipboardIntoProject = () => {
+    if (!clipboard) return;
+    const rv = resolveVenue(project.venue);
+    const b = getRoomBounds(rv);
+    const res = pasteIntoProject(project, clipboard, {
+      x: (b.minX + b.maxX) / 2,
+      z: (b.minZ + b.maxZ) / 2
+    });
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: [...(prev.furniture ?? []), ...res.furniture],
+      freePanels: [...(prev.freePanels ?? []), ...res.freePanels],
+      zones: [...(prev.zones ?? []), ...res.zones],
+      assets: res.assets
+    }));
+    setReuseNotice(
+      `Collé : ${res.added} élément${res.added > 1 ? 's' : ''} de « ${clipboard.sourceName} ».`
+    );
+  };
+
+  const forgetClipboard = () => {
+    clearClipboard();
+    setClipboard(null);
+    setReuseNotice('Presse-papiers vidé.');
+  };
+
+  // ── Versions nommées ────────────────────────────────────
+  const saveNamedVersion = async () => {
+    if (versionBusy) return;
+    setVersionBusy(true);
+    try {
+      const preview = await makeVersionPreview(project);
+      saveVersion(project, versionName, preview);
+      setVersions(listVersions(project.id));
+      setVersionName('');
+      setVersionNotice(
+        preview
+          ? 'Version enregistrée avec aperçu.'
+          : 'Version enregistrée (aperçu indisponible sur cet appareil).'
+      );
+    } catch {
+      setVersionNotice('Enregistrement impossible : stockage plein ou indisponible.');
+    } finally {
+      setVersionBusy(false);
+    }
+  };
+
+  const removeNamedVersion = (id: string) => {
+    deleteVersion(project.id, id);
+    setVersions(listVersions(project.id));
+    setVersionNotice('Version supprimée.');
+  };
+
+  const restoreNamedVersion = () => {
+    if (!restoreTarget) return;
+    const version = getVersion(project.id, restoreTarget.id);
+    setRestoreTarget(null);
+    if (!version) {
+      setVersionNotice('Version introuvable.');
+      return;
+    }
+    mutateProject((prev) => restoreProjectFromVersion(prev, version));
+    onSelectElement(null);
+    setVersionNotice(
+      `Version « ${version.name} » restaurée. ⌘Z permet de revenir à l’état précédent.`
+    );
+  };
+
   const addFurniture = (kind: FurnitureKind) => {
     const id = makeId('fur');
     const spec = FURNITURE_SPECS[kind];
@@ -445,7 +689,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       x = spot.x;
       z = spot.z;
     }
-    const item = createFurnitureItem(kind, id, x, z, rotation);
+    const item = brandNewFurniture(project, createFurnitureItem(kind, id, x, z, rotation));
     mutateProject((prev) => ({
       ...prev,
       furniture: [...(prev.furniture ?? []), item]
@@ -2654,10 +2898,430 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 );
               })}
             </div>
+
+            {/* Cadrage des visuels (recadrage, zoom, rotation, transparence) */}
+            {(selectedFree.visual || selectedFree.outerVisual) && (
+              <div className="space-y-2 rounded-xl border border-dark-800 bg-dark-950/40 p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold text-dark-200">
+                    Cadrage du visuel
+                  </span>
+                  <div className="flex gap-1" role="group" aria-label="Face à cadrer">
+                    {(['inner', 'outer'] as const).map((face) => {
+                      const available = !!(
+                        face === 'inner' ? selectedFree.visual : selectedFree.outerVisual
+                      );
+                      const active = freeVisualFace === face;
+                      return (
+                        <button
+                          key={face}
+                          type="button"
+                          disabled={!available}
+                          aria-pressed={active}
+                          onClick={() => setFreeVisualFace(face)}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                            active
+                              ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
+                              : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                          } disabled:opacity-30`}
+                        >
+                          {face === 'inner' ? 'Intérieur' : 'Extérieur'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {(() => {
+                  const face =
+                    freeVisualFace === 'inner'
+                      ? selectedFree.visual
+                        ? 'inner'
+                        : 'outer'
+                      : selectedFree.outerVisual
+                        ? 'outer'
+                        : 'inner';
+                  const v = face === 'inner' ? selectedFree.visual : selectedFree.outerVisual;
+                  if (!v) return null;
+                  const asset = project.assets?.find((a) => a.id === v.assetId);
+                  return (
+                    <VisualAdjust
+                      visual={v}
+                      showAlpha
+                      hasAlpha={asset?.hasAlpha}
+                      onChange={(patch) => {
+                        const next = { ...v, ...patch };
+                        if (face === 'inner') updateFree(selectedFree.id, { visual: next });
+                        else updateFree(selectedFree.id, { outerVisual: next });
+                      }}
+                    />
+                  );
+                })()}
+              </div>
+            )}
             </div>
           </Collapsible>
           </>
         )}
+
+        {/* Calques */}
+        <Collapsible
+          title="Calques"
+          summary={
+            LAYERS.some((l) => !getLayerState(layers, l.id).visible)
+              ? `${LAYERS.filter((l) => !getLayerState(layers, l.id).visible).length} masqué(s) · ${LAYERS.filter((l) => getLayerState(layers, l.id).locked).length} verrouillé(s)`
+              : '5 calques visibles et déverrouillés'
+          }
+          open={openSection === 'layers'}
+          onToggle={() => toggleSection('layers')}
+        >
+          <p className="mb-1 text-[10px] leading-relaxed text-dark-400">
+            Un œil fermé retire toute la famille de la vue 3D et du plan 2D ; un cadenas fermé
+            empêche de la déplacer ou de la supprimer.
+          </p>
+          <div className="space-y-1">
+            {LAYERS.map((layer) => {
+              const st = getLayerState(layers, layer.id);
+              const count = layerStats[layer.id];
+              return (
+                <div
+                  key={layer.id}
+                  title={layer.hint}
+                  className={`flex items-center gap-1 rounded-lg border border-dark-800 pr-1 transition-colors ${
+                    st.visible ? 'bg-dark-950/50' : 'bg-dark-950/30 opacity-70'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1 px-2.5 py-1.5">
+                    <span className="block truncate text-[10px] font-semibold text-dark-200">
+                      {layer.label}
+                    </span>
+                    <span className="block font-mono text-[10px] text-dark-400">
+                      {count} élément{count > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={
+                      st.visible
+                        ? `Masquer le calque ${layer.label}`
+                        : `Afficher le calque ${layer.label}`
+                    }
+                    aria-pressed={!st.visible}
+                    title={st.visible ? 'Masquer ce calque' : 'Afficher ce calque'}
+                    onClick={() => toggleLayer(layer.id, 'visible')}
+                    className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                  >
+                    {st.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={
+                      st.locked
+                        ? `Déverrouiller le calque ${layer.label}`
+                        : `Verrouiller le calque ${layer.label}`
+                    }
+                    aria-pressed={st.locked}
+                    title={st.locked ? 'Déverrouiller ce calque' : 'Verrouiller ce calque'}
+                    onClick={() => toggleLayer(layer.id, 'locked')}
+                    className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-dark-800 hover:text-dark-100 ${
+                      st.locked ? 'text-gold-400' : 'text-dark-400'
+                    }`}
+                  >
+                    {st.locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </Collapsible>
+
+        {/* Charte de marque */}
+        <Collapsible
+          title="Charte de marque"
+          summary={
+            brand.applyToNew
+              ? `${brand.colors[0]} · ${brand.colors[1]} · nouveaux teintés`
+              : `${brand.colors[0]} · ${brand.colors[1]}`
+          }
+          open={openSection === 'brand'}
+          onToggle={() => toggleSection('brand')}
+        >
+          <p className="text-[10px] leading-relaxed text-dark-400">
+            Palette de la marque : la principale et la secondaire remplacent la couleur et
+            l’accent des meubles. Le fond et l’accent complètent la palette.
+          </p>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {BRAND_SLOT_LABELS.map((slot, i) => (
+              <ColorField
+                key={slot}
+                label={slot}
+                value={brand.colors[i]}
+                onChange={(hex) => setBrandColor(i, hex)}
+              />
+            ))}
+          </div>
+          <label className="mt-1 flex items-center gap-2 text-[10px] text-dark-300">
+            <input
+              type="checkbox"
+              checked={brand.applyToNew}
+              onChange={(e) => updateBrand({ applyToNew: e.target.checked })}
+              className="h-3.5 w-3.5 accent-gold-400"
+            />
+            <span>Teinter automatiquement les nouveaux éléments</span>
+          </label>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={applyBrandToSelection}
+              disabled={selectedFurnitureItems.length === 0}
+              className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2.5 py-1.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-35"
+            >
+              Appliquer à la sélection
+            </button>
+            <button
+              type="button"
+              onClick={applyBrandToAll}
+              disabled={furniture.length === 0}
+              className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-35"
+            >
+              Appliquer à tout l’espace
+            </button>
+          </div>
+          <p className="mt-1 font-mono text-[10px] text-dark-400">
+            {brandedCount} / {furniture.length} meuble{furniture.length > 1 ? 's' : ''} aux
+            couleurs de la charte
+          </p>
+        </Collapsible>
+
+        {/* Réutiliser : copier/coller entre projets + modèles */}
+        <Collapsible
+          title="Réutiliser"
+          summary={
+            clipboard
+              ? `Presse-papiers : ${clipboard.items.length} élément${clipboard.items.length > 1 ? 's' : ''}`
+              : templates.length > 0
+                ? `${templates.length} modèle${templates.length > 1 ? 's' : ''}`
+                : 'Copier, coller, modèles d’aménagement'
+          }
+          open={openSection === 'reuse'}
+          onToggle={() => toggleSection('reuse')}
+        >
+          <div>
+            <span className="text-[10px] font-semibold text-dark-400">
+              Copier / coller entre projets
+            </span>
+            <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
+              Copiez la sélection ici, ouvrez un autre projet et collez-la : elle arrive centrée
+              dans l’espace, bornée à la pièce.
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={copySelection}
+                disabled={selectionList.length === 0}
+                className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-35"
+              >
+                Copier la sélection
+                {selectionList.length > 0 ? ` (${selectionList.length})` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={pasteClipboardIntoProject}
+                disabled={!clipboard}
+                className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2.5 py-1.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-35"
+              >
+                Coller
+                {clipboard ? ` (${clipboard.items.length})` : ''}
+              </button>
+              {clipboard && (
+                <button
+                  type="button"
+                  onClick={forgetClipboard}
+                  className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-400 transition-colors hover:border-red-400/40 hover:text-red-300"
+                >
+                  Vider
+                </button>
+              )}
+            </div>
+            {clipboard && (
+              <p className="mt-1 truncate text-[10px] text-dark-400">
+                {clipboardSummary(clipboard)}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-2 border-t border-dark-800 pt-2">
+            <span className="text-[10px] font-semibold text-dark-400">
+              Modèles d’aménagement
+            </span>
+            <p className="mt-1 text-[10px] leading-relaxed text-dark-400">
+              Enregistrez la sélection (meubles, panneaux, zones) pour la replacer d’un clic dans
+              n’importe quel projet.
+            </p>
+            <div className="mt-1.5 flex gap-1.5">
+              <input
+                type="text"
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value.slice(0, 40))}
+                placeholder="Ex. Coin bar, Accueil 3 × 3…"
+                aria-label="Nom du modèle"
+                className="min-w-0 flex-1 rounded-xl border border-dark-700/70 bg-dark-950/70 px-2.5 py-2 text-[11px] font-semibold text-dark-50 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+              />
+              <button
+                type="button"
+                onClick={saveSelectionAsTemplate}
+                disabled={selectionList.length === 0}
+                className="flex-shrink-0 rounded-xl border border-gold-400/40 bg-gold-400/10 px-2.5 py-2 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-35"
+              >
+                <BookmarkPlus className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                Enregistrer
+              </button>
+            </div>
+            {templates.length > 0 ? (
+              <ul className="mt-1.5 space-y-1">
+                {templates.map((tpl) => (
+                  <li
+                    key={tpl.id}
+                    className="flex items-center gap-1 rounded-lg border border-dark-800 bg-dark-950/50 pr-1"
+                  >
+                    <div className="min-w-0 flex-1 px-2.5 py-1.5">
+                      <span className="block truncate text-[10px] font-semibold text-dark-200">
+                        {tpl.name}
+                      </span>
+                      <span className="block font-mono text-[10px] text-dark-400">
+                        {tpl.entries.length} élément{tpl.entries.length > 1 ? 's' : ''} ·{' '}
+                        {fmtNumber(tpl.width, 1)} × {fmtNumber(tpl.depth, 1)} m
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Insérer le modèle ${tpl.name}`}
+                      title="Insérer au centre de l’espace"
+                      onClick={() => insertTemplate(tpl)}
+                      className="flex-shrink-0 rounded-md border border-gold-400/40 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/15"
+                    >
+                      Insérer
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Supprimer le modèle ${tpl.name}`}
+                      onClick={() => deleteSavedTemplate(tpl.id)}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1.5 rounded-xl border border-dashed border-dark-700/60 px-3 py-2 text-center text-[10px] leading-relaxed text-dark-400">
+                Aucun modèle pour l’instant : sélectionnez des éléments puis enregistrez-les.
+              </p>
+            )}
+          </div>
+          {reuseNotice && (
+            <p
+              className="mt-1.5 rounded-lg border border-gold-400/25 bg-gold-400/[0.06] px-2.5 py-1.5 text-[10px] leading-snug text-gold-400/90"
+              role="status"
+            >
+              {reuseNotice}
+            </p>
+          )}
+        </Collapsible>
+
+        {/* Versions nommées */}
+        <Collapsible
+          title="Versions"
+          summary={
+            versions.length > 0
+              ? `${versions.length} version${versions.length > 1 ? 's' : ''} enregistrée${versions.length > 1 ? 's' : ''}`
+              : 'Historique de versions nommées'
+          }
+          open={openSection === 'versions'}
+          onToggle={() => toggleSection('versions')}
+        >
+          <p className="text-[10px] leading-relaxed text-dark-400">
+            Enregistrez une version nommée (avec aperçu) avant une modification importante, puis
+            restaurez-la d’un clic. 12 versions maximum par projet.
+          </p>
+          <div className="mt-1 flex gap-1.5">
+            <input
+              type="text"
+              value={versionName}
+              onChange={(e) => setVersionName(e.target.value.slice(0, 40))}
+              placeholder="Ex. Avant ajout scène…"
+              aria-label="Nom de la version"
+              className="min-w-0 flex-1 rounded-xl border border-dark-700/70 bg-dark-950/70 px-2.5 py-2 text-[11px] font-semibold text-dark-50 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+            />
+            <button
+              type="button"
+              onClick={saveNamedVersion}
+              disabled={versionBusy}
+              className="flex-shrink-0 rounded-xl border border-gold-400/40 bg-gold-400/10 px-2.5 py-2 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-50"
+            >
+              <History className="mr-1 inline h-3 w-3" aria-hidden="true" />
+              {versionBusy ? 'Enregistrement…' : 'Enregistrer'}
+            </button>
+          </div>
+          {versions.length > 0 ? (
+            <ul className="mt-2 space-y-1.5">
+              {versions.map((v) => (
+                <li
+                  key={v.id}
+                  className="flex items-center gap-2 rounded-xl border border-dark-800 bg-dark-950/50 p-1.5"
+                >
+                  <span
+                    className="h-12 w-[104px] flex-shrink-0 overflow-hidden rounded-lg border border-dark-700/70 bg-dark-950"
+                    style={CHECKER_STYLE}
+                  >
+                    {v.preview ? (
+                      <img src={v.preview} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-dark-500">
+                        <History className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate text-[10px] font-semibold text-dark-200">
+                      {v.name}
+                    </span>
+                    <span className="block font-mono text-[10px] text-dark-400">
+                      {formatVersionDate(v.createdAt)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRestoreTarget(v)}
+                    aria-label={`Restaurer la version ${v.name}`}
+                    className="flex-shrink-0 rounded-md border border-gold-400/40 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/15"
+                  >
+                    Restaurer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeNamedVersion(v.id)}
+                    aria-label={`Supprimer la version ${v.name}`}
+                    className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1.5 rounded-xl border border-dashed border-dark-700/60 px-3 py-2 text-center text-[10px] leading-relaxed text-dark-400">
+              Aucune version enregistrée pour ce projet.
+            </p>
+          )}
+          {versionNotice && (
+            <p
+              className="mt-1.5 rounded-lg border border-gold-400/25 bg-gold-400/[0.06] px-2.5 py-1.5 text-[10px] leading-snug text-gold-400/90"
+              role="status"
+            >
+              {versionNotice}
+            </p>
+          )}
+        </Collapsible>
 
         {!selectedFurniture && !selectedFree && total > 0 && (
           <p className="px-1 text-[10px] leading-relaxed text-dark-400">
@@ -2667,6 +3331,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         )}
       </div>
 
+      <ConfirmDialog
+        open={!!restoreTarget}
+        title={restoreTarget ? `Restaurer « ${restoreTarget.name} » ?` : 'Restaurer la version ?'}
+        description="L’espace actuel sera remplacé par cette version (mobilier, panneaux, zones, ambiance, parcours). Les visuels restent dans la bibliothèque et ⌘Z permet d’annuler."
+        confirmLabel="Restaurer cette version"
+        cancelLabel="Garder l’espace actuel"
+        onConfirm={restoreNamedVersion}
+        onClose={() => setRestoreTarget(null)}
+      />
       <AssetPickerModal
         open={
           !!pickerTarget &&

@@ -52,6 +52,8 @@ import { layoutRun } from '../geometry/panels';
 import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { computePlanMetrics } from '../geometry/planMetrics';
 import { furnitureShortLabel as itemShortLabel } from '../furnitureLabels';
+import { furnitureLayer, isLayerLocked, isLayerVisible } from '../layers';
+import { brandNewFurniture } from '../brand';
 import {
   SAFETY_KINDS,
   ZONE_COLORS,
@@ -330,6 +332,30 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     return { scale, cx, cz, map, unmap };
   }, [bounds]);
 
+  // Calques du projet : un calque masqué sort du plan, un calque verrouillé fige ses éléments.
+  const layerHiddenFurn = (item: FurnitureItem) =>
+    !!item.hidden || !isLayerVisible(project.layers, furnitureLayer(item.kind));
+  const layerHiddenPanel = (item: FreePanelItem) =>
+    !!item.hidden || !isLayerVisible(project.layers, 'stand');
+  const layerLockedItem = (
+    item: { kind?: FurnitureItem['kind']; locked?: boolean },
+    type: 'furniture' | 'freePanel'
+  ) =>
+    !!item.locked ||
+    (type === 'furniture'
+      ? isLayerLocked(project.layers, furnitureLayer(item.kind as FurnitureItem['kind']))
+      : isLayerLocked(project.layers, 'stand'));
+  const visibleFurniture = useMemo(
+    () => furniture.filter((f) => !layerHiddenFurn(f)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [furniture, project.layers]
+  );
+  const visibleFreePanels = useMemo(
+    () => freePanels.filter((f) => !layerHiddenPanel(f)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [freePanels, project.layers]
+  );
+
   const replaceFurniture = (next: FurnitureItem[]) => {
     furnRef.current = next;
     setFurniture(next);
@@ -432,6 +458,18 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       dragRef.current = null;
       return;
     }
+    if (
+      layerLockedItem(
+        { kind: type === 'furniture' ? (item as FurnitureItem).kind : undefined, locked: item.locked },
+        type
+      )
+    ) {
+      const alreadySelected = selected.some((s) => s.type === type && s.id === id);
+      if (!alreadySelected) setSelected([{ type, id }]);
+      dragRef.current = null;
+      setNotice('Élément verrouillé (calque ou cadenas) : déverrouillez-le pour le déplacer');
+      return;
+    }
     const p = toWorld(e);
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -466,6 +504,23 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const beginRotate = (e: React.PointerEvent) => {
     if (selected.length !== 1) return;
     const only = selected[0];
+    const rotItem =
+      only.type === 'furniture'
+        ? furnRef.current.find((it) => it.id === only.id)
+        : freeRef.current.find((it) => it.id === only.id);
+    if (
+      rotItem &&
+      layerLockedItem(
+        {
+          kind: only.type === 'furniture' ? (rotItem as FurnitureItem).kind : undefined,
+          locked: rotItem.locked
+        },
+        only.type
+      )
+    ) {
+      setNotice('Élément verrouillé (calque ou cadenas) : rotation impossible');
+      return;
+    }
     e.stopPropagation();
     e.preventDefault();
     try {
@@ -817,11 +872,13 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
           return x + hw >= rx0 && x - hw <= rx1 && z + hd >= rz0 && z - hd <= rz1;
         };
         for (const it of furnRef.current) {
+          if (layerHiddenFurn(it)) continue;
           if (overlaps(it.x, it.z, it.width, it.depth, it.rotation)) {
             hits.push({ type: 'furniture', id: it.id });
           }
         }
         for (const it of freeRef.current) {
+          if (layerHiddenPanel(it)) continue;
           if (overlaps(it.x, it.z, it.width, Math.max(0.2, it.depth), it.rotation)) {
             hits.push({ type: 'freePanel', id: it.id });
           }
@@ -1249,17 +1306,21 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   // ── Alignement et répartition (mêmes règles qu’en 3D) ───
   const applyAxisUpdates = (updates: Record<string, number>, axis: 'x' | 'z') => {
     if (Object.keys(updates).length === 0) return;
-    if (furnRef.current.some((f) => updates[f.id] !== undefined)) {
+    if (furnRef.current.some((f) => updates[f.id] !== undefined && !layerLockedItem(f, 'furniture'))) {
       replaceFurniture(
         furnRef.current.map((f) =>
-          updates[f.id] !== undefined ? { ...f, [axis]: updates[f.id] } : f
+          updates[f.id] !== undefined && !layerLockedItem(f, 'furniture')
+            ? { ...f, [axis]: updates[f.id] }
+            : f
         )
       );
     }
-    if (freeRef.current.some((f) => updates[f.id] !== undefined)) {
+    if (freeRef.current.some((f) => updates[f.id] !== undefined && !layerLockedItem(f, 'freePanel'))) {
       replaceFree(
         freeRef.current.map((f) =>
-          updates[f.id] !== undefined ? { ...f, [axis]: updates[f.id] } : f
+          updates[f.id] !== undefined && !layerLockedItem(f, 'freePanel')
+            ? { ...f, [axis]: updates[f.id] }
+            : f
         )
       );
     }
@@ -1269,8 +1330,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   // ── Export du plan (PDF, SVG, DXF) ──────────────────────
   const buildExportProject = (): SpaceProject => ({
     ...project,
-    furniture: furnRef.current,
-    freePanels: freeRef.current,
+    furniture: furnRef.current.filter((f) => !layerHiddenFurn(f)),
+    freePanels: freeRef.current.filter((f) => !layerHiddenPanel(f)),
     annexes: annexRef.current,
     zones: zonesRef.current,
     safety: safetyRef.current,
@@ -1369,6 +1430,24 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
 
   const updateSelected = (patch: Partial<{ x: number; z: number; rotation: number }>) => {
     if (!singleSelection) return;
+    const curItem =
+      singleSelection.type === 'furniture'
+        ? furnRef.current.find((it) => it.id === singleSelection.id)
+        : freeRef.current.find((it) => it.id === singleSelection.id);
+    if (
+      curItem &&
+      layerLockedItem(
+        {
+          kind:
+            singleSelection.type === 'furniture' ? (curItem as FurnitureItem).kind : undefined,
+          locked: curItem.locked
+        },
+        singleSelection.type
+      )
+    ) {
+      setNotice('Élément verrouillé (calque ou cadenas) : réglage impossible');
+      return;
+    }
     if (singleSelection.type === 'furniture') {
       replaceFurniture(
         furnRef.current.map((it) =>
@@ -1385,11 +1464,29 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
 
   const removeSelected = () => {
     if (selected.length === 0) return;
+    const isLockedSel = (s: PlanSelection) => {
+      const it =
+        s.type === 'furniture'
+          ? furnRef.current.find((f) => f.id === s.id)
+          : freeRef.current.find((f) => f.id === s.id);
+      return (
+        !!it &&
+        layerLockedItem(
+          { kind: s.type === 'furniture' ? (it as FurnitureItem).kind : undefined, locked: it.locked },
+          s.type
+        )
+      );
+    };
+    const removable = selected.filter((s) => !isLockedSel(s));
+    if (removable.length === 0) {
+      setNotice('Sélection verrouillée (calque ou cadenas) : rien n’a été retiré');
+      return;
+    }
     const furnIds = new Set(
-      selected.filter((s) => s.type === 'furniture').map((s) => s.id)
+      removable.filter((s) => s.type === 'furniture').map((s) => s.id)
     );
     const freeIds = new Set(
-      selected.filter((s) => s.type === 'freePanel').map((s) => s.id)
+      removable.filter((s) => s.type === 'freePanel').map((s) => s.id)
     );
     if (furnIds.size > 0) {
       replaceFurniture(furnRef.current.filter((it) => !furnIds.has(it.id)));
@@ -1400,8 +1497,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     setSelected([]);
     commit();
     setNotice(
-      selected.length > 1
-        ? `${selected.length} éléments retirés du plan`
+      removable.length > 1
+        ? `${removable.length} éléments retirés du plan`
         : 'Élément retiré du plan'
     );
   };
@@ -1409,14 +1506,28 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const nudgeSelected = (dx: number, dz: number) => {
     if (selected.length === 0) return;
     const starts: NonNullable<DragState['starts']> = [];
+    let blocked = 0;
     for (const sel of selected) {
       const it =
         sel.type === 'furniture'
           ? furnRef.current.find((f) => f.id === sel.id)
           : freeRef.current.find((f) => f.id === sel.id);
-      if (it) starts.push({ type: sel.type, id: sel.id, x: it.x, z: it.z });
+      if (!it) continue;
+      if (
+        layerLockedItem(
+          { kind: sel.type === 'furniture' ? (it as FurnitureItem).kind : undefined, locked: it.locked },
+          sel.type
+        )
+      ) {
+        blocked += 1;
+        continue;
+      }
+      starts.push({ type: sel.type, id: sel.id, x: it.x, z: it.z });
     }
-    if (starts.length === 0) return;
+    if (starts.length === 0) {
+      if (blocked > 0) setNotice('Élément verrouillé (calque ou cadenas) : déplacement impossible');
+      return;
+    }
     const delta = clampGroupDelta(starts, dx, dz);
     if (delta.dx === 0 && delta.dz === 0) return;
     const nextFurn = new Map<string, { x: number; z: number }>();
@@ -1599,7 +1710,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
             targetBounds.maxZ - halfD - 0.05
           );
         }
-        created.push({ ...item, x: round2(x), z: round2(z) });
+        created.push({ ...brandNewFurniture(project, item), x: round2(x), z: round2(z) });
       }
     }
     replaceFurniture([...furnRef.current, ...created]);
@@ -2363,8 +2474,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const selectedRotDeg = selectedAny ? Math.round(normDeg((selectedAny.rotation * 180) / Math.PI)) : 0;
   const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? null;
   const selectedSafety = safety.find((s) => s.id === selectedSafetyId) ?? null;
-  const deferredFurniture = useDeferredValue(furniture);
-  const deferredFree = useDeferredValue(freePanels);
+  const deferredFurniture = useDeferredValue(visibleFurniture);
+  const deferredFree = useDeferredValue(visibleFreePanels);
   const metrics = useMemo(
     () =>
       computePlanMetrics({
@@ -2414,14 +2525,14 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const gridOffY = gy0 % cellPx;
 
   const sortedFurniture = useMemo(() => {
-    const copy = [...furniture];
+    const copy = [...visibleFurniture];
     copy.sort((a, b) => {
       const as = selectedSet.has(`furniture:${a.id}`) ? 1 : 0;
       const bs = selectedSet.has(`furniture:${b.id}`) ? 1 : 0;
       return as - bs;
     });
     return copy;
-  }, [furniture, selectedSet]);
+  }, [visibleFurniture, selectedSet]);
 
   return (
     <div
@@ -2602,7 +2713,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                 {renderAnnexes()}
                 {renderZones()}
 
-                {freePanels.map(svgFreePanel)}
+                {visibleFreePanels.map(svgFreePanel)}
                 {sortedFurniture.map(svgItem)}
                 {renderFlow()}
                 {renderSafety()}

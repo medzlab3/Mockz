@@ -505,6 +505,10 @@ export interface SpaceProject {
   safety?: SafetyMarker[];
   /** Plan existant importé en fond de plan 2D. */
   planBackground?: PlanBackground | null;
+  /** Charte de marque : palette de 4 couleurs appliquée aux nouveaux éléments. */
+  brand?: BrandPalette;
+  /** Calques du catalogue : visibilité et verrouillage par famille. */
+  layers?: LayerStates;
   droneSettings?: DroneFlightSettings;
   immersionSettings?: ImmersionFlightSettings;
   updatedAt: string;
@@ -533,6 +537,23 @@ export interface SafetyMarker {
   x: number;
   z: number;
 }
+
+/** Charte de marque : palette de 4 couleurs appliquée aux éléments. */
+export interface BrandPalette {
+  /** [couleur principale, secondaire, fond, accent]. */
+  colors: [string, string, string, string];
+  /** Teinte automatiquement les éléments ajoutés (mobilier, déco, scène…). */
+  applyToNew: boolean;
+}
+
+/** État d'un calque : visible dans la scène et le plan, ou verrouillé. */
+export interface LayerState {
+  visible: boolean;
+  locked: boolean;
+}
+
+export type LayerId = 'mobilier' | 'scene' | 'decor' | 'circulation' | 'stand';
+export type LayerStates = Partial<Record<LayerId, LayerState>>;
 
 /** Plan existant importé en fond de plan 2D, calé en mètres réels. */
 export interface PlanBackground {

@@ -51,6 +51,8 @@ import { createFurnitureItem, createFreePanelItem, FURNITURE_ORDER, FURNITURE_SP
 import { KIND_SEARCH_KEYWORDS } from './furnitureSearch';
 import { pushRecentKind } from './libraryPrefs';
 import { snapPlacement } from './snap';
+import { brandNewFurniture } from './brand';
+import { layerLocksFurniture, layerLocksPanel, withLayerFlags, withPanelLayerFlags } from './layers';
 import { useModalFocus } from '../utils/useModalFocus';
 import { makeId } from './utils/format';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
@@ -135,6 +137,15 @@ export const SpaceStudio: React.FC = () => {
   const venue = project.venue;
   const rv = resolveVenue(venue);
   const panelCount = totalPanelCount(project.runs);
+  // Calques : la scène et les interactions reçoivent les drapeaux fusionnés (calque + élément).
+  const layeredFurniture = useMemo(
+    () => withLayerFlags(project.furniture ?? [], project.layers),
+    [project.furniture, project.layers]
+  );
+  const layeredFreePanels = useMemo(
+    () => withPanelLayerFlags(project.freePanels ?? [], project.layers),
+    [project.freePanels, project.layers]
+  );
 
   // Épingles des retours client chargés depuis le partage (numérotation = ordre des commentaires)
   const feedbackPins = useMemo<SpaceCommentPin[]>(() => {
@@ -409,7 +420,7 @@ export const SpaceStudio: React.FC = () => {
         x = spot.x;
         z = spot.z;
       }
-      const item = createFurnitureItem(kind, id, x, z, rotation);
+      const item = brandNewFurniture(project, createFurnitureItem(kind, id, x, z, rotation));
       mutateProject((prev) => ({ ...prev, furniture: [...(prev.furniture ?? []), item] }));
       pushRecentKind(kind);
       setSelectedElements([{ type: 'furniture', id }]);
@@ -454,7 +465,10 @@ export const SpaceStudio: React.FC = () => {
         spec.defaults.depth,
         magnet
       );
-      const item = createFurnitureItem(kind as FurnitureKind, id, snapped.x, snapped.z, 0);
+      const item = brandNewFurniture(
+        project,
+        createFurnitureItem(kind as FurnitureKind, id, snapped.x, snapped.z, 0)
+      );
       mutateProject((prev) => ({ ...prev, furniture: [...(prev.furniture ?? []), item] }));
       pushRecentKind(kind);
       setSelectedElements([{ type: 'furniture', id }]);
@@ -462,7 +476,7 @@ export const SpaceStudio: React.FC = () => {
       setStep('amenager');
       showToast(`${spec.label} déposé`);
     },
-    [project.venue, magnet, mutateProject, showToast]
+    [project, magnet, mutateProject, showToast]
   );
 
   const addFreePanelFromPalette = useCallback(() => {
@@ -846,8 +860,12 @@ export const SpaceStudio: React.FC = () => {
     if (selectedElements.length === 0) return;
     // Les éléments verrouillés ne partent pas (à déverrouiller d'abord).
     const lockedIds = new Set<string>([
-      ...(project.furniture ?? []).filter((f) => f.locked).map((f) => f.id),
-      ...(project.freePanels ?? []).filter((f) => f.locked).map((f) => f.id)
+      ...(project.furniture ?? [])
+        .filter((f) => layerLocksFurniture(f, project.layers))
+        .map((f) => f.id),
+      ...(project.freePanels ?? [])
+        .filter((f) => layerLocksPanel(f, project.layers))
+        .map((f) => f.id)
     ]);
     const removable = selectedElements.filter((el) => !lockedIds.has(el.id));
     if (removable.length === 0) {
@@ -866,7 +884,7 @@ export const SpaceStudio: React.FC = () => {
     showToast(
       count > 1 ? `${count} éléments retirés de l’espace` : 'Élément retiré de l’espace'
     );
-  }, [selectedElements, project.furniture, project.freePanels, mutateProject, showToast]);
+  }, [selectedElements, project.furniture, project.freePanels, project.layers, mutateProject, showToast]);
 
   const nudgeSelectedElements = useCallback(
     (dx: number, dz: number) => {
@@ -877,12 +895,12 @@ export const SpaceStudio: React.FC = () => {
       mutateProject((prev) => ({
         ...prev,
         furniture: (prev.furniture ?? []).map((f) => {
-          if (!ids.has(f.id) || f.locked) return f;
+          if (!ids.has(f.id) || layerLocksFurniture(f, prev.layers)) return f;
           const bounded = clampPlacement(resolved, f.x + dx, f.z + dz);
           return { ...f, x: Math.round(bounded.x * 100) / 100, z: Math.round(bounded.z * 100) / 100 };
         }),
         freePanels: (prev.freePanels ?? []).map((f) => {
-          if (!ids.has(f.id) || f.locked) return f;
+          if (!ids.has(f.id) || layerLocksPanel(f, prev.layers)) return f;
           const bounded = clampPlacement(resolved, f.x + dx, f.z + dz);
           return { ...f, x: Math.round(bounded.x * 100) / 100, z: Math.round(bounded.z * 100) / 100 };
         })
@@ -1333,8 +1351,8 @@ export const SpaceStudio: React.FC = () => {
             venue={venue}
             runs={project.runs}
             stands={project.stands}
-            furniture={project.furniture}
-            freePanels={project.freePanels}
+            furniture={layeredFurniture}
+            freePanels={layeredFreePanels}
             annexes={project.annexes}
             activeSpaceId={activeSpaceId}
             droneSettings={project.droneSettings}

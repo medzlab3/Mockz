@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeVisualDraw, visualFrameKey } from '../visualTransform';
 
 // ─────────────────────────────────────────────────────────────
 //  Textures des panneaux & enseignes — cache partagé, alpha préservé
@@ -48,6 +49,11 @@ export interface PanelTextureRequest {
   /** substrate = impression sur support opaque ; cutout = découpe alpha */
   alphaMode: 'substrate' | 'cutout';
   baseColor: string;
+  /** Cadrage : zoom, décalages (fraction de la face) et rotation (radians). */
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+  rotation?: number;
 }
 
 /**
@@ -60,7 +66,7 @@ export function getPanelFrontTexture(req: PanelTextureRequest): THREE.CanvasText
   const img = imageCache.get(req.assetId);
   if (!img) return null;
 
-  const key = `${req.assetId}|${req.panelWidth.toFixed(2)}|${req.panelHeight.toFixed(2)}|${req.fit}|${req.alphaMode}|${req.baseColor}`;
+  const key = `${req.assetId}|${req.panelWidth.toFixed(2)}|${req.panelHeight.toFixed(2)}|${req.alphaMode}|${req.baseColor}|${visualFrameKey(req)}`;
   const cached = panelTexCache.get(key);
   if (cached) return cached;
 
@@ -89,37 +95,20 @@ export function getPanelFrontTexture(req: PanelTextureRequest): THREE.CanvasText
 
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
-  const iar = iw / Math.max(1, ih);
-  const car = cw / ch;
-
-  let dw: number;
-  let dh: number;
-  if (req.fit === 'fill') {
-    dw = cw;
-    dh = ch;
-  } else if (req.fit === 'cover') {
-    if (iar > car) {
-      dh = ch;
-      dw = dh * iar;
-    } else {
-      dw = cw;
-      dh = dw / iar;
-    }
-  } else {
-    if (iar > car) {
-      dw = cw;
-      dh = dw / iar;
-    } else {
-      dh = ch;
-      dw = dh * iar;
-    }
-  }
-  const dx = (cw - dw) / 2;
-  const dy = (ch - dh) / 2;
+  const box = computeVisualDraw(cw, ch, iw, ih, req);
+  const rotation = req.rotation ?? 0;
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, dx, dy, dw, dh);
+  if (rotation) {
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2);
+    ctx.rotate(rotation);
+    ctx.drawImage(img, box.x - cw / 2, box.y - ch / 2, box.w, box.h);
+    ctx.restore();
+  } else {
+    ctx.drawImage(img, box.x, box.y, box.w, box.h);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
