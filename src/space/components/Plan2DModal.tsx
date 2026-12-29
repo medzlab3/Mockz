@@ -1,26 +1,77 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Grid3X3, Magnet, Minus, Plus, RotateCw, Trash2, X } from 'lucide-react';
+import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  Copy,
+  Download,
+  FlipHorizontal2,
+  FlipVertical2,
+  Grid3X3,
+  ImagePlus,
+  Layers,
+  Magnet,
+  Minus,
+  Plus,
+  RotateCw,
+  Route,
+  Ruler,
+  ShieldCheck,
+  Trash2,
+  X
+} from 'lucide-react';
 import {
   AnnexSpace,
   FurnitureItem,
   FreePanelItem,
   FurnitureKind,
+  PlanBackground,
+  SafetyKind,
+  SafetyMarker,
   SpaceProject,
+  SpaceZone,
   TableShape
 } from '../types';
 import {
   createFurnitureItem,
   FURNITURE_SPECS
 } from '../furniture';
-import { getRoomBounds, resolveVenue, getDoorPlacement, getDoorWorld, getWallFrame } from '../geometry/room';
+import {
+  getDoorPlacement,
+  getDoorWorld,
+  getRoomBounds,
+  getVenueWallIds,
+  getWallFrame,
+  getWallLength,
+  resolveVenue
+} from '../geometry/room';
 import { layoutRun } from '../geometry/panels';
 import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
+import { computePlanMetrics } from '../geometry/planMetrics';
+import { furnitureShortLabel as itemShortLabel } from '../furnitureLabels';
+import {
+  SAFETY_KINDS,
+  ZONE_COLORS,
+  ZONE_PRESETS,
+  createSafetyMarker,
+  createZone,
+  safetyKindMeta
+} from '../planData';
+import { runSafetyChecks, safetySummary } from '../planSafety';
+import { mirrorItems, repeatCircular, repeatLinear, selectionCenter } from '../repeat';
+import { calibrateBackground, createPlanBackground, fitBackgroundToBounds } from '../planBackground';
+import { alignBoxesX, alignBoxesZ, distributeBoxes, type AlignBox, type AlignMode } from '../align';
+import { exportPlanDxf, exportPlanPdf, exportPlanSvg, loadPlanImageFile } from '../planExportActions';
 import { makeId } from '../utils/format';
 import { useModalFocus } from '../../utils/useModalFocus';
 
 const W = 1000;
 const H = 760;
-const PAD = 30;
+/** Marge du plan : laisse la place aux cotes des murs (traits + libellés) autour de la pièce. */
+const PAD = 50;
 
 const normDeg = (deg: number) => ((deg % 360) + 360) % 360;
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -84,47 +135,6 @@ const GRID_PRESETS: GridPreset[] = [
   { id: 'counter', label: 'Comptoir', kind: 'counter' },
   { id: 'kakemono', label: 'Kakémono', kind: 'kakemono' }
 ];
-
-const SHORT_LABEL: Partial<Record<FurnitureKind, string>> = {
-  table: 'Table',
-  shelf: 'Étagère',
-  counter: 'Comptoir',
-  vitrine: 'Vitrine',
-  cube: 'Cube',
-  pillar: 'Pilier',
-  paillote: 'Paillote',
-  figure: 'Figurant',
-  flowerpot: 'Pot',
-  lamp: 'Lumière',
-  garland: 'Guirlande',
-  kakemono: 'Kakémono',
-  banner: 'Logo',
-  carpet: 'Tapis',
-  stanchion: 'Barrière',
-  buffet: 'Buffet',
-  barrier: 'Barrière',
-  sign: 'Lettrage',
-  arche: 'Arche',
-  star: 'Logo',
-  bench: 'Banc',
-  stage: 'Estrade',
-  screen: 'Écran',
-  speaker: 'Enceinte',
-  plant: 'Plante',
-  bouquet: 'Bouquet',
-  tree: 'Arbre',
-  palm: 'Palmier',
-  parasol: 'Parasol',
-  road: 'Route',
-  pavement: 'Pavés',
-  grass: 'Gazon'
-};
-
-function itemShortLabel(item: FurnitureItem): string {
-  if (item.kind === 'table' && item.tableShape === 'round') return 'Table ronde';
-  if (item.kind === 'table' && item.tableShape === 'oval') return 'Table ovale';
-  return SHORT_LABEL[item.kind] ?? FURNITURE_SPECS[item.kind].label;
-}
 
 interface Plan2DModalProps {
   project: SpaceProject;
@@ -207,6 +217,36 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const [centerGrid, setCenterGrid] = useState(true);
   const [gridTableShape, setGridTableShape] = useState<TableShape>('round');
   const [gridChairs, setGridChairs] = useState(0);
+
+  // Zones nommées, équipements de sécurité et fond de plan (phase 2).
+  const [zones, setZones] = useState<SpaceZone[]>(project.zones ?? []);
+  const zonesRef = useRef<SpaceZone[]>(project.zones ?? []);
+  const [safety, setSafety] = useState<SafetyMarker[]>(project.safety ?? []);
+  const safetyRef = useRef<SafetyMarker[]>(project.safety ?? []);
+  const [background, setBackground] = useState<PlanBackground | null>(project.planBackground ?? null);
+  const bgRef = useRef<PlanBackground | null>(project.planBackground ?? null);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [selectedSafetyId, setSelectedSafetyId] = useState<string | null>(null);
+  const zoneDragRef = useRef<{ pointerId: number; id: string; offX: number; offZ: number } | null>(null);
+  const safetyDragRef = useRef<{ pointerId: number; id: string; offX: number; offZ: number } | null>(null);
+  const [showDims, setShowDims] = useState(true);
+  const [showFlow, setShowFlow] = useState(true);
+  const [showZones, setShowZones] = useState(true);
+  const [calibActive, setCalibActive] = useState(false);
+  const [calibPoints, setCalibPoints] = useState<Array<{ x: number; z: number }>>([]);
+  const [calibDistance, setCalibDistance] = useState('');
+  const bgFileRef = useRef<HTMLInputElement | null>(null);
+  const [busyExport, setBusyExport] = useState<string | null>(null);
+
+  // Répétition et symétrie de la sélection.
+  const [repeatCopies, setRepeatCopies] = useState(3);
+  const [repeatStepX, setRepeatStepX] = useState(1.2);
+  const [repeatStepZ, setRepeatStepZ] = useState(0);
+  const [circleCopies, setCircleCopies] = useState(6);
+  const [circleRadius, setCircleRadius] = useState(1.8);
+  const [circleStart, setCircleStart] = useState(0);
+  const [circleCenter, setCircleCenter] = useState<'space' | 'selection'>('space');
+  const [circleOrient, setCircleOrient] = useState<'keep' | 'center'>('keep');
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [view, setView] = useState({ zoom: 1, panX: 0, panY: 0 });
@@ -303,12 +343,27 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       ...prev,
       furniture: furnRef.current,
       freePanels: freeRef.current,
-      annexes: annexRef.current
+      annexes: annexRef.current,
+      zones: zonesRef.current,
+      safety: safetyRef.current,
+      planBackground: bgRef.current
     }));
   }, [mutateProject]);
   const replaceAnnexes = (next: AnnexSpace[]) => {
     annexRef.current = next;
     setAnnexesLocal(next);
+  };
+  const replaceZones = (next: SpaceZone[]) => {
+    zonesRef.current = next;
+    setZones(next);
+  };
+  const replaceSafety = (next: SafetyMarker[]) => {
+    safetyRef.current = next;
+    setSafety(next);
+  };
+  const replaceBg = (next: PlanBackground | null) => {
+    bgRef.current = next;
+    setBackground(next);
   };
 
   const singleSelection = selected.length === 1 ? selected[0] : null;
@@ -364,6 +419,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       : freeRef.current.find((it) => it.id === id);
     if (!item) return;
     setSelectedAnnexId(null);
+    setSelectedZoneId(null);
+    setSelectedSafetyId(null);
     const mod = e.shiftKey || e.ctrlKey || e.metaKey;
     if (mod) {
       const already = selected.some((s) => s.type === type && s.id === id);
@@ -527,6 +584,21 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     };
   };
 
+  /** Garde une zone entière dans la pièce principale (centre si elle est plus large). */
+  const clampZoneToRoom = (zone: Pick<SpaceZone, 'width' | 'depth'>, x: number, z: number) => {
+    const roomW = mainBounds.maxX - mainBounds.minX;
+    const roomD = mainBounds.maxZ - mainBounds.minZ;
+    const nx =
+      zone.width >= roomW
+        ? mainCx
+        : clamp(x, mainBounds.minX + zone.width / 2, mainBounds.maxX - zone.width / 2);
+    const nz =
+      zone.depth >= roomD
+        ? mainCz
+        : clamp(z, mainBounds.minZ + zone.depth / 2, mainBounds.maxZ - zone.depth / 2);
+    return { x: nx, z: nz };
+  };
+
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const pan = panRef.current;
     if (pan) {
@@ -551,6 +623,45 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       const nz = round2(clamp(p.z - ad.offZ, -100, 100));
       replaceAnnexes(
         annexRef.current.map((a) => (a.id === ad.id ? { ...a, x: nx, z: nz } : a))
+      );
+      return;
+    }
+    const zd = zoneDragRef.current;
+    if (zd) {
+      if (zd.pointerId !== e.pointerId) return;
+      const zone = zonesRef.current.find((z) => z.id === zd.id);
+      if (!zone) return;
+      const p = toWorld(e);
+      let nx = p.x - zd.offX;
+      let nz = p.z - zd.offZ;
+      if (gridStep > 0) {
+        nx = Math.round(nx / gridStep) * gridStep;
+        nz = Math.round(nz / gridStep) * gridStep;
+      }
+      const bounded = clampZoneToRoom(zone, nx, nz);
+      replaceZones(
+        zonesRef.current.map((z) =>
+          z.id === zd.id ? { ...z, x: round2(bounded.x), z: round2(bounded.z) } : z
+        )
+      );
+      return;
+    }
+    const sd = safetyDragRef.current;
+    if (sd) {
+      if (sd.pointerId !== e.pointerId) return;
+      const p = toWorld(e);
+      let nx = p.x - sd.offX;
+      let nz = p.z - sd.offZ;
+      if (gridStep > 0) {
+        nx = Math.round(nx / gridStep) * gridStep;
+        nz = Math.round(nz / gridStep) * gridStep;
+      }
+      nx = clamp(nx, mainBounds.minX + 0.1, mainBounds.maxX - 0.1);
+      nz = clamp(nz, mainBounds.minZ + 0.1, mainBounds.maxZ - 0.1);
+      replaceSafety(
+        safetyRef.current.map((m) =>
+          m.id === sd.id ? { ...m, x: round2(nx), z: round2(nz) } : m
+        )
       );
       return;
     }
@@ -676,6 +787,18 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       commit();
       return;
     }
+    const zd = zoneDragRef.current;
+    if (zd && zd.pointerId === e.pointerId) {
+      zoneDragRef.current = null;
+      commit();
+      return;
+    }
+    const sd = safetyDragRef.current;
+    if (sd && sd.pointerId === e.pointerId) {
+      safetyDragRef.current = null;
+      commit();
+      return;
+    }
     const mq = marqueeRef.current;
     if (mq && mq.pointerId === e.pointerId) {
       marqueeRef.current = null;
@@ -751,6 +874,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     }
     setSelected([]);
     setSelectedAnnexId(annex.id);
+    setSelectedZoneId(null);
+    setSelectedSafetyId(null);
     setGridSpaceId(annex.id);
     onActiveSpaceChange?.(annex.id);
     annexDragRef.current = {
@@ -781,6 +906,405 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     commit();
   };
 
+  // ── Zones nommées ──────────────────────────────────────
+  const updateZone = (id: string, patch: Partial<SpaceZone>) => {
+    replaceZones(zonesRef.current.map((z) => (z.id === id ? { ...z, ...patch } : z)));
+    commit();
+  };
+
+  const addZone = (preset: { name: string; color: string }) => {
+    const roomW = mainBounds.maxX - mainBounds.minX;
+    const roomD = mainBounds.maxZ - mainBounds.minZ;
+    const width = Math.min(3, Math.max(1, roomW * 0.4));
+    const depth = Math.min(2, Math.max(1, roomD * 0.4));
+    const count = zonesRef.current.length;
+    const shift = (count % 4) * 0.3;
+    const zone = createZone(
+      preset,
+      mainCx + (count % 2 === 0 ? shift : -shift),
+      mainCz + (count % 3 === 0 ? 0 : shift),
+      width,
+      depth,
+      zonesRef.current
+    );
+    replaceZones([...zonesRef.current, zone]);
+    setSelected([]);
+    setSelectedAnnexId(null);
+    setSelectedSafetyId(null);
+    setSelectedZoneId(zone.id);
+    setShowZones(true);
+    commit();
+    setNotice(`Zone « ${zone.name} » ajoutée`);
+  };
+
+  const deleteZone = (id: string) => {
+    replaceZones(zonesRef.current.filter((z) => z.id !== id));
+    if (selectedZoneId === id) setSelectedZoneId(null);
+    commit();
+    setNotice('Zone retirée');
+  };
+
+  const nudgeZone = (id: string, dx: number, dz: number) => {
+    const zone = zonesRef.current.find((z) => z.id === id);
+    if (!zone) return;
+    const bounded = clampZoneToRoom(zone, zone.x + dx, zone.z + dz);
+    replaceZones(
+      zonesRef.current.map((z) =>
+        z.id === id ? { ...z, x: round2(bounded.x), z: round2(bounded.z) } : z
+      )
+    );
+    commit();
+  };
+
+  const beginZoneMove = (e: React.PointerEvent, zone: SpaceZone) => {
+    if (e.button === 1 || e.button === 2 || e.altKey) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const p = toWorld(e);
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture non disponible */
+    }
+    setSelected([]);
+    setSelectedAnnexId(null);
+    setSelectedSafetyId(null);
+    setSelectedZoneId(zone.id);
+    zoneDragRef.current = {
+      pointerId: e.pointerId,
+      id: zone.id,
+      offX: p.x - zone.x,
+      offZ: p.z - zone.z
+    };
+  };
+
+  // ── Équipements de sécurité ─────────────────────────────
+  const addSafety = (kind: SafetyKind) => {
+    const count = safetyRef.current.length;
+    const x = clamp(mainCx - 0.7 + (count % 4) * 0.5, mainBounds.minX + 0.3, mainBounds.maxX - 0.3);
+    const z = clamp(
+      mainCz - 0.7 + (Math.floor(count / 4) % 3) * 0.6,
+      mainBounds.minZ + 0.3,
+      mainBounds.maxZ - 0.3
+    );
+    const marker = createSafetyMarker(kind, x, z);
+    replaceSafety([...safetyRef.current, marker]);
+    setSelected([]);
+    setSelectedAnnexId(null);
+    setSelectedZoneId(null);
+    setSelectedSafetyId(marker.id);
+    commit();
+    setNotice(`${safetyKindMeta(kind).label} repéré sur le plan`);
+  };
+
+  const deleteSafety = (id: string) => {
+    replaceSafety(safetyRef.current.filter((m) => m.id !== id));
+    if (selectedSafetyId === id) setSelectedSafetyId(null);
+    commit();
+    setNotice('Repère retiré');
+  };
+
+  const updateSafety = (id: string, patch: Partial<SafetyMarker>) => {
+    replaceSafety(safetyRef.current.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+    commit();
+  };
+
+  const nudgeSafety = (id: string, dx: number, dz: number) => {
+    const m = safetyRef.current.find((it) => it.id === id);
+    if (!m) return;
+    const nx = clamp(m.x + dx, mainBounds.minX + 0.1, mainBounds.maxX - 0.1);
+    const nz = clamp(m.z + dz, mainBounds.minZ + 0.1, mainBounds.maxZ - 0.1);
+    replaceSafety(
+      safetyRef.current.map((it) => (it.id === id ? { ...it, x: round2(nx), z: round2(nz) } : it))
+    );
+    commit();
+  };
+
+  const beginSafetyMove = (e: React.PointerEvent, marker: SafetyMarker) => {
+    if (e.button === 1 || e.button === 2 || e.altKey) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const p = toWorld(e);
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture non disponible */
+    }
+    setSelected([]);
+    setSelectedAnnexId(null);
+    setSelectedZoneId(null);
+    setSelectedSafetyId(marker.id);
+    safetyDragRef.current = {
+      pointerId: e.pointerId,
+      id: marker.id,
+      offX: p.x - marker.x,
+      offZ: p.z - marker.z
+    };
+  };
+
+  // ── Fond de plan (image calée) ──────────────────────────
+  const updateBg = (patch: Partial<PlanBackground>) => {
+    if (!bgRef.current) return;
+    replaceBg({ ...bgRef.current, ...patch });
+    commit();
+  };
+
+  const handleBgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setNotice('Choisissez une image (PNG, JPG ou WEBP).');
+      return;
+    }
+    try {
+      const loaded = await loadPlanImageFile(file);
+      const created = createPlanBackground(
+        loaded.dataUrl,
+        file.name,
+        loaded.width,
+        loaded.height,
+        mainBounds,
+        { x: mainCx, z: mainCz }
+      );
+      replaceBg(created);
+      setCalibActive(false);
+      setCalibPoints([]);
+      commit();
+      setNotice(`Fond de plan « ${file.name} » placé : calez-le au besoin sur deux points.`);
+    } catch {
+      setNotice('Image illisible : essayez un autre fichier.');
+    }
+  };
+
+  const removeBg = () => {
+    replaceBg(null);
+    setCalibActive(false);
+    setCalibPoints([]);
+    commit();
+    setNotice('Fond de plan retiré');
+  };
+
+  const refitBg = () => {
+    const cur = bgRef.current;
+    if (!cur) return;
+    const fit = fitBackgroundToBounds(cur.width, cur.height, mainBounds, { x: mainCx, z: mainCz });
+    replaceBg({ ...cur, ...fit, rotation: 0, visible: true });
+    commit();
+    setNotice('Fond de plan recentré dans l’espace');
+  };
+
+  const handleCalibPoint = (pt: { x: number; z: number }) => {
+    if (!bgRef.current) return;
+    if (calibPoints.length >= 2) {
+      setCalibPoints([pt]);
+      setNotice('Point A posé : cliquez le point B sur le plan.');
+      return;
+    }
+    const next = [...calibPoints, pt];
+    setCalibPoints(next);
+    if (next.length === 2) {
+      const d = Math.hypot(next[1].x - next[0].x, next[1].z - next[0].z);
+      setCalibDistance(String(round2(d)));
+      setNotice(
+        `Distance mesurée : ${d.toFixed(2).replace('.', ',')} m. Saisissez la distance réelle puis appliquez.`
+      );
+    } else {
+      setNotice('Point A posé : cliquez le point B sur le plan.');
+    }
+  };
+
+  const applyCalibration = () => {
+    const cur = bgRef.current;
+    if (!cur || calibPoints.length !== 2) return;
+    const real = parseFloat(calibDistance.replace(',', '.'));
+    if (!Number.isFinite(real) || real <= 0) {
+      setNotice('Entrez la distance réelle entre A et B, en mètres.');
+      return;
+    }
+    const res = calibrateBackground(cur, calibPoints[0], calibPoints[1], real);
+    if (!res) {
+      setNotice('Calage impossible : distance invalide ou points confondus.');
+      return;
+    }
+    replaceBg(res.bg);
+    setCalibActive(false);
+    setCalibPoints([]);
+    commit();
+    setNotice(
+      `Fond de plan calé : ${real.toFixed(2).replace('.', ',')} m réels (échelle ×${res.ratio
+        .toFixed(2)
+        .replace('.', ',')}).`
+    );
+  };
+
+  // ── Répétition et symétrie de la sélection ──────────────
+  type SelectionEntry = { type: 'furniture' | 'freePanel'; item: FurnitureItem | FreePanelItem };
+  const collectSelection = (): SelectionEntry[] => {
+    const out: SelectionEntry[] = [];
+    for (const s of selected) {
+      if (s.type === 'furniture') {
+        const it = furnRef.current.find((f) => f.id === s.id);
+        if (it) out.push({ type: 'furniture', item: it });
+      } else {
+        const it = freeRef.current.find((f) => f.id === s.id);
+        if (it) out.push({ type: 'freePanel', item: it });
+      }
+    }
+    return out;
+  };
+  const wrappersFor = (sel: SelectionEntry[]) =>
+    sel.map((s) => ({
+      type: s.type,
+      source: s.item,
+      x: s.item.x,
+      z: s.item.z,
+      rotation: s.item.rotation,
+      width: s.item.width,
+      depth: s.item.depth
+    }));
+  const toNewEntries = (
+    copies: Array<{
+      type: 'furniture' | 'freePanel';
+      source: FurnitureItem | FreePanelItem;
+      x: number;
+      z: number;
+      rotation: number;
+    }>
+  ): SelectionEntry[] =>
+    copies.map((c) => ({
+      type: c.type,
+      item: { ...c.source, x: c.x, z: c.z, rotation: c.rotation } as
+        | FurnitureItem
+        | FreePanelItem
+    }));
+  const pushCopies = (entries: SelectionEntry[]): number => {
+    if (entries.length === 0) return 0;
+    const newFurn: FurnitureItem[] = [];
+    const newFree: FreePanelItem[] = [];
+    for (const e of entries) {
+      if (e.type === 'furniture') {
+        newFurn.push({ ...(e.item as FurnitureItem), id: makeId('fur'), groupId: undefined });
+      } else {
+        newFree.push({ ...(e.item as FreePanelItem), id: makeId('fpl'), groupId: undefined });
+      }
+    }
+    if (newFurn.length > 0) replaceFurniture([...furnRef.current, ...newFurn]);
+    if (newFree.length > 0) replaceFree([...freeRef.current, ...newFree]);
+    commit();
+    return entries.length;
+  };
+  const overCapacity = (added: number) =>
+    furnRef.current.length + freeRef.current.length + added > 400;
+
+  const repeatSelectionLinear = () => {
+    const sel = collectSelection();
+    if (sel.length === 0) return;
+    if (overCapacity(sel.length * repeatCopies)) {
+      setNotice('Trop d’éléments : réduisez le nombre de copies.');
+      return;
+    }
+    const copies = repeatLinear(wrappersFor(sel), repeatCopies, repeatStepX, repeatStepZ);
+    const created = pushCopies(toNewEntries(copies));
+    setNotice(`${created} copie${created > 1 ? 's' : ''} ajoutée${created > 1 ? 's' : ''} en ligne`);
+  };
+
+  const repeatSelectionCircle = () => {
+    const sel = collectSelection();
+    if (sel.length === 0) return;
+    if (overCapacity(sel.length * circleCopies)) {
+      setNotice('Trop d’éléments : réduisez le nombre de copies.');
+      return;
+    }
+    const wrappers = wrappersFor(sel);
+    const center = circleCenter === 'space' ? { x: mainCx, z: mainCz } : selectionCenter(wrappers);
+    const copies = repeatCircular(
+      wrappers,
+      circleCopies,
+      circleRadius,
+      circleStart,
+      center,
+      circleOrient
+    );
+    const created = pushCopies(toNewEntries(copies));
+    setNotice(`${created} copie${created > 1 ? 's' : ''} ajoutée${created > 1 ? 's' : ''} en cercle`);
+  };
+
+  const mirrorSelection = (axis: 'x' | 'z') => {
+    const sel = collectSelection();
+    if (sel.length === 0) return;
+    if (overCapacity(sel.length)) {
+      setNotice('Trop d’éléments : réduisez la sélection.');
+      return;
+    }
+    const copies = mirrorItems(wrappersFor(sel), axis, { x: mainCx, z: mainCz });
+    const created = pushCopies(toNewEntries(copies));
+    setNotice(
+      `${created} reflet${created > 1 ? 's' : ''} créé${created > 1 ? 's' : ''} (miroir ${
+        axis === 'x' ? 'gauche/droite' : 'avant/arrière'
+      })`
+    );
+  };
+
+  // ── Alignement et répartition (mêmes règles qu’en 3D) ───
+  const applyAxisUpdates = (updates: Record<string, number>, axis: 'x' | 'z') => {
+    if (Object.keys(updates).length === 0) return;
+    if (furnRef.current.some((f) => updates[f.id] !== undefined)) {
+      replaceFurniture(
+        furnRef.current.map((f) =>
+          updates[f.id] !== undefined ? { ...f, [axis]: updates[f.id] } : f
+        )
+      );
+    }
+    if (freeRef.current.some((f) => updates[f.id] !== undefined)) {
+      replaceFree(
+        freeRef.current.map((f) =>
+          updates[f.id] !== undefined ? { ...f, [axis]: updates[f.id] } : f
+        )
+      );
+    }
+    commit();
+  };
+
+  // ── Export du plan (PDF, SVG, DXF) ──────────────────────
+  const buildExportProject = (): SpaceProject => ({
+    ...project,
+    furniture: furnRef.current,
+    freePanels: freeRef.current,
+    annexes: annexRef.current,
+    zones: zonesRef.current,
+    safety: safetyRef.current,
+    planBackground: bgRef.current
+  });
+
+  const handleExportSvg = () => {
+    try {
+      setNotice(`SVG exporté : ${exportPlanSvg(buildExportProject())}`);
+    } catch {
+      setNotice('Export SVG impossible.');
+    }
+  };
+
+  const handleExportDxf = () => {
+    try {
+      setNotice(`DXF exporté : ${exportPlanDxf(buildExportProject())}`);
+    } catch {
+      setNotice('Export DXF impossible.');
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (busyExport) return;
+    setBusyExport('pdf');
+    try {
+      setNotice(`PDF exporté : ${await exportPlanPdf(buildExportProject())}`);
+    } catch {
+      setNotice('Export PDF impossible.');
+    } finally {
+      setBusyExport(null);
+    }
+  };
+
   const beginMarquee = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button === 1 || e.button === 2 || e.altKey) {
       e.preventDefault();
@@ -800,11 +1324,19 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       };
       return;
     }
+    if (calibActive) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleCalibPoint(toWorld(e));
+      return;
+    }
     const target = e.target as Element;
     if (
       target.closest('[data-plan-item]') ||
       target.closest('[data-plan-handle]') ||
-      target.closest('[data-plan-annex]')
+      target.closest('[data-plan-annex]') ||
+      target.closest('[data-plan-zone]') ||
+      target.closest('[data-plan-safety]')
     ) {
       return;
     }
@@ -830,6 +1362,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     if (!additive) {
       setSelected([]);
       setSelectedAnnexId(null);
+      setSelectedZoneId(null);
+      setSelectedSafetyId(null);
     }
   };
 
@@ -914,6 +1448,12 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (calibActive) {
+          setCalibActive(false);
+          setCalibPoints([]);
+          setNotice('Calage annulé');
+          return;
+        }
         onClose();
         return;
       }
@@ -925,18 +1465,22 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       ) {
         return;
       }
-      if (selected.length === 0 && !selectedAnnexId) return;
+      const hasSel =
+        selected.length > 0 || !!selectedAnnexId || !!selectedZoneId || !!selectedSafetyId;
+      if (!hasSel) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selected.length > 0) {
-          e.preventDefault();
-          removeSelected();
-        }
+        e.preventDefault();
+        if (selected.length > 0) removeSelected();
+        else if (selectedZoneId) deleteZone(selectedZoneId);
+        else if (selectedSafetyId) deleteSafety(selectedSafetyId);
         return;
       }
       const step = e.shiftKey ? 0.5 : 0.1;
       const nudge = (dx: number, dz: number) => {
         if (selected.length > 0) nudgeSelected(dx, dz);
-        else nudgeAnnex(dx, dz);
+        else if (selectedAnnexId) nudgeAnnex(dx, dz);
+        else if (selectedZoneId) nudgeZone(selectedZoneId, dx, dz);
+        else if (selectedSafetyId) nudgeSafety(selectedSafetyId, dx, dz);
       };
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -955,7 +1499,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, selectedAnnexId, onClose, bounds]);
+  }, [selected, selectedAnnexId, selectedZoneId, selectedSafetyId, calibActive, onClose, bounds]);
 
   const createGrid = () => {
     const preset = GRID_PRESETS.find((p) => p.id === gridPreset) ?? GRID_PRESETS[0];
@@ -1447,6 +1991,343 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     );
   };
 
+  const renderBackground = () => {
+    const bg = background;
+    if (!bg || !bg.visible) return null;
+    const [bx, by] = geom.map(bg.x, bg.z);
+    const w = bg.width * geom.scale;
+    const d = bg.height * geom.scale;
+    return (
+      <g aria-label="Fond de plan" pointerEvents="none">
+        <image
+          href={bg.dataUrl}
+          x={bx - w / 2}
+          y={by - d / 2}
+          width={w}
+          height={d}
+          opacity={bg.opacity}
+          preserveAspectRatio="none"
+          transform={`rotate(${(-bg.rotation * 180) / Math.PI} ${bx} ${by})`}
+        />
+      </g>
+    );
+  };
+
+  const renderZones = () => {
+    if (zones.length === 0 || (!showZones && !selectedZoneId)) return null;
+    return (
+      <g aria-label="Zones">
+        {zones.map((zone) => {
+          const [cx, cy] = geom.map(zone.x, zone.z);
+          const w = Math.max(8, zone.width * geom.scale);
+          const d = Math.max(8, zone.depth * geom.scale);
+          const isSel = selectedZoneId === zone.id;
+          return (
+            <g
+              key={zone.id}
+              data-plan-zone={zone.id}
+              className="p2d-zone"
+              style={{ cursor: isSel ? 'grabbing' : 'grab' }}
+              onPointerDown={(e) => beginZoneMove(e, zone)}
+            >
+              <title>{`${zone.name} · ${zone.width.toFixed(2).replace('.', ',')} × ${zone.depth
+                .toFixed(2)
+                .replace('.', ',')} m`}</title>
+              <rect
+                x={cx - w / 2}
+                y={cy - d / 2}
+                width={w}
+                height={d}
+                rx={6}
+                fill={zone.color}
+                fillOpacity={isSel ? 0.3 : 0.16}
+                stroke={zone.color}
+                strokeOpacity={isSel ? 1 : 0.75}
+                strokeWidth={isSel ? 2.2 : 1.4}
+                strokeDasharray={isSel ? undefined : '7 5'}
+              />
+              <text
+                x={cx}
+                y={cy - (w > 70 ? 4 : 0)}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={12}
+                fontWeight={700}
+                fill="rgba(250,242,230,.94)"
+                pointerEvents="none"
+                style={{ paintOrder: 'stroke', stroke: 'rgba(15,11,9,.78)', strokeWidth: 3 }}
+              >
+                {zone.name}
+              </text>
+              {w > 70 && (
+                <text
+                  x={cx}
+                  y={cy + 11}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={10}
+                  fill="rgba(250,242,230,.72)"
+                  pointerEvents="none"
+                  style={{ paintOrder: 'stroke', stroke: 'rgba(15,11,9,.78)', strokeWidth: 3 }}
+                >
+                  {zone.width.toFixed(1).replace('.', ',')} × {zone.depth.toFixed(1).replace('.', ',')}{' '}
+                  m · {(zone.width * zone.depth).toFixed(1).replace('.', ',')} m²
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  const renderSafety = () => {
+    if (safety.length === 0) return null;
+    return (
+      <g aria-label="Sécurité">
+        {safety.map((m) => {
+          const meta = safetyKindMeta(m.kind);
+          const [cx, cy] = geom.map(m.x, m.z);
+          const isSel = selectedSafetyId === m.id;
+          return (
+            <g
+              key={m.id}
+              data-plan-safety={m.id}
+              style={{ cursor: isSel ? 'grabbing' : 'grab' }}
+              onPointerDown={(e) => beginSafetyMove(e, m)}
+            >
+              <title>{`${meta.label} : glisser pour déplacer`}</title>
+              {isSel && (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={17}
+                  fill="none"
+                  stroke="#ffc300"
+                  strokeWidth={1.8}
+                  strokeDasharray="4 3"
+                />
+              )}
+              <circle
+                cx={cx}
+                cy={cy}
+                r={11}
+                fill={meta.color}
+                stroke={isSel ? '#ffc300' : 'rgba(15,11,9,.8)'}
+                strokeWidth={isSel ? 2.4 : 1.6}
+              />
+              <text
+                x={cx}
+                y={cy + 0.5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={9.5}
+                fontWeight={700}
+                fill="#fff"
+                pointerEvents="none"
+              >
+                {meta.short}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  const renderFlow = () => {
+    const wps = project.tour?.waypoints ?? [];
+    if (!showFlow || wps.length === 0) return null;
+    const pts = wps.map((w) => geom.map(w.x, w.z));
+    return (
+      <g aria-label="Flux de visite">
+        {pts.slice(0, -1).map((a, i) => {
+          const b = pts[i + 1];
+          const mx = (a[0] + b[0]) / 2;
+          const my = (a[1] + b[1]) / 2;
+          const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          const head = 11;
+          return (
+            <g key={`flow-${wps[i].id}`}>
+              <line
+                x1={a[0]}
+                y1={a[1]}
+                x2={b[0]}
+                y2={b[1]}
+                stroke="#ffc300"
+                strokeWidth={2}
+                strokeDasharray="8 6"
+                opacity={0.85}
+              />
+              <line
+                x1={mx}
+                y1={my}
+                x2={mx - Math.cos(ang - 0.5) * head}
+                y2={my - Math.sin(ang - 0.5) * head}
+                stroke="#ffc300"
+                strokeWidth={2}
+                opacity={0.95}
+              />
+              <line
+                x1={mx}
+                y1={my}
+                x2={mx - Math.cos(ang + 0.5) * head}
+                y2={my - Math.sin(ang + 0.5) * head}
+                stroke="#ffc300"
+                strokeWidth={2}
+                opacity={0.95}
+              />
+            </g>
+          );
+        })}
+        {wps.map((wp, i) => {
+          const [cx, cy] = geom.map(wp.x, wp.z);
+          return (
+            <g key={wp.id}>
+              <circle cx={cx} cy={cy} r={10} fill="#1c150e" stroke="#ffc300" strokeWidth={1.8} />
+              <text
+                x={cx}
+                y={cy + 0.5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={10}
+                fontWeight={700}
+                fill="#ffd45c"
+              >
+                {i + 1}
+              </text>
+              {wp.pauseMs > 0 && <circle cx={cx + 8} cy={cy - 8} r={3.2} fill="#ffc300" />}
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  const renderDims = () => {
+    if (!showDims) return null;
+    if (rv.shape === 'circle') {
+      const [cx, cy] = geom.map(mainCx, mainBounds.minZ);
+      return (
+        <g aria-label="Cotes" pointerEvents="none">
+          <text
+            x={cx}
+            y={cy - 26}
+            textAnchor="middle"
+            fontSize={11.5}
+            fontWeight={700}
+            fill="#eed07a"
+            style={{ paintOrder: 'stroke', stroke: 'rgba(15,11,9,.85)', strokeWidth: 4 }}
+          >
+            Périmètre {rv.perimeter.toFixed(2).replace('.', ',')} m
+          </text>
+        </g>
+      );
+    }
+    const walls = getVenueWallIds(rv);
+    return (
+      <g aria-label="Cotes" pointerEvents="none">
+        {walls.map((wall) => {
+          let frame;
+          try {
+            frame = getWallFrame(rv, wall);
+          } catch {
+            return null;
+          }
+          const len = getWallLength(rv, wall);
+          const a = geom.map(frame.origin[0], frame.origin[1]);
+          const b = geom.map(
+            frame.origin[0] + frame.tangent[0] * len,
+            frame.origin[1] + frame.tangent[1] * len
+          );
+          const outX = -frame.inward[0];
+          const outZ = -frame.inward[1];
+          const off = 24;
+          const ax = a[0] + outX * off;
+          const ay = a[1] + outZ * off;
+          const bx = b[0] + outX * off;
+          const by = b[1] + outZ * off;
+          let ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+          if (ang > 90) ang -= 180;
+          if (ang < -90) ang += 180;
+          const midX = (ax + bx) / 2 + outX * 13;
+          const midY = (ay + by) / 2 + outZ * 13;
+          const tick = 6;
+          return (
+            <g key={`dim-${wall}`}>
+              <line x1={ax} y1={ay} x2={bx} y2={by} stroke="rgba(230,193,90,.55)" strokeWidth={1} />
+              <line
+                x1={ax - outX * tick}
+                y1={ay - outZ * tick}
+                x2={ax + outX * tick}
+                y2={ay + outZ * tick}
+                stroke="rgba(230,193,90,.85)"
+                strokeWidth={1.3}
+              />
+              <line
+                x1={bx - outX * tick}
+                y1={by - outZ * tick}
+                x2={bx + outX * tick}
+                y2={by + outZ * tick}
+                stroke="rgba(230,193,90,.85)"
+                strokeWidth={1.3}
+              />
+              <text
+                x={midX}
+                y={midY}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={11.5}
+                fontWeight={700}
+                fill="#eed07a"
+                transform={`rotate(${ang.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)})`}
+                style={{ paintOrder: 'stroke', stroke: 'rgba(15,11,9,.85)', strokeWidth: 4 }}
+              >
+                {len.toFixed(2).replace('.', ',')} m
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  const renderCalib = () => {
+    if (calibPoints.length === 0) return null;
+    const pts = calibPoints.map((pt) => geom.map(pt.x, pt.z));
+    return (
+      <g aria-label="Points de calage" pointerEvents="none">
+        {pts.length === 2 && (
+          <line
+            x1={pts[0][0]}
+            y1={pts[0][1]}
+            x2={pts[1][0]}
+            y2={pts[1][1]}
+            stroke="#ffc300"
+            strokeWidth={2}
+            strokeDasharray="6 4"
+          />
+        )}
+        {pts.map((pt, i) => (
+          <g key={i}>
+            <circle cx={pt[0]} cy={pt[1]} r={9} fill="#ffc300" stroke="#1c150e" strokeWidth={2} />
+            <text
+              x={pt[0]}
+              y={pt[1] + 0.5}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={10}
+              fontWeight={800}
+              fill="#1c150e"
+            >
+              {i === 0 ? 'A' : 'B'}
+            </text>
+          </g>
+        ))}
+      </g>
+    );
+  };
+
   const renderHandle = () => {
     if (!selectedAny) return null;
     const [px, py] = geom.map(selectedAny.x, selectedAny.z);
@@ -1480,6 +2361,51 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       ? selectedFree.label || 'Panneau libre'
       : '';
   const selectedRotDeg = selectedAny ? Math.round(normDeg((selectedAny.rotation * 180) / Math.PI)) : 0;
+  const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? null;
+  const selectedSafety = safety.find((s) => s.id === selectedSafetyId) ?? null;
+  const deferredFurniture = useDeferredValue(furniture);
+  const deferredFree = useDeferredValue(freePanels);
+  const metrics = useMemo(
+    () =>
+      computePlanMetrics({
+        rv,
+        annexes: annexesLocal,
+        furniture: deferredFurniture,
+        freePanels: deferredFree,
+        zones
+      }),
+    [rv, annexesLocal, deferredFurniture, deferredFree, zones]
+  );
+  const safetyChecks = useMemo(() => runSafetyChecks({ rv, safety, metrics }), [rv, safety, metrics]);
+  const checksSummary = safetySummary(safetyChecks);
+  const selectedAlignBoxes = useMemo<AlignBox[]>(() => {
+    const out: AlignBox[] = [];
+    for (const s of selected) {
+      const it =
+        s.type === 'furniture'
+          ? furniture.find((f) => f.id === s.id)
+          : freePanels.find((f) => f.id === s.id);
+      if (it) out.push({ id: it.id, x: it.x, z: it.z, width: it.width, depth: it.depth });
+    }
+    return out;
+  }, [selected, furniture, freePanels]);
+  const alignSelection2D = (axis: 'x' | 'z', mode: AlignMode) => {
+    applyAxisUpdates(
+      axis === 'x' ? alignBoxesX(selectedAlignBoxes, mode) : alignBoxesZ(selectedAlignBoxes, mode),
+      axis
+    );
+    setNotice('Sélection alignée');
+  };
+  const distributeSelection2D = (axis: 'x' | 'z') => {
+    applyAxisUpdates(distributeBoxes(selectedAlignBoxes, axis), axis);
+    setNotice('Éléments répartis également');
+  };
+  const waypoints = project.tour?.waypoints ?? [];
+  const flowLength = waypoints
+    .slice(0, -1)
+    .reduce((sum, wp, i) => sum + Math.hypot(waypoints[i + 1].x - wp.x, waypoints[i + 1].z - wp.z), 0);
+  const fmtM = (v: number) => `${v.toFixed(2).replace('.', ',')} m`;
+  const fmtM2 = (v: number) => `${v.toFixed(1).replace('.', ',')} m²`;
 
   const gridCount = clamp(Math.round(cols), 1, 12) * clamp(Math.round(rows), 1, 12);
   const cellPx = Math.max(8, gridStep * geom.scale);
@@ -1515,7 +2441,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
             <h2>Plan 2D</h2>
             <p>
               Glissez les éléments au sol. L’aimant aligne sur les axes, les murs et les centres ;
-              la poignée ronde aligne les angles parallèles.
+              la poignée ronde aligne les angles parallèles. Cotes, zones, sécurité, flux, fond de
+              plan et export se règlent dans le volet de droite.
             </p>
           </div>
           <button type="button" className="mz-icon-btn" onClick={onClose} aria-label="Fermer le plan 2D">
@@ -1557,6 +2484,36 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
               <option value={1}>1 m</option>
             </select>
           </label>
+          <button
+            type="button"
+            className={`p2d-toggle${showDims ? ' is-on' : ''}`}
+            aria-pressed={showDims}
+            onClick={() => setShowDims((v) => !v)}
+            title="Cotes : longueurs des murs affichées autour du plan"
+          >
+            <Ruler aria-hidden="true" />
+            Cotes
+          </button>
+          <button
+            type="button"
+            className={`p2d-toggle${showFlow ? ' is-on' : ''}`}
+            aria-pressed={showFlow}
+            onClick={() => setShowFlow((v) => !v)}
+            title="Flux de visite : étapes du parcours numérotées et fléchées"
+          >
+            <Route aria-hidden="true" />
+            Flux
+          </button>
+          <button
+            type="button"
+            className={`p2d-toggle${showZones ? ' is-on' : ''}`}
+            aria-pressed={showZones}
+            onClick={() => setShowZones((v) => !v)}
+            title="Zones nommées : accueil, bar, scène, réserve…"
+          >
+            <Layers aria-hidden="true" />
+            Zones
+          </button>
           <span className="p2d-meta">
             {furniture.length} meuble{furniture.length > 1 ? 's' : ''} · {freePanels.length} panneau
             {freePanels.length > 1 ? 'x' : ''} libre{freePanels.length > 1 ? 's' : ''}
@@ -1598,7 +2555,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
             <div className="p2d-canvas">
               <svg
                 ref={svgRef}
-                className="p2d-svg"
+                className={`p2d-svg${calibActive ? ' is-calibrating' : ''}`}
                 viewBox={`0 0 ${W} ${H}`}
                 role="img"
                 aria-label={`Plan 2D de ${project.name}, ${furniture.length} meubles`}
@@ -1638,13 +2595,19 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                     <rect x={0} y={0} width={W} height={H} fill={`url(#${gridId})`} />
                   )}
                 </g>
+                {renderBackground()}
                 {renderRoomShape('none', 'rgba(200,180,140,.62)', 2)}
                 {renderWallPanels()}
                 {renderDoors()}
                 {renderAnnexes()}
+                {renderZones()}
 
                 {freePanels.map(svgFreePanel)}
                 {sortedFurniture.map(svgItem)}
+                {renderFlow()}
+                {renderSafety()}
+                {renderDims()}
+                {renderCalib()}
                 {renderHandle()}
                 {marquee && (() => {
                   const [mx1, my1] = geom.map(
@@ -1698,12 +2661,136 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
               plusieurs. Flèches : déplacer de 0,10 m (Maj : 0,50 m). Suppr : retirer. Molette :
               zoomer ; clic droit ou molette du milieu glissé : déplacer le plan ; clic sur le
               pourcentage : recentrer. Les repères or apparaissent quand l’aimant trouve un
-              alignement.
+              alignement. Une zone ou un repère de sécurité se glisse directement dans le plan.
             </p>
           </div>
 
           <aside className="p2d-side">
-            {selectedAnnex && selected.length === 0 ? (
+            {selectedZone ? (
+              <section className="p2d-section" aria-label="Zone sélectionnée">
+                <span className="mz-eyebrow">Zone sélectionnée</span>
+                <div className="p2d-sel-head">
+                  <strong>{selectedZone.name}</strong>
+                  <button
+                    type="button"
+                    className="p2d-danger"
+                    onClick={() => deleteZone(selectedZone.id)}
+                    title="Retirer cette zone"
+                    aria-label={`Retirer la zone ${selectedZone.name}`}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Retirer
+                  </button>
+                </div>
+                <label className="p2d-field">
+                  <span>Nom de la zone</span>
+                  <input
+                    type="text"
+                    className="p2d-text-input"
+                    maxLength={40}
+                    value={selectedZone.name}
+                    onChange={(e) =>
+                      updateZone(selectedZone.id, { name: e.target.value.slice(0, 40) })
+                    }
+                  />
+                </label>
+                <div className="p2d-field-row">
+                  <label className="p2d-num">
+                    <span>Largeur</span>
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={60}
+                      step={0.1}
+                      value={round2(selectedZone.width)}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (Number.isFinite(v)) {
+                          const maxW = mainBounds.maxX - mainBounds.minX;
+                          updateZone(selectedZone.id, { width: round2(clamp(v, 0.5, maxW)) });
+                        }
+                      }}
+                    />
+                    <em>m</em>
+                  </label>
+                  <label className="p2d-num">
+                    <span>Profondeur</span>
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={60}
+                      step={0.1}
+                      value={round2(selectedZone.depth)}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (Number.isFinite(v)) {
+                          const maxD = mainBounds.maxZ - mainBounds.minZ;
+                          updateZone(selectedZone.id, { depth: round2(clamp(v, 0.5, maxD)) });
+                        }
+                      }}
+                    />
+                    <em>m</em>
+                  </label>
+                  <div className="p2d-num">
+                    <span>Surface</span>
+                    <strong className="p2d-readout">
+                      {fmtM2(selectedZone.width * selectedZone.depth)}
+                    </strong>
+                  </div>
+                </div>
+                <div>
+                  <span className="p2d-optlabel">Couleur</span>
+                  <div className="p2d-swatches" role="group" aria-label="Couleur de la zone">
+                    {ZONE_COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={`Couleur ${color}`}
+                        aria-pressed={selectedZone.color === color}
+                        className={`p2d-swatch${selectedZone.color === color ? ' is-on' : ''}`}
+                        style={{ background: color }}
+                        onClick={() => updateZone(selectedZone.id, { color })}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <p className="p2d-help">
+                  Glissez la zone dans le plan pour la déplacer (aimantée à la grille). Flèches :
+                  0,10 m, Maj : 0,50 m. Suppr la retire.
+                </p>
+              </section>
+            ) : selectedSafety ? (
+              <section className="p2d-section" aria-label="Équipement de sécurité sélectionné">
+                <span className="mz-eyebrow">Équipement de sécurité</span>
+                <div className="p2d-sel-head">
+                  <strong>{safetyKindMeta(selectedSafety.kind).label}</strong>
+                  <button
+                    type="button"
+                    className="p2d-danger"
+                    onClick={() => deleteSafety(selectedSafety.id)}
+                    title="Retirer ce repère"
+                    aria-label={`Retirer ${safetyKindMeta(selectedSafety.kind).label}`}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Retirer
+                  </button>
+                </div>
+                <div className="p2d-seg" role="group" aria-label="Type d’équipement de sécurité">
+                  {SAFETY_KINDS.map((meta) => (
+                    <button
+                      key={meta.kind}
+                      type="button"
+                      className={`p2d-chip${selectedSafety.kind === meta.kind ? ' is-on' : ''}`}
+                      aria-pressed={selectedSafety.kind === meta.kind}
+                      onClick={() => updateSafety(selectedSafety.id, { kind: meta.kind })}
+                    >
+                      {meta.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="p2d-help">Glissez le repère dans le plan pour le placer (grille 0,25 m).</p>
+              </section>
+            ) : selectedAnnex && selected.length === 0 ? (
               <section className="p2d-section">
                 <span className="mz-eyebrow">Espace sélectionné</span>
                 <div className="p2d-sel-head">
@@ -2013,6 +3100,628 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
               ) : null}
             </section>
             )}
+
+            {selectedAlignBoxes.length >= 2 && (
+              <section className="p2d-section" aria-label="Aligner et répartir la sélection">
+                <span className="mz-eyebrow">Aligner et répartir</span>
+                <p className="p2d-help">
+                  Mêmes règles qu’en 3D : bord gauche, centre ou bord droit sur X ; avant, milieu
+                  ou arrière sur Z ; répartition à intervalles égaux dès 3 éléments.
+                </p>
+                <div className="p2d-align-grid" role="group" aria-label="Aligner la sélection">
+                  {(
+                    [
+                      ['x', 'start', 'Gauche', 'Aligner sur le bord gauche de la sélection (X min)', AlignHorizontalJustifyStart],
+                      ['x', 'center', 'Centre', 'Centrer la sélection sur X', AlignHorizontalJustifyCenter],
+                      ['x', 'end', 'Droite', 'Aligner sur le bord droit de la sélection (X max)', AlignHorizontalJustifyEnd],
+                      ['z', 'start', 'Avant', 'Aligner sur le bord avant de la sélection (Z min)', AlignVerticalJustifyStart],
+                      ['z', 'center', 'Milieu', 'Centrer la sélection sur Z', AlignVerticalJustifyCenter],
+                      ['z', 'end', 'Arrière', 'Aligner sur le bord arrière de la sélection (Z max)', AlignVerticalJustifyEnd]
+                    ] as Array<['x' | 'z', AlignMode, string, string, typeof AlignHorizontalJustifyStart]>
+                  ).map(([axis, mode, label, title, Icon]) => (
+                    <button
+                      key={`${axis}-${mode}`}
+                      type="button"
+                      title={title}
+                      onClick={() => alignSelection2D(axis, mode)}
+                      className="p2d-chip p2d-align-btn"
+                    >
+                      <Icon aria-hidden="true" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {selectedAlignBoxes.length >= 3 && (
+                  <div className="p2d-grid-actions">
+                    <button
+                      type="button"
+                      className="p2d-chip"
+                      onClick={() => distributeSelection2D('x')}
+                      title="Répartir les éléments à intervalles égaux le long de X"
+                    >
+                      En largeur (X)
+                    </button>
+                    <button
+                      type="button"
+                      className="p2d-chip"
+                      onClick={() => distributeSelection2D('z')}
+                      title="Répartir les éléments à intervalles égaux le long de Z"
+                    >
+                      En profondeur (Z)
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {selected.length > 0 && (
+              <section className="p2d-section" aria-label="Répéter et symétrie">
+                <span className="mz-eyebrow">Répéter la sélection</span>
+                <p className="p2d-help">
+                  L’élément d’origine reste en place ; les copies reprennent ses réglages.
+                </p>
+                <div className="p2d-field-row">
+                  <label className="p2d-num">
+                    <span>Copies</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={repeatCopies}
+                      onChange={(e) =>
+                        setRepeatCopies(clamp(Math.round(Number(e.target.value) || 1), 1, 24))
+                      }
+                    />
+                  </label>
+                  <label className="p2d-num">
+                    <span>Pas X</span>
+                    <input
+                      type="number"
+                      step={0.1}
+                      value={repeatStepX}
+                      onChange={(e) => setRepeatStepX(Number(e.target.value) || 0)}
+                    />
+                    <em>m</em>
+                  </label>
+                  <label className="p2d-num">
+                    <span>Pas Z</span>
+                    <input
+                      type="number"
+                      step={0.1}
+                      value={repeatStepZ}
+                      onChange={(e) => setRepeatStepZ(Number(e.target.value) || 0)}
+                    />
+                    <em>m</em>
+                  </label>
+                </div>
+                <button type="button" className="p2d-chip p2d-wide-chip" onClick={repeatSelectionLinear}>
+                  <Copy aria-hidden="true" />
+                  Répéter en ligne
+                </button>
+                <div className="p2d-field-row">
+                  <label className="p2d-num">
+                    <span>En cercle</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={circleCopies}
+                      onChange={(e) =>
+                        setCircleCopies(clamp(Math.round(Number(e.target.value) || 1), 1, 24))
+                      }
+                    />
+                  </label>
+                  <label className="p2d-num">
+                    <span>Rayon</span>
+                    <input
+                      type="number"
+                      min={0.2}
+                      step={0.1}
+                      value={circleRadius}
+                      onChange={(e) =>
+                        setCircleRadius(clamp(Number(e.target.value) || 0.2, 0.2, 15))
+                      }
+                    />
+                    <em>m</em>
+                  </label>
+                  <label className="p2d-num">
+                    <span>Départ</span>
+                    <input
+                      type="number"
+                      step={15}
+                      value={circleStart}
+                      onChange={(e) => setCircleStart(Number(e.target.value) || 0)}
+                    />
+                    <em>°</em>
+                  </label>
+                </div>
+                <div className="p2d-field-row p2d-field-row--4">
+                  <label className="p2d-field">
+                    <span>Centre du cercle</span>
+                    <select
+                      value={circleCenter}
+                      onChange={(e) => setCircleCenter(e.target.value as 'space' | 'selection')}
+                      aria-label="Centre du cercle"
+                    >
+                      <option value="space">Centre de l’espace</option>
+                      <option value="selection">Centre de la sélection</option>
+                    </select>
+                  </label>
+                  <label className="p2d-field">
+                    <span>Orientation</span>
+                    <select
+                      value={circleOrient}
+                      onChange={(e) => setCircleOrient(e.target.value as 'keep' | 'center')}
+                      aria-label="Orientation des copies en cercle"
+                    >
+                      <option value="keep">Conserver l’angle</option>
+                      <option value="center">Regarder le centre</option>
+                    </select>
+                  </label>
+                </div>
+                <button type="button" className="p2d-chip p2d-wide-chip" onClick={repeatSelectionCircle}>
+                  <RotateCw aria-hidden="true" />
+                  Répéter en cercle
+                </button>
+                <div className="p2d-grid-actions">
+                  <button
+                    type="button"
+                    className="p2d-chip"
+                    onClick={() => mirrorSelection('x')}
+                    title="Créer les reflets gauche/droite par rapport au centre de l’espace"
+                  >
+                    <FlipHorizontal2 aria-hidden="true" />
+                    Miroir ↔
+                  </button>
+                  <button
+                    type="button"
+                    className="p2d-chip"
+                    onClick={() => mirrorSelection('z')}
+                    title="Créer les reflets avant/arrière par rapport au centre de l’espace"
+                  >
+                    <FlipVertical2 aria-hidden="true" />
+                    Miroir ↕
+                  </button>
+                </div>
+              </section>
+            )}
+
+            <section className="p2d-section" aria-label="Mesures et capacité">
+              <span className="mz-eyebrow">Mesures et capacité</span>
+              <div className="p2d-stats">
+                <div>
+                  <span>Surface</span>
+                  <strong>{fmtM2(metrics.area)}</strong>
+                </div>
+                <div>
+                  <span>Libre</span>
+                  <strong>{fmtM2(metrics.free)}</strong>
+                </div>
+                <div>
+                  <span>Occupé</span>
+                  <strong>{Math.round(metrics.occupancy * 100)} %</strong>
+                </div>
+                <div>
+                  <span>Capacité debout</span>
+                  <strong>{metrics.capacity} pers.</strong>
+                </div>
+                <div>
+                  <span>Effectif</span>
+                  <strong>{metrics.people} pers.</strong>
+                </div>
+                <div>
+                  <span>Par personne</span>
+                  <strong>{metrics.density ? fmtM2(metrics.density) : '—'}</strong>
+                </div>
+              </div>
+              <ul className="p2d-measure-list">
+                <li>
+                  <span>Passage le plus étroit</span>
+                  <strong>
+                    {metrics.narrowestGap
+                      ? `${fmtM(metrics.narrowestGap.meters)} (${metrics.narrowestGap.a} ↔ ${
+                          metrics.narrowestGap.b
+                        })`
+                      : 'Aucun passage étroit'}
+                  </strong>
+                </li>
+                <li>
+                  <span>Dégagement des entrées</span>
+                  <strong>
+                    {metrics.doorClearances.length === 0
+                      ? 'Aucune entrée'
+                      : metrics.doorClearances.every((d) => d.meters === null)
+                        ? 'Entrées libres'
+                        : metrics.doorClearances
+                            .filter((d) => d.meters !== null)
+                            .map((d) => `${d.label} ${fmtM(d.meters as number)}`)
+                            .join(' · ')}
+                  </strong>
+                </li>
+                <li>
+                  <span>Recul au mur</span>
+                  <strong>
+                    {metrics.wallClearance
+                      ? `${fmtM(metrics.wallClearance.meters)} (${metrics.wallClearance.a})`
+                      : '—'}
+                  </strong>
+                </li>
+                {metrics.zonesArea > 0 && (
+                  <li>
+                    <span>Zones nommées</span>
+                    <strong>{fmtM2(metrics.zonesArea)}</strong>
+                  </li>
+                )}
+              </ul>
+              <div className="p2d-wall-chips" aria-label="Longueurs des murs">
+                {metrics.wallLengths.map((w) => (
+                  <span key={w.wall} className="p2d-wall-chip">
+                    {w.label} <strong>{fmtM(w.length)}</strong>
+                  </span>
+                ))}
+              </div>
+            </section>
+
+            <section className="p2d-section" aria-label="Zones nommées">
+              <span className="mz-eyebrow">Zones nommées</span>
+              <p className="p2d-help">
+                Accueil, bar, scène, réserve : posez une zone, nommez-la, colorez-la. Sa surface
+                suit ses dimensions.
+              </p>
+              <div className="p2d-zone-presets" role="group" aria-label="Ajouter une zone">
+                {ZONE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    className="p2d-chip"
+                    onClick={() => addZone(preset)}
+                    title={`Ajouter une zone « ${preset.name} »`}
+                  >
+                    <span className="p2d-dot" style={{ background: preset.color }} aria-hidden="true" />
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+              {zones.length > 0 && (
+                <ul className="p2d-zone-list">
+                  {zones.map((z) => (
+                    <li key={z.id}>
+                      <button
+                        type="button"
+                        className={`p2d-zone-row${selectedZoneId === z.id ? ' is-on' : ''}`}
+                        onClick={() => {
+                          setSelected([]);
+                          setSelectedAnnexId(null);
+                          setSelectedSafetyId(null);
+                          setSelectedZoneId(z.id);
+                          setShowZones(true);
+                        }}
+                      >
+                        <span className="p2d-dot" style={{ background: z.color }} aria-hidden="true" />
+                        <span className="p2d-zone-name">{z.name}</span>
+                        <span className="p2d-zone-area">{fmtM2(z.width * z.depth)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="p2d-section" aria-label="Sécurité">
+              <span className="mz-eyebrow">Sécurité (repères)</span>
+              <p className="p2d-help">
+                Repérez extincteurs, poste de secours et issues. Les contrôles sont des ordres de
+                grandeur, à valider selon la réglementation locale.
+              </p>
+              <div className="p2d-grid-actions">
+                {SAFETY_KINDS.map((meta) => (
+                  <button
+                    key={meta.kind}
+                    type="button"
+                    className="p2d-chip"
+                    onClick={() => addSafety(meta.kind)}
+                    title={`Ajouter ${meta.label.toLowerCase()} sur le plan`}
+                  >
+                    <span className="p2d-dot" style={{ background: meta.color }} aria-hidden="true" />
+                    {meta.label}
+                  </button>
+                ))}
+              </div>
+              <div className="p2d-checks-summary" aria-live="polite">
+                <ShieldCheck aria-hidden="true" />
+                {checksSummary.bad} alerte{checksSummary.bad > 1 ? 's' : ''} · {checksSummary.warn} à
+                vérifier · {checksSummary.ok} OK
+              </div>
+              <ul className="p2d-checks">
+                {safetyChecks.map((c) => (
+                  <li key={c.id} className={`p2d-check-row is-${c.status}`}>
+                    <span className="p2d-check-dot" aria-hidden="true" />
+                    <div>
+                      <strong>{c.label}</strong>
+                      <p>{c.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="p2d-section" aria-label="Flux de visite">
+              <span className="mz-eyebrow">Flux de visite</span>
+              {waypoints.length === 0 ? (
+                <p className="p2d-help">
+                  Ajoutez des étapes dans Parcours (vue POV) : elles s’affichent ici en flux
+                  numéroté et fléché.
+                </p>
+              ) : (
+                <>
+                  <p className="p2d-help">
+                    {waypoints.length} étape{waypoints.length > 1 ? 's' : ''} · {fmtM(flowLength)} de
+                    parcours. Les étapes se règlent dans Parcours.
+                  </p>
+                  <ol className="p2d-flow-list">
+                    {waypoints.map((wp, i) => (
+                      <li key={wp.id}>
+                        <span className="p2d-flow-num">{i + 1}</span>
+                        <span>
+                          {wp.label || `Étape ${i + 1}`}
+                          {wp.pauseMs > 0
+                            ? ` · pause ${(wp.pauseMs / 1000).toFixed(1).replace('.', ',')} s`
+                            : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+            </section>
+
+            <section className="p2d-section" aria-label="Fond de plan">
+              <span className="mz-eyebrow">Fond de plan</span>
+              <p className="p2d-help">
+                Importez un plan existant (image) et calez-le en mètres réels avec deux points.
+              </p>
+              <input
+                ref={bgFileRef}
+                type="file"
+                accept="image/*"
+                className="p2d-file-input"
+                onChange={handleBgFile}
+                aria-label="Importer une image de plan en fond"
+              />
+              {!background ? (
+                <button
+                  type="button"
+                  className="p2d-chip p2d-wide-chip"
+                  onClick={() => bgFileRef.current?.click()}
+                >
+                  <ImagePlus aria-hidden="true" />
+                  Importer un plan (image)
+                </button>
+              ) : (
+                <>
+                  <div className="p2d-sel-head">
+                    <strong className="p2d-bg-name">{background.name || 'Plan importé'}</strong>
+                    <button
+                      type="button"
+                      className="p2d-danger"
+                      onClick={removeBg}
+                      aria-label="Retirer le fond de plan"
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Retirer
+                    </button>
+                  </div>
+                  <label className="p2d-check">
+                    <input
+                      type="checkbox"
+                      checked={background.visible}
+                      onChange={(e) => updateBg({ visible: e.target.checked })}
+                    />
+                    <span>Afficher le fond de plan</span>
+                  </label>
+                  <div className="p2d-field-row">
+                    <label className="p2d-num">
+                      <span>Largeur</span>
+                      <input
+                        type="number"
+                        min={0.5}
+                        step={0.1}
+                        value={round2(background.width)}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v)) {
+                            const ratio = background.width > 0 ? background.height / background.width : 1;
+                            const width = round2(clamp(v, 0.5, 200));
+                            updateBg({ width, height: round2(clamp(width * ratio, 0.5, 200)) });
+                          }
+                        }}
+                      />
+                      <em>m</em>
+                    </label>
+                    <label className="p2d-num">
+                      <span>X</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={round2(background.x)}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v)) updateBg({ x: round2(v) });
+                        }}
+                      />
+                      <em>m</em>
+                    </label>
+                    <label className="p2d-num">
+                      <span>Z</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={round2(background.z)}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v)) updateBg({ z: round2(v) });
+                        }}
+                      />
+                      <em>m</em>
+                    </label>
+                  </div>
+                  <div className="p2d-field-row">
+                    <label className="p2d-num">
+                      <span>Rotation</span>
+                      <input
+                        type="number"
+                        step={1}
+                        value={Math.round(normDeg((background.rotation * 180) / Math.PI))}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v)) {
+                            updateBg({ rotation: (normDeg(v) * Math.PI) / 180 });
+                          }
+                        }}
+                      />
+                      <em>°</em>
+                    </label>
+                    <label className="p2d-num">
+                      <span>Opacité</span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={100}
+                        step={5}
+                        value={Math.round(background.opacity * 100)}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (Number.isFinite(v)) updateBg({ opacity: clamp(v, 5, 100) / 100 });
+                        }}
+                      />
+                      <em>%</em>
+                    </label>
+                    <div className="p2d-num">
+                      <span>Hauteur</span>
+                      <strong className="p2d-readout">{fmtM(background.height)}</strong>
+                    </div>
+                  </div>
+                  <div className="p2d-grid-actions">
+                    <button
+                      type="button"
+                      className={`p2d-chip${calibActive ? ' is-on' : ''}`}
+                      aria-pressed={calibActive}
+                      onClick={() => {
+                        setCalibActive((v) => !v);
+                        setCalibPoints([]);
+                        setNotice(
+                          calibActive
+                            ? 'Calage annulé'
+                            : 'Cliquez deux points sur le plan, puis saisissez leur distance réelle.'
+                        );
+                      }}
+                    >
+                      <Ruler aria-hidden="true" />
+                      {calibActive ? 'Calage en cours…' : 'Caler par 2 points'}
+                    </button>
+                    <button
+                      type="button"
+                      className="p2d-chip"
+                      onClick={refitBg}
+                      title="Recentrer et ajuster le fond à l’espace"
+                    >
+                      Recentrer
+                    </button>
+                    <button
+                      type="button"
+                      className="p2d-chip"
+                      onClick={() => bgFileRef.current?.click()}
+                    >
+                      Changer
+                    </button>
+                  </div>
+                  {calibActive && (
+                    <div className="p2d-calib" aria-live="polite">
+                      <p className="p2d-help">
+                        {calibPoints.length === 0
+                          ? 'Cliquez le point A sur le plan (un coin du dessin, un mur…).'
+                          : calibPoints.length === 1
+                            ? 'Cliquez maintenant le point B.'
+                            : `Points A et B posés (${fmtM(
+                                Math.hypot(
+                                  calibPoints[1].x - calibPoints[0].x,
+                                  calibPoints[1].z - calibPoints[0].z
+                                )
+                              )} mesurés).`}
+                      </p>
+                      {calibPoints.length === 2 && (
+                        <div className="p2d-calib-apply">
+                          <label className="p2d-num">
+                            <span>Distance réelle A → B</span>
+                            <input
+                              type="number"
+                              min={0.1}
+                              step={0.1}
+                              value={calibDistance}
+                              onChange={(e) => setCalibDistance(e.target.value)}
+                            />
+                            <em>m</em>
+                          </label>
+                          <button
+                            type="button"
+                            className="p2d-primary p2d-calib-btn"
+                            onClick={applyCalibration}
+                          >
+                            Appliquer le calage
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className="p2d-chip"
+                        onClick={() => {
+                          setCalibActive(false);
+                          setCalibPoints([]);
+                          setNotice('Calage annulé');
+                        }}
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            <section className="p2d-section" aria-label="Exporter le plan">
+              <span className="mz-eyebrow">Exporter le plan</span>
+              <p className="p2d-help">
+                PDF paysage prêt à imprimer (cartouche, échelle graphique, légende, cotes) ; SVG
+                vectoriel pour la mise en page ; DXF pour la CAO (millimètres réels, calques).
+              </p>
+              <div className="p2d-export-row">
+                <button
+                  type="button"
+                  className="p2d-primary"
+                  onClick={handleExportPdf}
+                  disabled={busyExport === 'pdf'}
+                >
+                  <Download aria-hidden="true" />
+                  {busyExport === 'pdf' ? 'Préparation du PDF…' : 'Exporter en PDF'}
+                </button>
+                <button
+                  type="button"
+                  className="p2d-chip"
+                  onClick={handleExportSvg}
+                  title="Planche vectorielle A3 paysage (cotes, légende, cartouche)"
+                >
+                  SVG
+                </button>
+                <button
+                  type="button"
+                  className="p2d-chip"
+                  onClick={handleExportDxf}
+                  title="Fichier DXF R12 en millimètres réels"
+                >
+                  DXF
+                </button>
+              </div>
+            </section>
 
             <section className="p2d-section">
               <span className="mz-eyebrow">Répéter en grille</span>

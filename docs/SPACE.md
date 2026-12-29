@@ -172,7 +172,7 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 
 ```bash
 npx tsc --noEmit        # 0 erreur
-npx vitest run          # 24 fichiers, 200 tests
+npx vitest run          # 31 fichiers, 241 tests
 npm run build           # build production Vite
 ```
 
@@ -190,6 +190,13 @@ npm run build           # build production Vite
 - `tests/furnitureSearch.test.ts` : recherche du catalogue (accents, casse, pluriel, synonymes, multi-mots, panneau libre).
 - `tests/align.test.ts` : alignement X/Z (bord, centre, bord opposé), répartition régulière, arrondi au centimètre.
 - `tests/snap.test.ts` : aimantation 3D (grille 25 cm, centre, murs, cercle, désactivation).
+- `tests/planMetrics.test.ts` : mesures du plan 2D (murs, surface, emprise, passage le plus étroit, effectif, zones, dégagement des entrées, distances entre polygones).
+- `tests/planSafety.test.ts` : contrôles de sécurité indicatifs (capacité, issues requises, dégagement, passage, extincteurs, poste de secours).
+- `tests/planData.test.ts` : modèles de zones, couleurs, repères de sécurité, assainissement des données relues.
+- `tests/repeat.test.ts` : répétition en ligne et en cercle, orientation vers le centre, miroir X/Z, centre de sélection.
+- `tests/planBackground.test.ts` : ajustement du fond de plan dans l'espace, calage par deux points (A fixe).
+- `tests/planExport.test.ts` : planche A3 (échelle normalisée, cartouche, légende, cotes), SVG autonome, DXF R12 en millimètres réels.
+- `tests/pdfWriter.test.ts` : structure PDF 1.4 (image DCTDecode, métadonnées latin1, table xref pointant chaque objet).
 
 QA navigateur effectuée : tableaux de bord Espace et Print (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeurs (polygone + déco + paillote, header projet, statut cloud ; Print avec nom/client), aperçu client, et scénarios « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets Espace **et** Print + visuels restaurés depuis Firestore).
 

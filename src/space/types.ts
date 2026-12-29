@@ -499,11 +499,56 @@ export interface SpaceProject {
   assets: AssetMeta[];
   furniture: FurnitureItem[];
   freePanels: FreePanelItem[];
+  /** Zones nommées du plan 2D (accueil, bar, scène, réserve…). */
+  zones?: SpaceZone[];
+  /** Équipements de sécurité repérés sur le plan 2D. */
+  safety?: SafetyMarker[];
+  /** Plan existant importé en fond de plan 2D. */
+  planBackground?: PlanBackground | null;
   droneSettings?: DroneFlightSettings;
   immersionSettings?: ImmersionFlightSettings;
   updatedAt: string;
   /** Dernière publication client (lien + version). */
   share?: SpaceShareRef;
+}
+
+/** Zone nommée d'un plan 2D : rectangle coloré avec un nom et une surface. */
+export interface SpaceZone {
+  id: string;
+  name: string;
+  color: string;
+  /** Centre du rectangle dans le projet (m). */
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+}
+
+export type SafetyKind = 'extinguisher' | 'firstaid' | 'exit';
+
+/** Équipement de sécurité repéré sur le plan 2D. */
+export interface SafetyMarker {
+  id: string;
+  kind: SafetyKind;
+  x: number;
+  z: number;
+}
+
+/** Plan existant importé en fond de plan 2D, calé en mètres réels. */
+export interface PlanBackground {
+  dataUrl: string;
+  name?: string;
+  /** Centre de l'image dans le projet (m). */
+  x: number;
+  z: number;
+  /** Largeur et hauteur de l'image en mètres réels. */
+  width: number;
+  height: number;
+  /** Rotation de l'image dans le plan (radians). */
+  rotation: number;
+  /** Opacité de 0,05 à 1. */
+  opacity: number;
+  visible: boolean;
 }
 
 // ── Valeurs par défaut ──────────────────────────────────────
@@ -554,6 +599,9 @@ export function createDefaultSpaceProject(id: string): SpaceProject {
     assets: [],
     furniture: [],
     freePanels: [],
+    zones: [],
+    safety: [],
+    planBackground: null,
     updatedAt: new Date().toISOString(),
   };
 }

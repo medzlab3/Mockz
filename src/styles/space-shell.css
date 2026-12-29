@@ -2110,6 +2110,187 @@ button.mz-cloud:hover { color: var(--mz-gold); }
 }
 .p2d-primary:hover { filter: brightness(1.05); }
 .p2d-primary svg { width: 14px; height: 14px; }
+/* Phase 2 : cotes, zones, sécurité, fond de plan, export */
+.p2d-text-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--mz-line);
+  border-radius: 11px;
+  background: rgba(244, 234, 218, .035);
+  color: var(--mz-ink);
+  font-family: var(--mz-sans);
+  font-size: 12px;
+  outline: none;
+}
+.p2d-text-input:focus { border-color: rgba(255, 195, 0, .55); }
+.p2d-readout {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  font-family: var(--mz-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mz-ink);
+}
+.p2d-dot { display: inline-block; width: 9px; height: 9px; border-radius: 999px; flex: none; }
+.p2d-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.p2d-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(15, 11, 9, .35);
+  cursor: pointer;
+}
+.p2d-swatch.is-on { border-color: var(--mz-ink); box-shadow: 0 0 0 2px rgba(255, 195, 0, .55); }
+.p2d-align-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.p2d-align-btn { width: 100%; min-width: 0; padding: 0 4px; }
+.p2d-align-btn svg { width: 12px; height: 12px; flex: none; }
+.p2d-wide-chip { width: 100%; }
+.p2d-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.p2d-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--mz-line);
+  border-radius: 12px;
+  background: rgba(244, 234, 218, .03);
+}
+.p2d-stats span { font-size: 10px; color: var(--mz-muted); }
+.p2d-stats strong {
+  font-family: var(--mz-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mz-ink);
+  white-space: nowrap;
+}
+.p2d-measure-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.p2d-measure-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mz-line);
+}
+.p2d-measure-list li:first-child { border-top: 0; padding-top: 0; }
+.p2d-measure-list span { font-size: 10px; color: var(--mz-muted); }
+.p2d-measure-list strong { font-size: 11px; font-weight: 600; color: var(--mz-text); line-height: 1.4; }
+.p2d-wall-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.p2d-wall-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--mz-line);
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--mz-muted);
+  white-space: nowrap;
+}
+.p2d-wall-chip strong { font-family: var(--mz-mono); font-size: 10px; color: var(--mz-text); }
+.p2d-zone-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.p2d-zone-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.p2d-zone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--mz-line);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--mz-muted);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.p2d-zone-row:hover { border-color: rgba(255, 195, 0, .4); color: var(--mz-text); }
+.p2d-zone-row.is-on {
+  border-color: rgba(255, 195, 0, .55);
+  background: rgba(255, 195, 0, .1);
+  color: var(--mz-ink);
+}
+.p2d-zone-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p2d-zone-area { font-family: var(--mz-mono); font-size: 10px; color: var(--mz-faint); white-space: nowrap; }
+.p2d-checks-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mz-text);
+}
+.p2d-checks-summary svg { width: 13px; height: 13px; color: var(--mz-gold); flex: none; }
+.p2d-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.p2d-check-row { display: flex; gap: 8px; align-items: flex-start; }
+.p2d-check-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--mz-muted);
+}
+.p2d-check-row.is-ok .p2d-check-dot { background: #6fcf97; }
+.p2d-check-row.is-warn .p2d-check-dot { background: #ffc300; }
+.p2d-check-row.is-bad .p2d-check-dot { background: #e0664a; }
+.p2d-check-row strong { display: block; font-size: 11px; font-weight: 600; color: var(--mz-text); }
+.p2d-check-row p { margin: 1px 0 0; font-size: 10px; line-height: 1.45; color: var(--mz-muted); }
+.p2d-flow-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.p2d-flow-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--mz-muted);
+}
+.p2d-flow-list li > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p2d-flow-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 195, 0, .5);
+  background: rgba(255, 195, 0, .16);
+  color: #ffd45c;
+  font-family: var(--mz-mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+.p2d-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.p2d-calib {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed rgba(255, 195, 0, .45);
+  border-radius: 14px;
+  background: rgba(255, 195, 0, .05);
+}
+.p2d-calib-apply { display: grid; gap: 8px; }
+.p2d-calib-btn { height: 34px; font-size: 11px; }
+.p2d-export-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.p2d-export-row .p2d-primary { flex: 1; min-width: 140px; padding: 0 14px; }
+.p2d-primary:disabled { opacity: .55; cursor: progress; }
+.p2d-zone:hover rect { stroke-opacity: 1; }
+.p2d-svg.is-calibrating { cursor: crosshair; }
+.p2d-svg.is-calibrating [data-plan-item],
+.p2d-svg.is-calibrating [data-plan-annex],
+.p2d-svg.is-calibrating [data-plan-zone],
+.p2d-svg.is-calibrating [data-plan-safety],
+.p2d-svg.is-calibrating [data-plan-handle] { pointer-events: none; }
 .p2d-modal-foot { margin-top: auto; display: flex; justify-content: flex-end; padding-top: 2px; }
 .p2d-modal-foot .mz-ghost-pill { height: 36px; padding: 0 16px; font-size: 11px; cursor: pointer; }
 

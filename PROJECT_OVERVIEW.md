@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (200 tests / 24 fichiers)
+npx vitest run              # tests unitaires purs (241 tests / 31 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -162,7 +162,7 @@ state/useWorkspaceSync.ts                envoi cloud automatique différé dans 
 print/state/printProjects.ts             méta + index multi-projets Print, lecture/écriture des clés historiques
 print/state/printFiles.ts                bundles .json Mockz Print (pages + visuels)
 print/components/PrintProjectsDashboard.tsx  Mes projets Print (cartes, CRUD, import/export, compte cloud partagé)
-tests/ (Vitest)                          24 fichiers / 200 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, recherche du catalogue, alignement/répartition, aimantation, miniatures, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
+tests/ (Vitest)                          31 fichiers / 241 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, recherche du catalogue, alignement/répartition, aimantation, mesures du plan, règles de sécurité, données du plan (zones/sécurité/fond), répétition et miroir, fond de plan, export du plan (planche/SVG/DXF), écrivain PDF, miniatures, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
 ```
 
 Points techniques à ne pas régresser :
@@ -210,3 +210,4 @@ Points techniques à ne pas régresser :
 - Recherche dans la bibliothèque d'éléments : filtre instantané des 36 tuiles par libellé, description ou synonyme, sans accents ni majuscules, pluriel et multi-mots tolérés, compteur de résultats et état vide ; recherche isolée dans `src/space/furnitureSearch.ts` (6 tests) ; réserve d'idées dans `docs/IDEES.md`.
 - Palette de commandes (⌘/Ctrl + K) : étapes, vues, vues enregistrées, ambiances, actions et ajout direct des 36 éléments (même pose que la bibliothèque) ; alignement et répartition de la sélection (Gauche / Centre / Droite, Avant / Milieu / Arrière, répartir en X et Z) via `src/space/align.ts` (5 tests) ; feuille de route ordonnée en 8 phases dans `docs/IDEES.md`.
 - Phase 1 terminée : aimantation 3D (grille 25 cm, murs, centre, cercle ; bouton aimant mémorisé), glisser-déposer depuis la bibliothèque vers la scène, recherche enrichie (familles, favoris ★, récents, « ajouter à nouveau »), verrouiller / masquer / grouper / dégrouper (verrou = pas de glissé, pas de flèches, pas de Suppr ; groupe = sélection et déplacement ensemble), sélection par rectangle (Maj/Ctrl + glisser) ; `src/space/snap.ts` (5 tests) et `src/space/libraryPrefs.ts`.
+- Phase 2 terminée (Plan 2D) : cotes des murs dessinées et bascule Cotes, mesures et capacité (surface libre, occupation, capacité debout 1,5 m²/pers., effectif, passage le plus étroit, dégagement des entrées, recul au mur ; `planMetrics.ts`), alignement et répartition 2D (mêmes règles qu'en 3D), zones nommées colorées et redimensionnables (glissées dans le plan), flux de visite fléché (étapes du parcours POV), repères de sécurité EX / PS / IS avec 6 contrôles indicatifs (`planSafety.ts`), répétition en ligne ou en cercle et miroir d'une sélection (`repeat.ts`), fond de plan importé et calé par deux points (`planBackground.ts`), export PDF A4 paysage (cartouche, légende, échelle graphique, 300 dpi ; `pdfWriter.ts`), SVG A3 vectoriel et DXF R12 millimètres réels (`planExport.ts`, `planExportActions.ts`).

@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : lot K (fin de la phase 1 : aimantation 3D, glisser-déposer, recherche enrichie, verrouiller/masquer/grouper, sélection par rectangle).
+Dernière mise à jour : lot O (phase 2 terminée : cotes et mesures, zones nommées, flux et sécurité, répétition/miroir, fond de plan calé, export PDF/SVG/DXF, alignement 2D).
 
 ---
 
@@ -20,13 +20,13 @@ Dernière mise à jour : lot K (fin de la phase 1 : aimantation 3D, glisser-dép
 - [x] 1.8 **Sélection par rectangle en 3D** (Maj/Ctrl + glisser, rectangle dessiné, union avec la sélection ; un simple Maj + clic reste additif). « Sélectionner tout le même type » reste noté en idée.
 
 ### Phase 2 : Plan 2D et implantation
-- [ ] 2.1 **Cotes et mesures** : longueurs de murs, distances de passage, largeur des allées, surface libre, densité (m² par personne, capacité).
-- [ ] 2.2 **Zones nommées** (accueil, bar, scène, réserve) avec couleurs et surfaces.
-- [ ] 2.3 **Flux de visite** fléché et **règles de sécurité** (issues, extincteurs, capacité).
-- [ ] 2.4 **Répétition** en ligne ou en cercle, symétrie / miroir, rotation précise au degré.
-- [ ] 2.5 **Import d'un plan existant en fond** (image calée par deux points).
-- [ ] 2.6 **Export PDF du plan** (cartouche, échelle, légende) et SVG / DXF.
-- [ ] 2.7 Alignement et répartition en 2D avec les mêmes boutons qu'en 3D.
+- [x] 2.1 **Cotes et mesures** : cotes des murs dessinées autour du plan (bascule « Cotes »), longueurs dans le volet, surface totale, surface libre, taux d'occupation, capacité debout (1,5 m²/pers.), effectif, surface par personne, passage le plus étroit (≥ 0,45 m), recul au mur, dégagement devant chaque entrée (`src/space/geometry/planMetrics.ts`, 9 tests).
+- [x] 2.2 **Zones nommées** : six modèles (Accueil, Bar, Scène, Réserve, Boutique, Atelier), nom éditable, 8 couleurs, largeur/profondeur, surface affichée sur le plan et dans la liste, déplacement au glissé dans le plan (grille 0,25 m), flèches et Suppr ; bascule « Zones » (`src/space/planData.ts`, 6 tests).
+- [x] 2.3 **Flux de visite** : étapes du parcours POV numérotées et fléchées sur le plan (bascule « Flux »), longueur du parcours et liste des étapes ; **sécurité** : repères Extincteur / Poste de secours / Issue de secours à glisser sur le plan et 6 contrôles indicatifs (effectif, issues et largeur requise, dégagement des entrées, passage le plus étroit, extincteurs conseillés 1 / 200 m², poste de secours) avec pastilles OK / à vérifier / alerte (`src/space/planSafety.ts`, 6 tests).
+- [x] 2.4 **Répétition de la sélection** : en ligne (pas X et Z), en cercle (centre de l'espace ou de la sélection, rayon, départ, orientation conservée ou vers le centre), miroir gauche/droite et avant/arrière par rapport au centre de l'espace ; angle saisi au degré dans le champ Angle et pas de 15° conservé (`src/space/repeat.ts`, 6 tests).
+- [x] 2.5 **Fond de plan** : import d'une image (réduite à 1600 px pour le stockage), placement centré dans l'espace, largeur/X/Z/rotation/opacité, recentrage, et **calage par deux points** (cliquer A et B sur le plan, saisir la distance réelle, l'image est mise à l'échelle en gardant A fixe ; Échap annule) (`src/space/planBackground.ts`, 5 tests).
+- [x] 2.6 **Export du plan** : PDF A4 paysage (cartouche projet/client/surface/capacité/effectif/échelle/date, cotes, zones, légende, échelle graphique, note sécurité, rendu 300 dpi via un écrivain PDF 1.4 minimal), SVG vectoriel A3 paysage, DXF R12 en millimètres réels avec calques (murs, portes, zones, panneaux, mobilier, sécurité, flux, cotes, titres) (`src/space/planExport.ts`, `src/space/pdfWriter.ts`, 8 tests).
+- [x] 2.7 **Alignement et répartition en 2D** : mêmes règles que la 3D (Gauche / Centre / Droite, Avant / Milieu / Arrière, En largeur X / En profondeur Z dès 3 éléments) dans le volet du plan, avec icônes ; calcul partagé `src/space/align.ts`.
 
 ### Phase 3 : modèles, marque et réutilisation
 - [ ] 3.1 **Groupes et modèles d'aménagement** réutilisables d'un projet à l'autre.
@@ -101,6 +101,15 @@ Dernière mise à jour : lot K (fin de la phase 1 : aimantation 3D, glisser-dép
 - **Groupes** : nommer un groupe, le déplacer en 2D, le supprimer en gardant ses éléments.
 - **Rectangle** : soustraire avec Alt, prendre en compte les éléments dont le centre est hors rectangle mais la surface dedans.
 - **Glisser-déposer** : aperçu fantôme sous le curseur pendant le glissé ; dépôt hors enceinte borné proprement (déjà borné au clamp).
+- **Zones** : marquage au sol des zones dans la scène 3D, rotation des zones, aimant de zone (bord à bord avec les murs), zones importables depuis un modèle d'aménagement.
+- **Cotes** : distance entre deux éléments sélectionnés, cotes déplaçables, choix de l'unité (m / cm / ft), diagonales.
+- **Sécurité** : enseigne « Sortie » 3D au-dessus des issues repérées, fiche sécurité exportée à part, ratio m²/personne réglable (0,5 debout serré à 2 confortable).
+- **Flux** : ajouter et glisser les étapes directement dans le Plan 2D, alerter quand le flux traverse un meuble.
+- **Répétition** : borner les copies à l'enceinte, grille N × M depuis la sélection, mémoriser les derniers réglages.
+- **Fond de plan** : import PDF, calage avec rotation automatique (aligner A→B à l'horizontale), stockage du fond hors projet pour ne pas gonfler le brouillon, option d'inclusion dans l'export.
+- **Export** : couleurs réelles des éléments sur la planche, cartouche personnalisable (logo client), export PNG, note d'impression « échelle exacte à 100 % ».
+- **Plan 2D mobile** : regrouper Cotes / Flux / Zones dans un menu « Affichage » sous 640 px (la barre passe à 3 lignes).
+- **Performances** : les mesures utilisent `useDeferredValue` pendant les glissés ; à terme, calculer les distances uniquement pour les éléments proches.
 
 ---
 
@@ -111,3 +120,8 @@ Dernière mise à jour : lot K (fin de la phase 1 : aimantation 3D, glisser-dép
 - L'alignement est purement calculé dans `src/space/align.ts` (aucune dépendance à React), testé dans `tests/align.test.ts`.
 - L'aide clavier (?) liste ⌘K ; les raccourcis existants sont inchangés.
 - Contrôles navigateur du lot J : 56 commandes sur 5 groupes, filtre « plante » → 2 résultats, Entrée ajoute, « vue haut », « ambiance nuit » (enregistrée), Échap, 3 bancs ajoutés par la palette, sélection 3 éléments au Maj + clic, Centre → x = -0,8, Avant → z = 0, Répartir en X → -0,8 / 0,4 / 1,6 ; audits 1440 et 390 : 0 débordement (palette 560 × 640 et 350 × 600).
+- Plan 2D (phase 2) : les mesures sont dans `src/space/geometry/planMetrics.ts` (polygones orientés, distance entre polygones, distances au bord de la pièce) ; les revêtements de sol (tapis, route, pavés, gazon) sont exclus de l'occupation et des passages. Un « passage » n'est compté qu'au-delà de 0,45 m (en dessous, c'est un contact ou un chevauchement). La capacité debout est une estimation à 1,5 m² par personne ; tous les contrôles de sécurité sont libellés « estimation ».
+- Les libellés courts des éléments sont partagés par le plan, l'export et les légendes dans `src/space/furnitureLabels.ts`.
+- `Plan2DModal` garde ses propres listes (mobilier, panneaux, annexes, zones, sécurité, fond) et les réécrit au projet via `mutateProject` à chaque commit ; `normalizeSpaceProject` conserve ces champs (spread) et `planData.ts` les assainit (bornes, couleurs, data URL d'image uniquement). Le fond de plan n'entre pas dans le snapshot client.
+- Export : `buildPlanSheet` produit une planche A3 paysage en millimètres (échelle normalisée 1:2 à 1:500 choisie pour tenir dans 268 × 254 mm), `sheetToSvg` la sérialise (cotes, zones, légende, cartouche, échelle graphique, clip du cadre de plan), `buildPlanDxf` sort un DXF R12 en millimètres réels avec calques. Le PDF est un raster JPEG 3508 × 2480 (A4 300 dpi) écrit par `pdfWriter.ts` (objets, image DCTDecode, xref exacte).
+- Contrôles navigateur du lot O : cotes 6,00 m / 4,00 m sur les quatre murs ; mesures 24,0 m² / 19,4 m² libre / 16 places / effectif 12 ; zone Accueil ajoutée, glissée à (−0,75 ; 0,50), renommée « Accueil & billetterie », recolorée ; 3 repères posés (EX, PS, IS) et contrôles mis à jour (2 alertes, 1 à vérifier, 3 OK) ; répétition ligne 5 → 9, cercle → 13 (positions 0/±1,5 m), miroir → 14 ; fond 800 × 600 importé (5,01 × 3,76 m), calé par 2 points : 2,00 m mesurés → 5,00 m réels (×2,50, largeur 12,52 m, A fixe) ; exports téléchargés : PDF 335 Ko (%PDF-1.4, 300 dpi), SVG 18,8 Ko (aucun NaN), DXF 8,2 Ko (3 sections, EOF) ; audit 1440 / 1024 / 390 / 360 : 0 débordement, 0 texte coupé.
