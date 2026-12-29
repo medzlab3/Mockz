@@ -25,6 +25,8 @@ interface ViewsBarProps {
   onDeleteSaved?: (id: string) => void;
   /** Enregistre la pose actuelle de la caméra comme nouvelle vue */
   onSaveCurrent?: () => void;
+  /** Vue client : libellés toujours visibles et cibles tactiles de 44 px. */
+  labeled?: boolean;
 }
 
 const ITEMS: Array<{
@@ -48,11 +50,12 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
   savedViews = [],
   onApplySaved,
   onDeleteSaved,
-  onSaveCurrent
+  onSaveCurrent,
+  labeled = false
 }) => {
   return (
     <div
-      className="custom-scrollbar mz-views pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]"
+      className={`custom-scrollbar mz-views${labeled ? ' mz-views-labeled' : ''} pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]`}
       role="toolbar"
       aria-label="Vues de la pièce"
     >
@@ -66,14 +69,16 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
             onClick={() => onChange(item.kind)}
             title={`Vue ${item.label}`}
             aria-pressed={isActive}
-            className={`flex h-8 flex-shrink-0 items-center gap-1.5 rounded-xl px-2 text-[11px] font-semibold transition-colors active:scale-95 xl:px-2.5 ${
+            className={`flex ${
+              labeled ? 'h-11 gap-1.5 rounded-xl px-3' : 'h-8 gap-1.5 rounded-xl px-2'
+            } flex-shrink-0 items-center text-[11px] font-semibold transition-colors active:scale-95 xl:px-2.5 ${
               isActive
                 ? 'bg-gold-400 text-dark-950 shadow-md shadow-gold-500/20'
                 : 'text-dark-300 hover:bg-dark-800 hover:text-gold-400'
             }`}
           >
             <Icon className="h-3.5 w-3.5 flex-shrink-0" />
-            <span className="hidden xl:inline">{item.label}</span>
+            <span className={labeled ? '' : 'hidden xl:inline'}>{item.label}</span>
           </button>
         );
       })}

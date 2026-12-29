@@ -92,6 +92,31 @@ export function ClientSpaceApp() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [hintVisible, setHintVisible] = useState(true);
+  const isTouch = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches,
+    []
+  );
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const welcomeKey = `mockz_client_welcome_${shareId || previewId || 'espace'}`;
+  useEffect(() => {
+    if (!snapshot) return;
+    try {
+      if (!localStorage.getItem(welcomeKey)) setWelcomeOpen(true);
+    } catch {
+      /* ignore */
+    }
+  }, [snapshot, welcomeKey]);
+  const dismissWelcome = useCallback(() => {
+    setWelcomeOpen(false);
+    try {
+      localStorage.setItem(welcomeKey, '1');
+    } catch {
+      /* ignore */
+    }
+  }, [welcomeKey]);
   const [toast, setToast] = useState<string | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -594,10 +619,10 @@ export function ClientSpaceApp() {
               <h1 className="cs-title">{displayName}</h1>
               <p className="cs-sub">
                 {isPreview
-                  ? 'Mockz Espace · visible par vous seulement'
-                  : `Mockz Espace${publishedAt ? ` · ${formatDateTime(publishedAt)}` : ''}${
-                      hasCurrentBat ? ' · BAT validé' : ''
-                    }`}
+                  ? `Mockz Espace${snapshot.clientName ? ` · pour ${snapshot.clientName}` : ''} · visible par vous seulement`
+                  : `Mockz Espace${snapshot.clientName ? ` · pour ${snapshot.clientName}` : ''}${
+                      publishedAt ? ` · ${formatDateTime(publishedAt)}` : ''
+                    }${hasCurrentBat ? ' · BAT validé' : ''}`}
               </p>
             </div>
           </div>
@@ -707,6 +732,7 @@ export function ClientSpaceApp() {
             onChange={handleSetView}
             savedViews={snapshot.views}
             onApplySaved={handleApplySaved}
+            labeled
           />
         </div>
       )}
@@ -742,9 +768,32 @@ export function ClientSpaceApp() {
         </div>
       )}
 
+      {/* Accueil de première visite */}
+      {snapshot && loadState === 'ready' && welcomeOpen && !tourState && !drawerOpen && (
+        <div
+          className="cs-welcome"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cs-welcome-title"
+        >
+          <span className="cs-eyebrow">Bienvenue</span>
+          <h2 id="cs-welcome-title">Votre maquette en 3D</h2>
+          <ul>
+            <li>Glissez pour tourner autour de l’espace, pincez ou molette pour zoomer.</li>
+            <li>Choisissez une vue dans la barre : Perspective, Entrée, Drone.</li>
+            <li>Commentez un panneau, puis validez le bon à tirer quand tout vous convient.</li>
+          </ul>
+          <button type="button" className="cs-welcome-ok" onClick={dismissWelcome}>
+            Compris, voir la maquette
+          </button>
+        </div>
+      )}
+
       {/* Astuce */}
       {!tourState && hintVisible && !drawerOpen && (
-        <div className="cs-hint">Glissez pour explorer · Pincez pour zoomer</div>
+        <div className="cs-hint">
+          {isTouch ? 'Glissez pour explorer · Pincez pour zoomer' : 'Glissez pour explorer · Molette pour zoomer'}
+        </div>
       )}
 
       {/* Barre d'actions mobile : BAT, commentaires, parcours, retour aperçu */}
