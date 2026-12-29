@@ -11,8 +11,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 ## État vérifié
 
 - `npx tsc --noEmit` : 0 erreur.
-- `npx vitest run` : 19 fichiers, 173 tests, tous verts.
-- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px.
+- `npx vitest run` : 20 fichiers, 178 tests, tous verts.
+- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px, bibliothèque de visuels cohérente (en-tête, section, badge légendé), pose des objets ajoutés (images du canvas modifiées pendant ~380 ms puis repos, aucune animation en mouvement réduit).
 
 ## Lots livrés
 
@@ -53,7 +53,7 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 ### Lot D : animations
 - [x] D1 transitions de caméra en arc qui surplombent les murs (vidéo et vues à l'écran)
-- [ ] D2 pose des objets ajoutés
+- [x] D2 pose des objets ajoutés (mobilier et panneaux libres posés en douceur, décalés en série, sans animation si mouvement réduit)
 - [x] D3 ouverture des panneaux et modales
 - [x] D4 `prefers-reduced-motion` dans la 3D
 
@@ -86,4 +86,4 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Ancien lien client Espace `s=4d62SWiXqCnMzKEm` rouvert à 390 px après la montée en gamme : version 2, commentaire, BAT, vues libellées à 44 px, accueil de première visite, dock complet, aucune erreur console.
 - Ancien projet Print « Livret Ramadan » : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
-- Reste : apparition des objets ajoutés (D2), deuxième passe nouvel utilisateur complète.
+- Reste : deuxième passe nouvel utilisateur complète.

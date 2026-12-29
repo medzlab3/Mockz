@@ -42,6 +42,7 @@ import {
 import { decodeSvgDataUrl } from '../utils/svg';
 import { buildFurniture } from './furniture';
 import { getExtrudedTextAssets } from './extrudedText';
+import { appearancePose } from './appearance';
 
 // ─────────────────────────────────────────────────────────────
 //  RoomModel — pièce 3D : sol, murs (masquables), entrée designée
@@ -94,6 +95,12 @@ export class RoomModel {
   private panelGroups = new Map<
     string,
     { group: THREE.Group; width: number; height: number; depth: number }
+  >();
+  /** Groupes des objets posés (mobilier, panneaux libres) — pour la pose à l'ajout. */
+  private entityGroups = new Map<string, THREE.Group>();
+  private appearances = new Map<
+    string,
+    { group: THREE.Group; basePos: THREE.Vector3; index: number; startedAt: number }
   >();
   private commentPinsGroup: THREE.Group | null = null;
   private pinMaterials: THREE.Material[] = [];
@@ -172,6 +179,43 @@ export class RoomModel {
     if (options.furniture && options.furniture.length > 0) {
       this.buildFurnitureItems(options.furniture, selectedEntities);
     }
+  }
+
+  /**
+   * Démarre la pose des objets qui viennent d'être ajoutés (mobilier, panneaux
+   * libres) : chaque groupe se pose depuis le haut avec un léger rebond.
+   */
+  playAppearance(ids: string[], now: number = performance.now()): void {
+    let index = 0;
+    for (const id of ids) {
+      const group = this.entityGroups.get(id);
+      if (!group) continue;
+      const basePos = group.position.clone();
+      this.appearances.set(id, { group, basePos, index, startedAt: now });
+      const pose = appearancePose(0, index);
+      group.scale.setScalar(pose.scale);
+      group.position.y = basePos.y + pose.lift;
+      index += 1;
+    }
+  }
+
+  /** Avance les poses en cours ; vrai tant qu'une animation reste à jouer. */
+  updateAppearance(now: number = performance.now()): boolean {
+    if (this.appearances.size === 0) return false;
+    let active = false;
+    for (const [id, item] of this.appearances) {
+      const pose = appearancePose(now - item.startedAt, item.index);
+      if (pose.done) {
+        item.group.scale.setScalar(1);
+        item.group.position.copy(item.basePos);
+        this.appearances.delete(id);
+      } else {
+        item.group.scale.setScalar(pose.scale);
+        item.group.position.y = item.basePos.y + pose.lift;
+        active = true;
+      }
+    }
+    return active;
   }
 
   /** Masque/affiche les numéros de panneaux (ex. export PNG sans badges). */
@@ -1301,10 +1345,11 @@ export class RoomModel {
         gap: 0,
         panels: [panel]
       };
-      this.buildPanel(run, placed, 0, selectedIds.has(fp.id), group, {
+      const placedGroup = this.buildPanel(run, placed, 0, selectedIds.has(fp.id), group, {
         entity: { type: 'freePanel', id: fp.id },
         register: false
       });
+      this.entityGroups.set(fp.id, placedGroup);
     }
   }
 
@@ -1319,6 +1364,7 @@ export class RoomModel {
         registerTextPair: (front, back) => this.registerTextPair(front, back)
       });
       group.add(g);
+      this.entityGroups.set(item.id, g);
       if (selectedIds.has(item.id)) {
         const chairMargin = item.kind === 'table' && (item.chairs ?? 0) > 0 ? 0.6 : 0;
         this.addEntityOutline(
@@ -1428,6 +1474,8 @@ export class RoomModel {
     this.panelBadgeNodes = [];
     this.editorOverlays = [];
     this.panelGroups.clear();
+    this.entityGroups.clear();
+    this.appearances.clear();
     this.textPairs = [];
     this.commentPinsGroup = null;
     for (const mat of this.pinMaterials) mat.dispose();

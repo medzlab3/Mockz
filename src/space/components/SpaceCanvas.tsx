@@ -274,6 +274,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     furnitureRef.current = furniture;
     const freePanelsRef = useRef(freePanels);
     freePanelsRef.current = freePanels;
+    /** Objets présents au montage précédent : les nouveaux reçoivent leur pose. */
+    const prevFurnitureIdsRef = useRef<Set<string> | null>(null);
+    const prevFreePanelIdsRef = useRef<Set<string> | null>(null);
     const annexesRef = useRef(annexes);
     annexesRef.current = annexes;
     const annexKey = JSON.stringify(
@@ -1747,7 +1750,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         }
 
         // Rendu à la demande : rien à redessiner quand rien ne bouge.
+        const appearActive = modelRef.current?.updateAppearance(now) ?? false;
         const animating =
+          appearActive ||
           !!tweenRef.current ||
           !!tourRef.current?.isActive() ||
           activeViewRef.current === 'drone' ||
@@ -1816,6 +1821,22 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       });
       model.setCommentPins(commentPinsRef.current);
       dirtyRef.current = true;
+
+      // Pose des objets ajoutés : on compare les identifiants au montage précédent.
+      const furnitureIds = new Set((furniture ?? []).map((f) => f.id));
+      const freePanelIds = new Set((freePanels ?? []).map((f) => f.id));
+      const prevFurniture = prevFurnitureIdsRef.current;
+      const prevFreePanels = prevFreePanelIdsRef.current;
+      prevFurnitureIdsRef.current = furnitureIds;
+      prevFreePanelIdsRef.current = freePanelIds;
+      if (prevFurniture && prevFreePanels && !prefersReducedMotion()) {
+        const added = [
+          ...(furniture ?? []).filter((f) => !prevFurniture.has(f.id)).map((f) => f.id),
+          ...(freePanels ?? []).filter((f) => !prevFreePanels.has(f.id)).map((f) => f.id)
+        ];
+        // Un import massif (démo, restauration) reste instantané.
+        if (added.length > 0 && added.length <= 24) model.playAppearance(added);
+      }
 
       const annexChanged = prevAnnexKeyRef.current !== annexKey;
       if (venueChanged || annexChanged) {
