@@ -475,16 +475,18 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         meta={totalPanels > 0 ? `${totalPanels}` : undefined}
         description="Visuels double-face, tailles et matériaux — cliquez un panneau en 3D ou ci-dessous."
         action={
-          <button
-            type="button"
-            onClick={() => setDemoConfirm(true)}
-            disabled={demoBusy}
-            title="Charger un exemple visuel complet"
-            className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
-          >
-            <Sparkles className="h-3 w-3" />
-            {demoBusy ? '…' : 'Démo'}
-          </button>
+          totalPanels > 0 ? (
+            <button
+              type="button"
+              onClick={() => setDemoConfirm(true)}
+              disabled={demoBusy}
+              title="Charger un exemple visuel complet"
+              className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-lg border border-dark-700/70 px-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-50"
+            >
+              <Sparkles className="h-3 w-3" />
+              {demoBusy ? '…' : 'Démo'}
+            </button>
+          ) : undefined
         }
       />
 
@@ -513,7 +515,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
             <button
               type="button"
               disabled={demoBusy}
-              onClick={loadDemo}
+              onClick={() => setDemoConfirm(true)}
               className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-[11px] font-semibold text-dark-300 transition-colors hover:text-gold-400 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />

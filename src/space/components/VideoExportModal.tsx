@@ -91,7 +91,11 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setOrderIds(plans.map((p) => p.id));
-    setSelected(new Set(plans.map((p) => p.id)));
+    // Sélection courte par défaut : les trois premières vues simples.
+    // Les vols longs (drone, immersion, parcours) restent à cocher.
+    const simple = plans.filter((p) => !p.drone && !p.immersion && !p.tour);
+    const picks = (simple.length > 0 ? simple : plans).slice(0, 3).map((p) => p.id);
+    setSelected(new Set(picks));
     setSeconds(3);
     setFormat(mp4Supported ? 'mp4' : 'webm');
     setOrientation('landscape');
@@ -231,9 +235,8 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             <span className="mz-eyebrow">Présenter</span>
             <h2>Exporter une vidéo</h2>
             <p>
-              Choisissez les vues à montrer. Chaque vue fait un léger mouvement de caméra, sans
-              numéros de panneaux ; la vue drone et le parcours POV enchaînent un mouvement
-              complet.
+              Choisissez les vues du film et leur ordre. La vue drone et le parcours POV sont des
+              mouvements complets.
             </p>
           </div>
           <button
@@ -329,7 +332,7 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
                 }
                 className={`mzv-dur${effectiveOptions.format === 'mp4' ? ' is-on' : ''}`}
               >
-                MP4 · H.264
+                MP4
               </button>
               <button
                 type="button"
@@ -342,7 +345,7 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
                 title="WebM VP9, format ouvert pour le web"
                 className={`mzv-dur${effectiveOptions.format === 'webm' ? ' is-on' : ''}`}
               >
-                WebM · VP9
+                WebM
               </button>
             </div>
             <div className="mzv-row-head mzv-format-row">
@@ -391,9 +394,9 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
               {effectiveOptions.format === 'mp4'
-                ? 'Le MP4 H.264 se lit partout, sans conversion. Le portrait 9:16 est prêt pour les réseaux sociaux.'
-                : 'Le WebM est un format ouvert pour le web. Choisissez MP4 pour un fichier lisible partout.'}{' '}
-              La résolution 1080p est nette pour le partage ; la 1440p convient aux grands écrans.
+                ? 'Le MP4 se lit partout. Le portrait 9:16 convient aux réseaux sociaux.'
+                : 'Le WebM convient au web. Choisissez MP4 pour un fichier lisible partout.'}{' '}
+              Le 1080p est net au partage, la 1440p pour les grands écrans.
             </p>
             {!mp4Supported && (
               <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
@@ -449,9 +452,9 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             <details className="mzv-adv">
               <summary>Options techniques</summary>
               <p>
-                {exportLabel} · 30 images/s. L’enregistrement se fait en temps réel : gardez cet
-                onglet visible pendant tout l’export. Une résolution élevée demande plus de temps
-                et un appareil assez puissant.
+                {exportLabel} · 30 images par seconde. En MP4, chaque image est rendue une à une :
+                le résultat reste régulier même sur un portable. En WebM, l’enregistrement se fait
+                en direct : gardez cet onglet visible.
               </p>
             </details>
           </section>
@@ -461,14 +464,14 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
               <div className="mzv-progress-head">
                 <span>
                   <Loader2 className="animate-spin" aria-hidden="true" />
-                  Enregistrement en cours…
+                  Export en cours…
                 </span>
                 <b>{Math.round(progress * 100)} %</b>
               </div>
               <div className="mzv-bar">
                 <span style={{ width: `${Math.max(4, progress * 100)}%` }} />
               </div>
-              <p>Gardez cet onglet visible jusqu’à la fin.</p>
+              <p>Ne fermez pas cet onglet avant la fin.</p>
             </div>
           )}
 
