@@ -81,3 +81,9 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - `acf97ed` démo unique, modale vidéo simplifiée
 - `9eaa9e3` titre d'onglet, favicon, tirets longs
 - `e636ab1` PROJECT_OVERVIEW mis à jour
+
+## Recette
+
+- Ancien lien client Espace `s=4d62SWiXqCnMzKEm` rouvert à 390 px après la montée en gamme : version 2, commentaire, BAT, vues libellées à 44 px, accueil de première visite, dock complet, aucune erreur console.
+- Ancien projet Print « Livret Ramadan » : pages d'exemple conservées, livre rendu, en-tête avec nom complet.
+- Reste : miniatures 3D des cartes (P5), apparition des objets ajoutés (D2), deuxième passe nouvel utilisateur complète.
