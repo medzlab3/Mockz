@@ -255,6 +255,8 @@ export interface PlanMetricsInput {
   furniture?: FurnitureItem[];
   freePanels?: FreePanelItem[];
   zones?: SpaceZone[];
+  /** Ratio d'occupation debout (m²/personne), 1,5 par défaut, borné de 0,5 à 2. */
+  standingM2PerPerson?: number;
 }
 
 /** Mesures du plan : surfaces, effectif, capacité, passages et dégagements. */
@@ -331,7 +333,12 @@ export function computePlanMetrics(input: PlanMetricsInput): PlanMetrics {
 
   const area = Math.max(0, rv.area);
   const free = Math.max(0, area - occupied);
-  const capacity = Math.floor(area / STANDING_M2_PER_PERSON);
+  const ratioRaw = input.standingM2PerPerson;
+  const ratio =
+    typeof ratioRaw === 'number' && Number.isFinite(ratioRaw)
+      ? Math.max(0.5, Math.min(2, ratioRaw))
+      : STANDING_M2_PER_PERSON;
+  const capacity = Math.floor(area / ratio);
   const annexArea = (input.annexes ?? []).reduce((sum, a) => sum + Math.max(0, a.area), 0);
   const zoneMeasures: ZoneMeasure[] = zones.map((z) => ({
     id: z.id,

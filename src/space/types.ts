@@ -620,6 +620,8 @@ export interface SpaceProject {
   zones?: SpaceZone[];
   /** Équipements de sécurité repérés sur le plan 2D. */
   safety?: SafetyMarker[];
+  /** Ratio d'occupation debout (m²/personne), réglable de 0,5 à 2. */
+  standingRatio?: number;
   /** Plan existant importé en fond de plan 2D. */
   planBackground?: PlanBackground | null;
   /** Charte de marque : palette de 4 couleurs appliquée aux nouveaux éléments. */

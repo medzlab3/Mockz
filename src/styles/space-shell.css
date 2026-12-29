@@ -2473,3 +2473,20 @@ p, li, blockquote, .mz-selectable {
   pointer-events: none;
   z-index: 4;
 }
+
+.p2d-display-desktop { display: inline-flex; align-items: center; gap: 6px; }
+.p2d-display-mobile { display: none; }
+@media (max-width: 640px) {
+  .p2d-display-desktop { display: none; }
+  .p2d-display-mobile { display: block; position: relative; }
+  .p2d-display-mobile > summary {
+    cursor: pointer; list-style: none; padding: 5px 9px; border-radius: 8px;
+    border: 1px solid var(--mz-line); font-size: 11px; font-weight: 700; color: var(--mz-ink);
+  }
+  .p2d-display-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 150px;
+    display: flex; flex-direction: column; gap: 4px; padding: 8px;
+    background: var(--mz-panel); border: 1px solid var(--mz-line-strong); border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+  }
+}

@@ -151,3 +151,13 @@ export function clampToVenue(
     z: round2(Math.max(-hd, Math.min(hd, z)))
   };
 }
+
+/** Ne garde que les obstacles proches d'un point (rayon en mètres) : perf des glissés. */
+export function nearbyObstacles<T extends SnapObstacle>(
+  others: T[],
+  x: number,
+  z: number,
+  radius = 3
+): T[] {
+  return others.filter((o) => Math.hypot(o.x - x, o.z - z) <= radius);
+}

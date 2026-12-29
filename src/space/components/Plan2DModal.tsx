@@ -62,11 +62,47 @@ import {
   createZone,
   safetyKindMeta
 } from '../planData';
-import { runSafetyChecks, safetySummary } from '../planSafety';
-import { mirrorItems, repeatCircular, repeatLinear, selectionCenter } from '../repeat';
+import {
+  capacityForArea,
+  normalizeStandingRatio,
+  runSafetyChecks,
+  safetySheetCsv,
+  safetySummary
+} from '../planSafety';
+import {
+  loadRepeatPrefs,
+  mirrorItems,
+  repeatCircular,
+  repeatGrid,
+  repeatLinear,
+  repeatWithinBounds,
+  saveRepeatPrefs,
+  selectionCenter
+} from '../repeat';
 import { calibrateBackground, createPlanBackground, fitBackgroundToBounds } from '../planBackground';
 import { alignBoxesX, alignBoxesZ, distributeBoxes, type AlignBox, type AlignMode } from '../align';
-import { exportPlanDxf, exportPlanPdf, exportPlanSvg, loadPlanImageFile } from '../planExportActions';
+import {
+  downloadBytes,
+  exportPlanDxf,
+  exportPlanPdf,
+  exportPlanSvg,
+  loadPlanImageFile,
+  planFileStem
+} from '../planExportActions';
+import { buildPlanSheet, sheetToSvg } from '../planExport';
+import { nearbyObstacles, snapToNeighbors } from '../snap';
+import { isGroupLocked } from '../groups';
+import { FURNITURE_ORDER } from '../furniture';
+import {
+  DIM_UNITS,
+  dimensionSummary,
+  readDimUnit,
+  saveDimUnit,
+  type DimUnit
+} from '../planDimensions';
+import { flowCrossings, flowWarningMessage, makeFlowWaypoint } from '../planFlow';
+import { isPdfFile, loadPlanPdfFile } from '../planPdf';
+import { svgToPngBlob } from '../planPng';
 import { makeId } from '../utils/format';
 import { useModalFocus } from '../../utils/useModalFocus';
 
@@ -192,6 +228,14 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const [showGrid, setShowGrid] = useState(true);
   const [guides, setGuides] = useState<{ x?: number; z?: number }>({});
   const [notice, setNotice] = useState('');
+  const [dimUnit, setDimUnit] = useState<DimUnit>(() => readDimUnit());
+  const [standingRatio, setStandingRatio] = useState(() => normalizeStandingRatio(project.standingRatio));
+  const [quickKind, setQuickKind] = useState('armchair');
+  const initialRepeatRef = useRef(loadRepeatPrefs());
+  const [repCols, setRepCols] = useState(initialRepeatRef.current.cols);
+  const [repRows, setRepRows] = useState(initialRepeatRef.current.rows);
+  const [repStepX, setRepStepX] = useState(initialRepeatRef.current.stepX);
+  const [repStepZ, setRepStepZ] = useState(initialRepeatRef.current.stepZ);
   const [marquee, setMarquee] = useState<{
     x0: number;
     z0: number;
@@ -372,9 +416,10 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       annexes: annexRef.current,
       zones: zonesRef.current,
       safety: safetyRef.current,
-      planBackground: bgRef.current
+      planBackground: bgRef.current,
+      standingRatio
     }));
-  }, [mutateProject]);
+  }, [mutateProject, standingRatio]);
   const replaceAnnexes = (next: AnnexSpace[]) => {
     annexRef.current = next;
     setAnnexesLocal(next);
@@ -477,8 +522,31 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       /* capture non disponible */
     }
     const alreadySelected = selected.some((s) => s.type === type && s.id === id);
-    const group = alreadySelected ? selected : [{ type, id }];
-    if (!alreadySelected) setSelected([{ type, id }]);
+    const clickedSrc =
+      type === 'furniture'
+        ? furnRef.current.find((f) => f.id === id)
+        : freeRef.current.find((f) => f.id === id);
+    const clickedGroupId =
+      (clickedSrc as { groupId?: string | null } | undefined)?.groupId ?? null;
+    if (clickedGroupId && isGroupLocked(project, clickedGroupId)) {
+      setNotice('Groupe verrouillé : déverrouillez-le dans Éléments pour le déplacer');
+      return;
+    }
+    let group = alreadySelected ? selected : [{ type, id }];
+    if (clickedGroupId) {
+      group = [
+        ...furnRef.current
+          .filter((f) => f.groupId === clickedGroupId)
+          .map((f) => ({ type: 'furniture' as const, id: f.id })),
+        ...freeRef.current
+          .filter((f) => f.groupId === clickedGroupId)
+          .map((f) => ({ type: 'freePanel' as const, id: f.id }))
+      ];
+      if (!group.some((g) => g.type === type && g.id === id)) group.push({ type, id });
+      setSelected(group);
+    } else if (!alreadySelected) {
+      setSelected([{ type, id }]);
+    }
     const starts: NonNullable<DragState['starts']> = [];
     for (const sel of group) {
       const it =
@@ -575,39 +643,61 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     let guideX: number | undefined;
     let guideZ: number | undefined;
     if (magnet) {
+      const others = nearbyObstacles(
+        otherEntries(type, id, exclude).map((o) => ({ x: o.x, z: o.z, width: o.w, depth: o.d })),
+        nx,
+        nz,
+        3
+      );
+      const objSnap = snapToNeighbors(
+        nx,
+        nz,
+        item.width,
+        item.depth,
+        others
+      );
+      if (objSnap.guideX !== null) {
+        nx = objSnap.x;
+        guideX = objSnap.guideX;
+      }
+      if (objSnap.guideZ !== null) {
+        nz = objSnap.z;
+        guideZ = objSnap.guideZ;
+      }
       const halfW = item.width / 2;
       const halfD = item.depth / 2;
-      const others = otherEntries(type, id, exclude);
-      const xs: number[] = [
-        mainCx,
-        mainBounds.minX + halfW + 0.08,
-        mainBounds.maxX - halfW - 0.08,
-        ...annexes.map((a) => a.x),
-        ...others.map((o) => o.x)
-      ];
-      const zs: number[] = [
-        mainCz,
-        mainBounds.minZ + halfD + 0.08,
-        mainBounds.maxZ - halfD - 0.08,
-        ...annexes.map((a) => a.z),
-        ...others.map((o) => o.z)
-      ];
-      let bestX = 0.26;
-      for (const cand of xs) {
-        const d = Math.abs(nx - cand);
-        if (d < bestX) {
-          bestX = d;
-          nx = cand;
-          guideX = cand;
+      if (guideX === undefined) {
+        const xs: number[] = [
+          mainCx,
+          mainBounds.minX + halfW + 0.08,
+          mainBounds.maxX - halfW - 0.08,
+          ...annexes.map((a) => a.x)
+        ];
+        let bestX = 0.26;
+        for (const cand of xs) {
+          const d = Math.abs(nx - cand);
+          if (d < bestX) {
+            bestX = d;
+            nx = cand;
+            guideX = cand;
+          }
         }
       }
-      let bestZ = 0.26;
-      for (const cand of zs) {
-        const d = Math.abs(nz - cand);
-        if (d < bestZ) {
-          bestZ = d;
-          nz = cand;
-          guideZ = cand;
+      if (guideZ === undefined) {
+        const zs: number[] = [
+          mainCz,
+          mainBounds.minZ + halfD + 0.08,
+          mainBounds.maxZ - halfD - 0.08,
+          ...annexes.map((a) => a.z)
+        ];
+        let bestZ = 0.26;
+        for (const cand of zs) {
+          const d = Math.abs(nz - cand);
+          if (d < bestZ) {
+            bestZ = d;
+            nz = cand;
+            guideZ = cand;
+          }
         }
       }
     }
@@ -1110,12 +1200,12 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setNotice('Choisissez une image (PNG, JPG ou WEBP).');
+    if (!file.type.startsWith('image/') && !isPdfFile(file)) {
+      setNotice('Choisissez une image (PNG, JPG, WEBP) ou un PDF.');
       return;
     }
     try {
-      const loaded = await loadPlanImageFile(file);
+      const loaded = isPdfFile(file) ? await loadPlanPdfFile(file) : await loadPlanImageFile(file);
       const created = createPlanBackground(
         loaded.dataUrl,
         file.name,
@@ -1328,6 +1418,99 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   };
 
   // ── Export du plan (PDF, SVG, DXF) ──────────────────────
+  const addQuickElement = () => {
+    const kind = quickKind as FurnitureKind;
+    const spec = FURNITURE_SPECS[kind];
+    if (!spec) return;
+    const item = createFurnitureItem(kind, makeId('fur'), mainCx, mainCz, 0);
+    replaceFurniture([...furnRef.current, item]);
+    commit();
+    setSelected([{ type: 'furniture', id: item.id }]);
+    setNotice(`${spec.label} ajouté au centre du plan.`);
+  };
+
+  const repeatSelectedAsGrid = () => {
+    const opts = { cols: repCols, rows: repRows, stepX: repStepX, stepZ: repStepZ };
+    saveRepeatPrefs(opts);
+    const furnSel = furnRef.current.filter((f) =>
+      selected.some((s) => s.type === 'furniture' && s.id === f.id)
+    );
+    const freeSel = freeRef.current.filter((f) =>
+      selected.some((s) => s.type === 'freePanel' && s.id === f.id)
+    );
+    if (furnSel.length === 0 && freeSel.length === 0) {
+      setNotice('Sélectionnez d’abord un ou plusieurs éléments à répéter.');
+      return;
+    }
+    const newF = repeatWithinBounds(repeatGrid(furnSel, opts), mainBounds).map((c) => ({
+      ...c,
+      id: makeId('fur')
+    }));
+    const newP = repeatWithinBounds(repeatGrid(freeSel, opts), mainBounds).map((c) => ({
+      ...c,
+      id: makeId('fpl')
+    }));
+    if (newF.length === 0 && newP.length === 0) {
+      setNotice('Aucune copie ne tient dans l’espace : réduisez la grille ou le pas.');
+      return;
+    }
+    if (newF.length) replaceFurniture([...furnRef.current, ...newF]);
+    if (newP.length) replaceFree([...freeRef.current, ...newP]);
+    commit();
+    const total = newF.length + newP.length;
+    setNotice(
+      `${total} copie${total > 1 ? 's' : ''} ajoutée${total > 1 ? 's' : ''} en grille ${opts.cols} × ${opts.rows}.`
+    );
+  };
+
+  const addFlowStep = () => {
+    const existing = project.tour?.waypoints ?? [];
+    const wp = makeFlowWaypoint(mainCx, mainCz, existing.length, makeId('wp'));
+    mutateProject((prev) => ({
+      ...prev,
+      tour: {
+        ...(prev.tour ?? { eyeHeight: 1.6, speed: 0.6, waypoints: [] }),
+        waypoints: [...existing, wp]
+      }
+    }));
+    setNotice(`Étape ${existing.length + 1} ajoutée au centre du plan.`);
+  };
+
+  const removeFlowStep = (wpId: string) => {
+    mutateProject((prev) => ({
+      ...prev,
+      tour: {
+        ...(prev.tour ?? { eyeHeight: 1.6, speed: 0.6, waypoints: [] }),
+        waypoints: (prev.tour?.waypoints ?? []).filter((w) => w.id !== wpId)
+      }
+    }));
+    setNotice('Étape retirée du flux.');
+  };
+
+  const handleExportPng = async () => {
+    try {
+      const svg = sheetToSvg(buildPlanSheet(buildExportProject()));
+      const blob = await svgToPngBlob(svg);
+      downloadBytes(`${planFileStem(project)}.png`, blob, 'image/png');
+      setNotice('PNG exporté (planche A3, 1754 px de large).');
+    } catch {
+      setNotice('Export PNG impossible.');
+    }
+  };
+
+  const handleExportSafetyCsv = () => {
+    try {
+      const csv = safetySheetCsv(safetyChecks, {
+        projectName: project.name,
+        ratio: standingRatio
+      });
+      downloadBytes(`fiche-securite-${planFileStem(project)}.csv`, csv, 'text/csv;charset=utf-8');
+      setNotice('Fiche sécurité exportée (CSV).');
+    } catch {
+      setNotice('Export de la fiche sécurité impossible.');
+    }
+  };
+
   const buildExportProject = (): SpaceProject => ({
     ...project,
     furniture: furnRef.current.filter((f) => !layerHiddenFurn(f)),
@@ -1335,7 +1518,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     annexes: annexRef.current,
     zones: zonesRef.current,
     safety: safetyRef.current,
-    planBackground: bgRef.current
+    planBackground: bgRef.current,
+    standingRatio
   });
 
   const handleExportSvg = () => {
@@ -2483,9 +2667,10 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
         annexes: annexesLocal,
         furniture: deferredFurniture,
         freePanels: deferredFree,
-        zones
+        zones,
+        standingM2PerPerson: standingRatio
       }),
-    [rv, annexesLocal, deferredFurniture, deferredFree, zones]
+    [rv, annexesLocal, deferredFurniture, deferredFree, zones, standingRatio]
   );
   const safetyChecks = useMemo(() => runSafetyChecks({ rv, safety, metrics }), [rv, safety, metrics]);
   const checksSummary = safetySummary(safetyChecks);
@@ -2512,6 +2697,13 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     setNotice('Éléments répartis également');
   };
   const waypoints = project.tour?.waypoints ?? [];
+  const flowCross = flowCrossings(
+    waypoints,
+    [
+      ...visibleFurniture.map((f) => ({ id: f.id, x: f.x, z: f.z, width: f.width, depth: f.depth })),
+      ...visibleFreePanels.map((p) => ({ id: p.id, x: p.x, z: p.z, width: p.width, depth: p.depth }))
+    ]
+  );
   const flowLength = waypoints
     .slice(0, -1)
     .reduce((sum, wp, i) => sum + Math.hypot(waypoints[i + 1].x - wp.x, waypoints[i + 1].z - wp.z), 0);
@@ -2595,6 +2787,25 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
               <option value={1}>1 m</option>
             </select>
           </label>
+          <label className="p2d-grid-select p2d-unit-select">
+            <span>Unité</span>
+            <select
+              value={dimUnit}
+              onChange={(e) => {
+                const next = e.target.value as DimUnit;
+                setDimUnit(next);
+                saveDimUnit(next);
+              }}
+              aria-label="Unité des cotes"
+            >
+              {DIM_UNITS.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="p2d-display-desktop">
           <button
             type="button"
             className={`p2d-toggle${showDims ? ' is-on' : ''}`}
@@ -2625,6 +2836,42 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
             <Layers aria-hidden="true" />
             Zones
           </button>
+          </span>
+          <details className="p2d-display-mobile">
+            <summary>Affichage</summary>
+            <div className="p2d-display-menu">
+          <button
+            type="button"
+            className={`p2d-toggle${showDims ? ' is-on' : ''}`}
+            aria-pressed={showDims}
+            onClick={() => setShowDims((v) => !v)}
+            title="Cotes : longueurs des murs affichées autour du plan"
+          >
+            <Ruler aria-hidden="true" />
+            Cotes
+          </button>
+          <button
+            type="button"
+            className={`p2d-toggle${showFlow ? ' is-on' : ''}`}
+            aria-pressed={showFlow}
+            onClick={() => setShowFlow((v) => !v)}
+            title="Flux de visite : étapes du parcours numérotées et fléchées"
+          >
+            <Route aria-hidden="true" />
+            Flux
+          </button>
+          <button
+            type="button"
+            className={`p2d-toggle${showZones ? ' is-on' : ''}`}
+            aria-pressed={showZones}
+            onClick={() => setShowZones((v) => !v)}
+            title="Zones nommées : accueil, bar, scène, réserve…"
+          >
+            <Layers aria-hidden="true" />
+            Zones
+          </button>
+            </div>
+          </details>
           <span className="p2d-meta">
             {furniture.length} meuble{furniture.length > 1 ? 's' : ''} · {freePanels.length} panneau
             {freePanels.length > 1 ? 'x' : ''} libre{freePanels.length > 1 ? 's' : ''}
@@ -3518,11 +3765,122 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
               )}
             </section>
 
+            {selectedAlignBoxes.length === 2 && (
+              <section className="p2d-section" aria-label="Distance entre éléments">
+                <span className="mz-eyebrow">Cote entre les 2 éléments</span>
+                <p className="p2d-help">
+                  {dimensionSummary(selectedAlignBoxes[0], selectedAlignBoxes[1], dimUnit)}
+                </p>
+              </section>
+            )}
+
+            <section className="p2d-section" aria-label="Ajout rapide">
+              <span className="mz-eyebrow">Ajout rapide</span>
+              <p className="p2d-help">
+                Ajoutez un élément au centre du plan sans fermer le Plan 2D.
+              </p>
+              <div className="p2d-field-row">
+                <label className="p2d-field">
+                  <span>Élément</span>
+                  <select
+                    value={quickKind}
+                    onChange={(e) => setQuickKind(e.target.value)}
+                    aria-label="Élément à ajouter"
+                  >
+                    {FURNITURE_ORDER.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {FURNITURE_SPECS[kind].label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="p2d-chip" onClick={addQuickElement}>
+                  Ajouter au centre
+                </button>
+              </div>
+            </section>
+
+            <section className="p2d-section" aria-label="Répéter la sélection en grille">
+              <span className="mz-eyebrow">Répéter la sélection en grille</span>
+              <p className="p2d-help">
+                Crée des copies N × M de la sélection avec un pas en X et en Z ; les copies hors
+                enceinte sont écartées.
+              </p>
+              <div className="p2d-field-row">
+                <label className="p2d-num">
+                  <span>Colonnes</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={repCols}
+                    onChange={(e) => setRepCols(clamp(Number(e.target.value) || 1, 1, 12))}
+                  />
+                </label>
+                <label className="p2d-num">
+                  <span>Lignes</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={repRows}
+                    onChange={(e) => setRepRows(clamp(Number(e.target.value) || 1, 1, 12))}
+                  />
+                </label>
+                <label className="p2d-num">
+                  <span>Pas X (m)</span>
+                  <input
+                    type="number"
+                    min={0.1}
+                    step={0.1}
+                    value={repStepX}
+                    onChange={(e) => setRepStepX(Math.max(0.1, Number(e.target.value) || 0.1))}
+                  />
+                </label>
+                <label className="p2d-num">
+                  <span>Pas Z (m)</span>
+                  <input
+                    type="number"
+                    min={0.1}
+                    step={0.1}
+                    value={repStepZ}
+                    onChange={(e) => setRepStepZ(Math.max(0.1, Number(e.target.value) || 0.1))}
+                  />
+                </label>
+              </div>
+              <button type="button" className="p2d-chip" onClick={repeatSelectedAsGrid}>
+                Répéter en grille
+              </button>
+            </section>
+
             <section className="p2d-section" aria-label="Sécurité">
               <span className="mz-eyebrow">Sécurité (repères)</span>
               <p className="p2d-help">
                 Repérez extincteurs, poste de secours et issues. Les contrôles sont des ordres de
                 grandeur, à valider selon la réglementation locale.
+              </p>
+              <label className="p2d-field">
+                <span>
+                  Ratio debout : {standingRatio.toFixed(2).replace('.', ',')} m²/personne (0,5 serré
+                  à 2 confortable)
+                </span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2}
+                  step={0.05}
+                  value={standingRatio}
+                  onChange={(e) => {
+                    const v = normalizeStandingRatio(Number(e.target.value));
+                    setStandingRatio(v);
+                    mutateProject((prev) => ({ ...prev, standingRatio: v }));
+                  }}
+                  aria-label="Ratio m² par personne"
+                />
+              </label>
+              <p className="p2d-help">
+                Capacité estimée : {capacityForArea(metrics.area, standingRatio)} personnes debout ·{' '}
+                {metrics.capacity} places assises.
               </p>
               <div className="p2d-grid-actions">
                 {SAFETY_KINDS.map((meta) => (
@@ -3543,6 +3901,11 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                 {checksSummary.bad} alerte{checksSummary.bad > 1 ? 's' : ''} · {checksSummary.warn} à
                 vérifier · {checksSummary.ok} OK
               </div>
+              <div className="p2d-export-row">
+                <button type="button" className="p2d-chip" onClick={handleExportSafetyCsv}>
+                  Exporter la fiche sécurité (CSV)
+                </button>
+              </div>
               <ul className="p2d-checks">
                 {safetyChecks.map((c) => (
                   <li key={c.id} className={`p2d-check-row is-${c.status}`}>
@@ -3558,6 +3921,16 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
 
             <section className="p2d-section" aria-label="Flux de visite">
               <span className="mz-eyebrow">Flux de visite</span>
+              <div className="p2d-export-row">
+                <button type="button" className="p2d-chip" onClick={addFlowStep}>
+                  Ajouter une étape au centre
+                </button>
+              </div>
+              {flowCross.length > 0 && (
+                <p className="p2d-checks-summary" role="status">
+                  Alerte : {flowWarningMessage(flowCross)}
+                </p>
+              )}
               {waypoints.length === 0 ? (
                 <p className="p2d-help">
                   Ajoutez des étapes dans Parcours (vue POV) : elles s’affichent ici en flux
@@ -3579,6 +3952,14 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                             ? ` · pause ${(wp.pauseMs / 1000).toFixed(1).replace('.', ',')} s`
                             : ''}
                         </span>
+                        <button
+                          type="button"
+                          className="p2d-chip"
+                          aria-label={`Retirer l’étape ${i + 1}`}
+                          onClick={() => removeFlowStep(wp.id)}
+                        >
+                          ×
+                        </button>
                       </li>
                     ))}
                   </ol>
@@ -3589,12 +3970,12 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
             <section className="p2d-section" aria-label="Fond de plan">
               <span className="mz-eyebrow">Fond de plan</span>
               <p className="p2d-help">
-                Importez un plan existant (image) et calez-le en mètres réels avec deux points.
+                Importez un plan existant (image ou PDF, première page rendue) et calez-le en mètres réels avec deux points.
               </p>
               <input
                 ref={bgFileRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf"
                 className="p2d-file-input"
                 onChange={handleBgFile}
                 aria-label="Importer une image de plan en fond"
@@ -3831,7 +4212,18 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                 >
                   DXF
                 </button>
+                <button
+                  type="button"
+                  className="p2d-chip"
+                  onClick={handleExportPng}
+                  title="Image PNG de la planche (1754 px de large)"
+                >
+                  PNG
+                </button>
               </div>
+              <p className="p2d-help">
+                Échelle exacte à 100 % à l’impression sur A3 paysage (420 × 297 mm).
+              </p>
             </section>
 
             <section className="p2d-section">

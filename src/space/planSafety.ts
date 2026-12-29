@@ -157,3 +157,48 @@ export function safetySummary(checks: SafetyCheck[]): { ok: number; warn: number
     { ok: 0, warn: 0, bad: 0 }
   );
 }
+
+/** Ratio d'occupation debout réglable (m² par personne) : 0,5 serré à 2 confortable. */
+export const STANDING_RATIO_MIN = 0.5;
+export const STANDING_RATIO_MAX = 2;
+export const STANDING_RATIO_DEFAULT = 1.5;
+
+export function normalizeStandingRatio(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return STANDING_RATIO_DEFAULT;
+  return Math.round(Math.max(STANDING_RATIO_MIN, Math.min(STANDING_RATIO_MAX, n)) * 100) / 100;
+}
+
+export function capacityForArea(area: number, ratio: unknown = STANDING_RATIO_DEFAULT): number {
+  const r = normalizeStandingRatio(ratio);
+  if (!Number.isFinite(area) || area <= 0) return 0;
+  return Math.floor(area / r);
+}
+
+/** Fiche sécurité exportable en CSV (séparateur point-virgule, lisible tableur). */
+export function safetySheetCsv(
+  checks: SafetyCheck[],
+  meta: { projectName: string; date?: string; ratio?: number }
+): string {
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const lines: string[] = [];
+  lines.push(esc('Fiche sécurité indicative'));
+  lines.push([esc('Projet'), esc(meta.projectName || 'Espace')].join(';'));
+  lines.push([esc('Date'), esc(meta.date ?? new Date().toISOString().slice(0, 10))].join(';'));
+  lines.push([
+    esc('Ratio debout (m²/personne)'),
+    esc(String(normalizeStandingRatio(meta.ratio)))
+  ].join(';'));
+  lines.push('');
+  lines.push([esc('Contrôle'), esc('Statut'), esc('Détail')].join(';'));
+  for (const c of checks) {
+    lines.push([esc(c.label), esc(c.status), esc(c.detail)].join(';'));
+  }
+  lines.push('');
+  lines.push(
+    esc(
+      'Ordres de grandeur indicatifs à valider selon la réglementation locale du lieu. Ne remplace pas une étude de sécurité.'
+    )
+  );
+  return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}

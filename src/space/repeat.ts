@@ -126,3 +126,113 @@ export function selectionCenter(
   }
   return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
 }
+
+/** Options d'une répétition en grille N × M depuis une sélection. */
+export interface RepeatGridOptions {
+  cols: number;
+  rows: number;
+  stepX: number;
+  stepZ: number;
+}
+
+export const REPEAT_GRID_MAX_COLS = 12;
+
+export function normalizeRepeatGrid(
+  cols: number,
+  rows: number
+): { cols: number; rows: number } {
+  const c = Math.max(1, Math.min(REPEAT_GRID_MAX_COLS, Math.round(Number(cols) || 1)));
+  const r = Math.max(1, Math.min(REPEAT_GRID_MAX_COLS, Math.round(Number(rows) || 1)));
+  if (c * r > 120) return { cols: Math.max(1, Math.floor(120 / r)), rows: r };
+  return { cols: c, rows: r };
+}
+
+/**
+ * Répète chaque élément sur une grille cols × rows avec un pas (stepX, stepZ),
+ * sans dépasser REPEAT_MAX_COPIES copies par élément (la cellule d'origine est exclue).
+ */
+export function repeatGrid<T extends RepeatItem & { id: string; width: number; depth: number }>(
+  items: T[],
+  opts: RepeatGridOptions
+): Array<T & { sourceId: string; col: number; row: number }> {
+  const { cols, rows } = normalizeRepeatGrid(opts.cols, opts.rows);
+  const stepX = Math.max(0.1, opts.stepX);
+  const stepZ = Math.max(0.1, opts.stepZ);
+  const out: Array<T & { sourceId: string; col: number; row: number }> = [];
+  for (const item of items) {
+    let added = 0;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (c === 0 && r === 0) continue;
+        if (added >= REPEAT_MAX_COPIES) break;
+        out.push({
+          ...item,
+          id: `${item.id}-g${r}-${c}`,
+          x: Math.round((item.x + c * stepX) * 100) / 100,
+          z: Math.round((item.z + r * stepZ) * 100) / 100,
+          sourceId: item.id,
+          col: c,
+          row: r
+        });
+        added += 1;
+      }
+    }
+  }
+  return out;
+}
+
+export interface RepeatBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** Ne garde que les copies dont l'emprise reste dans l'enceinte (marge de 5 cm). */
+export function repeatWithinBounds<T extends RepeatItem & { width: number; depth: number }>(
+  copies: T[],
+  bounds: RepeatBounds,
+  margin = 0.05
+): T[] {
+  return copies.filter(
+    (c) =>
+      c.x - c.width / 2 >= bounds.minX + margin &&
+      c.x + c.width / 2 <= bounds.maxX - margin &&
+      c.z - c.depth / 2 >= bounds.minZ + margin &&
+      c.z + c.depth / 2 <= bounds.maxZ - margin
+  );
+}
+
+export interface RepeatPrefs {
+  cols: number;
+  rows: number;
+  stepX: number;
+  stepZ: number;
+}
+
+export const REPEAT_PREFS_KEY = 'mockz-plan-repeat-prefs';
+
+export function loadRepeatPrefs(): RepeatPrefs {
+  try {
+    const raw = localStorage.getItem(REPEAT_PREFS_KEY);
+    if (!raw) return { cols: 3, rows: 2, stepX: 1.5, stepZ: 1.5 };
+    const p = JSON.parse(raw) as Partial<RepeatPrefs>;
+    const grid = normalizeRepeatGrid(Number(p.cols) || 3, Number(p.rows) || 2);
+    return {
+      cols: grid.cols,
+      rows: grid.rows,
+      stepX: Math.max(0.1, Number(p.stepX) || 1.5),
+      stepZ: Math.max(0.1, Number(p.stepZ) || 1.5)
+    };
+  } catch {
+    return { cols: 3, rows: 2, stepX: 1.5, stepZ: 1.5 };
+  }
+}
+
+export function saveRepeatPrefs(prefs: RepeatPrefs): void {
+  try {
+    localStorage.setItem(REPEAT_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* ignore */
+  }
+}

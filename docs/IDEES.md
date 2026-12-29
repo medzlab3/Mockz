@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 9 terminée (palette enrichie et contextuelle, alignement sur le dernier sélectionné et répartition à air égal, aimant aux objets avec repère au sol, bibliothèque — ajout du même type, récents purgeables, favoris réordonnables, suggestions cliquables —, groupes nommés / verrouillables / dissolubles, sélection par rectangle avec Alt et coins, fantôme de glisser et dépôt recentré). Mise en vente désactivée pour l’instant : `BILLING_ENABLED = false` dans `src/utils/plan.ts`, tout est ouvert et l’entrée « Offre et packs » est masquée. Reste noté : 9.3b (aimant partagé dans le Plan 2D) et 9.5b (déplacement d’un groupe en 2D).
+Dernière mise à jour : phase 9 complétée (9.3b aimant aux objets et 9.5b déplacement groupé dans le Plan 2D) et phase 10 largement livrée (mini-palette d’ajout, cotes entre deux éléments et unités m/cm/ft, sécurité avec ratio debout 0,5–2 m²/personne et fiche CSV, flux — ajout / retrait d’étapes et alerte de traversée —, répétition de la sélection en grille N × M mémorisée et bornée, fond de plan PDF, export PNG et note d’échelle exacte, menu Affichage mobile, voisins proches pour les perf). Restent notés : 10.2 zones en 3D, 10.4 enseigne Sortie 3D, 10.5b glisser des étapes au plan, 10.7b rotation automatique A→B et inclusion du fond dans l’export, 10.8b couleurs réelles et logo au cartouche.
 
 ---
 
@@ -93,24 +93,28 @@ Dernière mise à jour : phase 9 terminée (palette enrichie et contextuelle, al
 - [x] 9.1 **Palette** : commandes contextuelles « Tout désélectionner », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F), « Étape suivante / précédente » ; Maj + Entrée exécute sans fermer la palette ; commandes récentes en tête (six mémorisées) ; compteur de résultats dans le champ ; surlignage des termes trouvés, insensible à la casse et aux accents (`src/space/palette.ts`, `CommandPalette`, commandes de `SpaceStudio`) — 2 tests.
 - [x] 9.2 **Alignement** : bouton de référence « Ensemble / Dernier sélectionné » ; répartition au choix « Centres / Air égal (bords) » ; message de confirmation en `role=status` ; barre compacte conservée en grille (`src/space/align.ts`, `ElementsPanel`) — 2 tests.
 - [x] 9.3 **Aimant** : accrochage aux centres, bords et contacts des autres objets (`snapToNeighbors`), combinaison avec la grille / les murs, et repère visuel fin au sol pendant le glissé (traits projetés à l’écran, `.mz-snap-guide`) — 2 tests.
-- [ ] 9.3b **Aimant dans le Plan 2D** : partager le même accrochage aux objets que la scène 3D.
+- [x] 9.3b **Aimant dans le Plan 2D** : le Plan 2D utilise `snapToNeighbors` (centres, bords, contacts des autres éléments) en complément des repères murs / centres, avec les mêmes guides.
 - [x] 9.4 **Bibliothèque** : « Ajouter un autre {élément} » sur la sélection ; récents en tête avec bouton « Effacer » et croix par récent ; suggestions cliquables dans l’état vide ; famille Favoris triée selon l’ordre des favoris, avec flèches ↑ ↓ pour les réordonner (`src/space/libraryOrder.ts`) — 2 tests.
 - [x] 9.5 **Groupes** : nom de groupe éditable (stocké dans `project.groupMeta`), verrouillage (déplacement et retrait bloqués), dissolution qui conserve les éléments en place ; nom et verrou testés (`src/space/groups.ts`) — 2 tests.
-- [ ] 9.5b **Déplacement d’un groupe en 2D** : poignée de déplacement groupée dans le Plan 2D.
+- [x] 9.5b **Déplacement d’un groupe en 2D** : cliquer un élément groupé sélectionne tout le groupe et le déplace d’un bloc ; un groupe verrouillé refuse le déplacement.
 - [x] 9.6 **Sélection par rectangle** : soustraction avec Alt, et prise en compte des éléments dont un coin de l’emprise entre dans le rectangle même si le centre reste dehors (`src/space/marquee.ts`, `SpaceCanvas`, `SpaceStudio`) — 2 tests.
 - [x] 9.7 **Glisser-déposer** : fantôme sous le curseur pendant le glissé depuis la bibliothèque ; dépôt hors enceinte ramené proprement à l’intérieur (`clampToVenue`), cercle compris — 2 tests.
 
 ### Phase 10 : Plan 2D, cotes et sécurité (suite)
-- [ ] 10.1 **Mini-palette d'ajout dans le Plan 2D** (le glisser depuis la bibliothèque est impossible en plein écran).
-- [ ] 10.2 **Zones** : marquage au sol des zones dans la scène 3D, rotation des zones, aimant de zone (bord à bord avec les murs), zones importables depuis un modèle.
-- [ ] 10.3 **Cotes** : distance entre deux éléments sélectionnés, cotes déplaçables, choix de l'unité (m / cm / ft), diagonales.
-- [ ] 10.4 **Sécurité** : enseigne « Sortie » 3D au-dessus des issues repérées, fiche sécurité exportée à part, ratio m²/personne réglable (0,5 debout serré à 2 confortable).
-- [ ] 10.5 **Flux** : ajouter et glisser les étapes directement dans le Plan 2D ; alerte quand le flux traverse un meuble.
-- [ ] 10.6 **Répétition** : borner les copies à l'enceinte, grille N × M depuis la sélection, mémoriser les derniers réglages.
-- [ ] 10.7 **Fond de plan** : import PDF, calage avec rotation automatique (A→B à l'horizontale), stockage hors brouillon, inclusion optionnelle dans l'export.
-- [ ] 10.8 **Export du plan** : couleurs réelles des éléments sur la planche, cartouche personnalisable avec logo client, export PNG, note « échelle exacte à 100 % ».
-- [ ] 10.9 **Plan 2D mobile** : regrouper Cotes / Flux / Zones dans un menu « Affichage » sous 640 px.
-- [ ] 10.10 **Performances** : distances calculées uniquement pour les éléments proches pendant les glissés.
+- [x] 10.1 **Mini-palette d’ajout dans le Plan 2D** : section « Ajout rapide » (liste des éléments + « Ajouter au centre ») sans quitter le Plan 2D.
+- [ ] 10.2 **Zones** : marquage au sol en 3D, rotation des zones, aimant de zone bord à bord, zones importables d’un modèle.
+- [x] 10.3 **Cotes** : cote entre deux éléments sélectionnés (écart, entraxe, diagonale) et unité m / cm / ft mémorisée (`src/space/planDimensions.ts`) — 2 tests.
+- [x] 10.4 **Sécurité (partiel)** : ratio m²/personne réglable de 0,5 à 2 (recalcul de la capacité partout via `computePlanMetrics`), capacité debout / assises affichée, export de la fiche sécurité en CSV (`safetySheetCsv`) — 2 tests.
+- [ ] 10.4b **Enseigne « Sortie » 3D** au-dessus des issues repérées.
+- [x] 10.5 **Flux (partiel)** : ajout d’une étape au centre et retrait d’une étape dans le Plan 2D, alerte quand un segment traverse un meuble ou un panneau libre (`src/space/planFlow.ts`) — 2 tests.
+- [ ] 10.5b **Glisser** directement les étapes sur le plan.
+- [x] 10.6 **Répétition** : grille N × M depuis la sélection (bords bornés à l’enceinte, copies hors enceinte écartées), derniers réglages mémorisés (`repeatGrid`, `repeatWithinBounds`, préférences) — 2 tests.
+- [x] 10.7 **Fond de plan (partiel)** : import PDF (première page rendue en image via pdfjs-dist, input accepte image ou PDF) et helper de rotation A→B à l’horizontale (`src/space/planPdf.ts`) — 1 test.
+- [ ] 10.7b **Calage** : appliquer la rotation automatique A→B au calage, stocker le fond hors brouillon et l’inclure en option dans l’export.
+- [x] 10.8 **Export du plan (partiel)** : export PNG de la planche (`svgToPngBlob`, bouton PNG) et note « échelle exacte à 100 % » (A3 paysage 420 × 297 mm).
+- [ ] 10.8b **Export** : couleurs réelles des éléments sur la planche et logo client dans le cartouche.
+- [x] 10.9 **Plan 2D mobile** : Cotes / Flux / Zones regroupés dans un menu « Affichage » sous 640 px (CSS dédié).
+- [x] 10.10 **Performances** : seuls les obstacles proches (rayon 3 m) sont pris en compte pendant les glissés (`nearbyObstacles`) — 1 test.
 
 ### Phase 11 : modèles, marque, visuels et calques (suite de la phase 3)
 - [ ] 11.1 **Modèles** : vignette d'aperçu dans la liste, renommage, export / import d'un modèle en fichier, inclusion du parcours, de l'ambiance et des vues enregistrées.
