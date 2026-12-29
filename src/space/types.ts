@@ -177,13 +177,36 @@ export type FurnitureKind =
   | 'barrier'
   | 'sign'
   | 'arche'
-  | 'star';
+  | 'star'
+  | 'bench'
+  | 'stage'
+  | 'screen'
+  | 'speaker'
+  | 'plant'
+  | 'bouquet'
+  | 'tree'
+  | 'palm'
+  | 'parasol'
+  | 'road'
+  | 'pavement'
+  | 'grass';
 
-export type DecorStyle = 'round' | 'square' | 'long' | 'floor' | 'spot' | 'lights' | 'flags' | 'foliage';
+export type DecorStyle =
+  | 'round'
+  | 'square'
+  | 'long'
+  | 'floor'
+  | 'spot'
+  | 'lights'
+  | 'flags'
+  | 'foliage'
+  | 'rollup'
+  | 'xstand'
+  | 'wall';
 
 export type TableShape = 'rect' | 'round' | 'oval';
 export type CarpetShape = 'rect' | 'round';
-export type FigureVariant = 'woman' | 'man' | 'child';
+export type FigureVariant = 'woman' | 'man' | 'child' | 'teen';
 export type PailloteShape = 'round' | 'square' | 'rect';
 export type BrandMode = 'none' | 'letter' | 'logo';
 

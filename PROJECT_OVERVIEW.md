@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (178 tests / 20 fichiers)
+npx vitest run              # tests unitaires purs (184 tests / 21 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -60,7 +60,7 @@ Persistance : brouillon dans `localStorage` (`mockz_space_<projectId>`), index m
 - Numérotation des panneaux sur les deux faces en édition (masquée au client et à l’export PNG), sélection par clic 3D ou bande de vignettes, déplacement avant/après, suppression.
 
 ### 3.3 Éléments & mobilier (onglet **Éléments**)
-- Bibliothèque procédurale (zéro asset externe) : Table & chaises (plateau rectangulaire/ronde/ovale, 0–12 chaises), Étagère (2–6 niveaux), Comptoir, Vitrine, **Cube**, **Pilier cube**, **Paillote** (circulaire, carrée ou rectangulaire), Vélo, Babyfoot, **Balançoire 2 places**, Figurant (femme/homme/enfant), **Pot de fleurs** (rond / carré / jardinière), **Lumière** (lampadaire / projecteur sur pied), **Guirlande** (lumineuse / fanions / végétale), **Kakémono** sur pied, **Logo suspendu** (bannière tendue), **Tapis**, **Barrière à cordes**.
+- Bibliothèque procédurale (zéro asset externe) : Table & chaises (plateau rectangulaire/ronde/ovale, 0–12 chaises), Étagère (2–6 niveaux), Comptoir, Vitrine, **Cube**, **Pilier cube**, **Buffet**, **Banc**, **Paillote** (circulaire, carrée ou rectangulaire), **Arche d’entrée**, **Estrade**, **Écran LED**, **Enceinte sono**, Vélo, Babyfoot, **Balançoire 2 places**, **Figurant** (femme / homme / enfant / ado, tailles réelles), **Pot de fleurs** (rond / carré / jardinière), **Grande plante**, **Bouquet de fleurs**, **Arbre**, **Palmier**, **Parasol**, **Lumière** (lampadaire / projecteur sur pied), **Guirlande** (lumineuse / fanions / végétale), **Kakémono** (sur pied / roll-up / en X / mural), **Logo suspendu** (bannière tendue), **Lettrage lumineux**, **Logo lumineux**, **Tapis**, **Route**, **Pavés**, **Gazon**, **Barrière à cordes**, **Barrière avec visuels**.
 - **Paillote** : toiture conique facettée (circulaire), pyramide 4 pans (carrée), toit en croupe étiré + poteaux intermédiaires (rectangulaire) ; dimensions réelles, socle, ceinture et comptoir adaptés.
 - **Déco & suspension** : kakémonos et logos suspendus reçoivent un visuel ou logo (picker d’assets, recto/verso lisible, ajusté sans déformation) ; guirlandes avec portée / flèche / hauteur d’accroche réglables ; lumières avec ampoule émissive + éclairage ponctuel.
 - **Panneau libre** double-face (formes Droit/Zigzag/Courbe/Vague/Plié) pour construire des stands.
@@ -162,7 +162,7 @@ state/useWorkspaceSync.ts                envoi cloud automatique différé dans 
 print/state/printProjects.ts             méta + index multi-projets Print, lecture/écriture des clés historiques
 print/state/printFiles.ts                bundles .json Mockz Print (pages + visuels)
 print/components/PrintProjectsDashboard.tsx  Mes projets Print (cartes, CRUD, import/export, compte cloud partagé)
-tests/ (Vitest)                          20 fichiers / 178 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, miniatures, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
+tests/ (Vitest)                          21 fichiers / 184 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, miniatures, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
 ```
 
 Points techniques à ne pas régresser :
@@ -191,7 +191,7 @@ Points techniques à ne pas régresser :
 
 ---
 
-*Document tenu à jour à chaque lot livré. Dernier lot : refonte UI/UX complète en 5 étapes (design system Atelier + courbes, studio Espace à quatre temps, tableau de bord unifié, hub Présenter/Partager et modale Vidéo, vue client mobile et BAT, Print aligné), puis Plan 2D avec aimant, parallèles, générateur de grille (réglages de tables avant génération, espace cible), sélection multiple 2D (marquee, réglages groupés) et 3D (même type, orbite ciblée, cadrage), cinq nouveaux éléments scénographiques dont Logo lumineux importable, élévation des panneaux libres, Espace de travail unifié (pièce principale et annexes avec les mêmes sections Espace / Entrées / Finitions et les mêmes entrées complètes, rendu 3D uniforme), déplacement des annexes dans le Plan 2D et dimensions de polygone par côtés pour les plans d'aménagement, réglages numériques de forme des panneaux (nombre de zigzags/courbes/vagues/plis et force), orbite et cadrage des panneaux muraux, **vue drone cinématique** et **vue immersion** avec **réglages utilisateur** (élévation, distance, durée pour le drone ; hauteur, marge, regard, sens, durée pour l'immersion), **texte 3D extrudé** recto/verso avec support optionnel, arches multiples et SVG, zoom/pan du Plan 2D, orbite ciblée sur tout élément **et sur l'espace sélectionné** ; 178 tests, build vérifié.*
+*Document tenu à jour à chaque lot livré. Dernier lot : refonte UI/UX complète en 5 étapes (design system Atelier + courbes, studio Espace à quatre temps, tableau de bord unifié, hub Présenter/Partager et modale Vidéo, vue client mobile et BAT, Print aligné), puis Plan 2D avec aimant, parallèles, générateur de grille (réglages de tables avant génération, espace cible), sélection multiple 2D (marquee, réglages groupés) et 3D (même type, orbite ciblée, cadrage), cinq nouveaux éléments scénographiques dont Logo lumineux importable, élévation des panneaux libres, Espace de travail unifié (pièce principale et annexes avec les mêmes sections Espace / Entrées / Finitions et les mêmes entrées complètes, rendu 3D uniforme), déplacement des annexes dans le Plan 2D et dimensions de polygone par côtés pour les plans d'aménagement, réglages numériques de forme des panneaux (nombre de zigzags/courbes/vagues/plis et force), orbite et cadrage des panneaux muraux, **vue drone cinématique** et **vue immersion** avec **réglages utilisateur** (élévation, distance, durée pour le drone ; hauteur, marge, regard, sens, durée pour l'immersion), **texte 3D extrudé** recto/verso avec support optionnel, arches multiples et SVG, zoom/pan du Plan 2D, orbite ciblée sur tout élément **et sur l'espace sélectionné**, **catalogue étendu de 12 éléments** (végétal, sol, scène), **4 types de kakémono** et **figurant enfant / ado** aux proportions réelles ; 184 tests, build vérifié.*
 
 
 ## Montée en gamme (branche `refonte/montee-en-gamme`)
@@ -206,3 +206,4 @@ Points techniques à ne pas régresser :
 - Studio Espace : pose animée des objets ajoutés (mobilier et panneaux libres), compteurs de la bibliothèque unifiés et badge d'utilisation légendé.
 - Débordements : aide clavier avec marges intérieures et défilement, aide caméra sans texte coupé, studio Print qui se redimensionne proprement (rotation, fenêtre), indicateur de synchronisation Print jamais bloqué hors ligne, cible plein écran client à 44 px, contrôle « Regard » du parcours POV sur toute la largeur, note du Plan 2D qui ne passe plus sous le panneau latéral sur mobile. Balayage automatisé 1440 / 1024 / 390 / 360 px sur tableau de bord, studios (sections dépliées, panneaux, chaque type d'élément, point de parcours et ses cibles), modales et vue client : aucun débordement ni groupe de boutons hétérogène.
 - Nommage neutre : marque par défaut « MARQUE » pour le lettrage, l'arche et le logo lumineux, démo « Votre événement », exemples et placeholders sans nom de client, exemple d'invitation Print neutre, test `signageFurniture.test.ts` ; documents client retirés du dépôt.
+- Catalogue étendu (36 tuiles) : banc, estrade, écran LED, enceinte sono, grande plante, bouquet de fleurs, arbre, palmier, parasol, route, pavés, gazon ; kakémono sur pied / roll-up / en X / mural ; figurant enfant aux proportions réelles et figurant ado, tailles réelles appliquées à chaque silhouette.

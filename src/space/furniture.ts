@@ -125,7 +125,7 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
   figure: {
     kind: 'figure',
     label: 'Figurant',
-    hint: 'Silhouette africaine (pagne, boubou, enfant)',
+    hint: 'Silhouette (femme, homme, enfant, ado) — pagne, boubou ou tenue décontractée',
     group: 'scene',
     defaults: {
       width: 0.55,
@@ -181,7 +181,7 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
   kakemono: {
     kind: 'kakemono',
     label: 'Kakémono',
-    hint: 'Toile verticale sur pied avec visuel ou logo',
+    hint: 'Toile verticale avec visuel : sur pied, roll-up, en X ou murale',
     group: 'decor',
     defaults: {
       width: 0.85,
@@ -290,6 +290,90 @@ export const FURNITURE_SPECS: Record<FurnitureKind, FurnitureSpec> = {
       accent: '#c0392b',
       posts: 4
     }
+  },
+  bench: {
+    kind: 'bench',
+    label: 'Banc',
+    hint: 'Banc à lattes avec dossier, pour asseoir ou meubler',
+    group: 'mobilier',
+    defaults: { width: 1.6, depth: 0.6, height: 0.85, color: '#b9895a', accent: '#2b241d' }
+  },
+  stage: {
+    kind: 'stage',
+    label: 'Estrade',
+    hint: 'Estrade / podium avec marche et nez de marche contrasté',
+    group: 'scene',
+    defaults: { width: 3.2, depth: 2, height: 0.4, color: '#1e1b17', accent: '#ffc300' }
+  },
+  screen: {
+    kind: 'screen',
+    label: 'Écran LED',
+    hint: 'Mur d’images autoportant sur pieds, dalle légèrement lumineuse',
+    group: 'scene',
+    defaults: { width: 2.6, depth: 0.4, height: 2, color: '#11161c', accent: '#2b241d' }
+  },
+  speaker: {
+    kind: 'speaker',
+    label: 'Enceinte sono',
+    hint: 'Enceinte sur caisson, pour la sonorisation d’un stand ou d’une scène',
+    group: 'scene',
+    defaults: { width: 0.6, depth: 0.55, height: 1.6, color: '#1f1d1b', accent: '#ffc300' }
+  },
+  plant: {
+    kind: 'plant',
+    label: 'Grande plante',
+    hint: 'Plante en pot haut, grandes feuilles — pour habiller un angle ou un pied de stand',
+    group: 'decor',
+    defaults: { width: 0.8, depth: 0.8, height: 1.6, color: '#d7c7ac', accent: '#3f7d46' }
+  },
+  bouquet: {
+    kind: 'bouquet',
+    label: 'Bouquet de fleurs',
+    hint: 'Composition florale en vase haut, pour une table ou un accueil',
+    group: 'decor',
+    defaults: { width: 0.5, depth: 0.5, height: 1.1, color: '#efe6d2', accent: '#e05a7a' }
+  },
+  tree: {
+    kind: 'tree',
+    label: 'Arbre',
+    hint: 'Arbre à tronc et houppier feuillu, pour un espace extérieur ou une scène',
+    group: 'decor',
+    defaults: { width: 2.4, depth: 2.4, height: 3.4, color: '#6b4a2f', accent: '#3f7d46' }
+  },
+  palm: {
+    kind: 'palm',
+    label: 'Palmier',
+    hint: 'Palmier à tronc segmenté et palmes retombantes',
+    group: 'decor',
+    defaults: { width: 2, depth: 2, height: 3.6, color: '#8a6a45', accent: '#3d8a4f' }
+  },
+  parasol: {
+    kind: 'parasol',
+    label: 'Parasol',
+    hint: 'Parasol sur mât et socle, toile conique — pour un coin terrasse ou terrasse food',
+    group: 'decor',
+    defaults: { width: 2.4, depth: 2.4, height: 2.5, color: '#e9e0cd', accent: '#6b4a2f' }
+  },
+  road: {
+    kind: 'road',
+    label: 'Route',
+    hint: 'Chaussée bitumée avec rives et axe pointillé, à poser au sol',
+    group: 'circulation',
+    defaults: { width: 3.5, depth: 8, height: 0.02, color: '#2f3134', accent: '#f4efe4' }
+  },
+  pavement: {
+    kind: 'pavement',
+    label: 'Pavés',
+    hint: 'Pavés autobloquants en deux teintes, pour une allée ou un parvis',
+    group: 'circulation',
+    defaults: { width: 3, depth: 4, height: 0.04, color: '#8d8578', accent: '#5f594f' }
+  },
+  grass: {
+    kind: 'grass',
+    label: 'Gazon',
+    hint: 'Pelouse synthétique tondue en bandes, pour un espace extérieur',
+    group: 'circulation',
+    defaults: { width: 3, depth: 4, height: 0.03, color: '#3f7d46', accent: '#356c3d' }
   }
 };
 
@@ -300,26 +384,57 @@ export const FURNITURE_ORDER: FurnitureKind[] = [
   'vitrine',
   'cube',
   'pillar',
+  'buffet',
+  'bench',
   'paillote',
+  'arche',
+  'stage',
+  'screen',
+  'speaker',
   'bike',
   'foosball',
   'swing',
   'figure',
   'flowerpot',
+  'plant',
+  'bouquet',
+  'tree',
+  'palm',
+  'parasol',
   'lamp',
   'garland',
   'kakemono',
   'banner',
-  'carpet',
-  'stanchion',
-  'buffet',
-  'barrier',
   'sign',
-  'arche',
-  'star'
+  'star',
+  'carpet',
+  'road',
+  'pavement',
+  'grass',
+  'stanchion',
+  'barrier'
 ];
 
 export const PILLAR_FACE_LABELS = ['Avant', 'Droite', 'Arrière', 'Gauche'] as const;
+
+/** Tailles réelles (m) de chaque silhouette de figurant. */
+export const FIGURE_VARIANTS: Record<
+  FigureVariant,
+  { label: string; width: number; depth: number; height: number }
+> = {
+  woman: { label: 'Femme', width: 0.55, depth: 0.5, height: 1.72 },
+  man: { label: 'Homme', width: 0.6, depth: 0.52, height: 1.78 },
+  child: { label: 'Enfant', width: 0.42, depth: 0.36, height: 1.15 },
+  teen: { label: 'Ado', width: 0.5, depth: 0.42, height: 1.55 }
+};
+
+export function figureVariantPreset(variant: FigureVariant): {
+  width: number;
+  depth: number;
+  height: number;
+} {
+  return FIGURE_VARIANTS[variant] ?? FIGURE_VARIANTS.woman;
+}
 
 export function makePillarFaceBrand(text = 'A'): PillarFaceBrand {
   return { mode: 'none', text, assetId: null };
@@ -480,6 +595,30 @@ export function furnitureLimits(kind: FurnitureKind): {
       return { minW: 0.5, maxW: 3.5, minD: 0.2, maxD: 0.8, minH: 0.6, maxH: 3.2 };
     case 'vitrine':
       return { minW: 0.5, maxW: 2.5, minD: 0.3, maxD: 1.2, minH: 0.9, maxH: 2.5 };
+    case 'bench':
+      return { minW: 0.8, maxW: 3.2, minD: 0.4, maxD: 1.0, minH: 0.45, maxH: 1.25 };
+    case 'stage':
+      return { minW: 1.4, maxW: 12, minD: 1.0, maxD: 8, minH: 0.1, maxH: 1.2 };
+    case 'screen':
+      return { minW: 0.8, maxW: 8, minD: 0.15, maxD: 1.2, minH: 0.8, maxH: 5.5 };
+    case 'speaker':
+      return { minW: 0.3, maxW: 1.6, minD: 0.3, maxD: 1.2, minH: 0.5, maxH: 3.2 };
+    case 'plant':
+      return { minW: 0.3, maxW: 2.4, minD: 0.3, maxD: 2.4, minH: 0.4, maxH: 4.5 };
+    case 'bouquet':
+      return { minW: 0.2, maxW: 1.4, minD: 0.2, maxD: 1.4, minH: 0.3, maxH: 2.4 };
+    case 'tree':
+      return { minW: 0.8, maxW: 6, minD: 0.8, maxD: 6, minH: 1.2, maxH: 9 };
+    case 'palm':
+      return { minW: 0.8, maxW: 5, minD: 0.8, maxD: 5, minH: 1.5, maxH: 9 };
+    case 'parasol':
+      return { minW: 1.2, maxW: 4.5, minD: 1.2, maxD: 4.5, minH: 1.6, maxH: 3.8 };
+    case 'road':
+      return { minW: 1.5, maxW: 12, minD: 1.5, maxD: 30, minH: 0.01, maxH: 0.08 };
+    case 'pavement':
+      return { minW: 0.6, maxW: 15, minD: 0.6, maxD: 25, minH: 0.01, maxH: 0.1 };
+    case 'grass':
+      return { minW: 0.6, maxW: 20, minD: 0.6, maxD: 20, minH: 0.01, maxH: 0.08 };
     default:
       return { minW: 0.6, maxW: 4, minD: 0.4, maxD: 1.4, minH: 0.6, maxH: 1.4 };
   }

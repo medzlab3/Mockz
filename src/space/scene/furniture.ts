@@ -801,7 +801,8 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
 
     case 'figure': {
       const variant = item.variant ?? 'woman';
-      const h = 1.75;
+      // Hauteur du modèle canonique pour chaque silhouette (m).
+      const canonH = variant === 'child' ? 1.06 : variant === 'teen' ? 1.45 : 1.75;
       // Socle
       cyl(content, 0.21, 0.24, 0.05, 0, 0.025, 0, dark, 20);
       if (variant === 'man') {
@@ -819,6 +820,59 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         add(content, new THREE.SphereGeometry(0.105, 14, 12), skin, 0, 1.5, 0);
         cyl(content, 0.113, 0.122, 0.09, 0, 1.6, 0, acc, 16);
         add(content, new THREE.SphereGeometry(0.085, 10, 8), acc, 0, 1.655, 0).scale.set(1, 0.55, 1);
+      } else if (variant === 'child') {
+        // Enfant : proportions réelles — jambes courtes, short, tee-shirt,
+        // tête nettement plus grande par rapport au corps, bras courts.
+        const bottom = 0.05; // dessus du socle
+        // Jambes (peau) et sandales
+        for (const sx of [-1, 1]) {
+          cyl(content, 0.043, 0.05, 0.26, sx * 0.072, bottom + 0.15, 0, skin, 10);
+          box(content, 0.1, 0.055, 0.17, sx * 0.072, 0.03, 0.02, dark);
+        }
+        // Short
+        cyl(content, 0.11, 0.128, 0.17, 0, bottom + 0.35, 0, acc, 16);
+        // Tee-shirt
+        cyl(content, 0.1, 0.138, 0.32, 0, bottom + 0.55, 0, main, 16);
+        box(content, 0.1, 0.075, 0.012, 0, bottom + 0.58, 0.115, acc);
+        // Bras courts + mains
+        for (const sx of [-1, 1]) {
+          rod(
+            content,
+            new THREE.Vector3(sx * 0.118, bottom + 0.67, 0),
+            new THREE.Vector3(sx * 0.165, bottom + 0.44, 0.03),
+            0.036,
+            skin,
+            10
+          );
+          add(content, new THREE.SphereGeometry(0.032, 10, 8), skin, sx * 0.17, bottom + 0.42, 0.035);
+        }
+        // Cou, tête, cheveux et couette
+        cyl(content, 0.04, 0.045, 0.05, 0, bottom + 0.735, 0, skin, 10);
+        add(content, new THREE.SphereGeometry(0.1, 16, 12), skin, 0, bottom + 0.845, 0);
+        add(content, new THREE.SphereGeometry(0.104, 16, 10), dark, 0, bottom + 0.885, -0.012).scale.set(1, 0.72, 1);
+        add(content, new THREE.SphereGeometry(0.045, 8, 8), dark, 0.088, bottom + 0.8, 0);
+        add(content, new THREE.SphereGeometry(0.04, 8, 8), dark, -0.03, bottom + 0.97, -0.01);
+      } else if (variant === 'teen') {
+        // Ado : silhouette fine — jean, tee-shirt, casquette
+        const bottom = 0.05;
+        cyl(content, 0.1, 0.115, 0.74, 0, bottom + 0.37, 0, acc, 16);
+        cyl(content, 0.108, 0.128, 0.42, 0, bottom + 0.93, 0, main, 16);
+        for (const sx of [-1, 1]) {
+          rod(
+            content,
+            new THREE.Vector3(sx * 0.135, bottom + 1.08, 0),
+            new THREE.Vector3(sx * 0.185, bottom + 0.74, 0.035),
+            0.042,
+            main,
+            10
+          );
+          add(content, new THREE.SphereGeometry(0.04, 10, 8), skin, sx * 0.19, bottom + 0.71, 0.04);
+        }
+        cyl(content, 0.05, 0.056, 0.07, 0, bottom + 1.16, 0, skin, 10);
+        add(content, new THREE.SphereGeometry(0.098, 14, 12), skin, 0, bottom + 1.28, 0);
+        // Casquette : calotte + visière
+        add(content, new THREE.SphereGeometry(0.106, 16, 10), main, 0, bottom + 1.335, 0).scale.set(1, 0.55, 1);
+        box(content, 0.16, 0.018, 0.12, 0, bottom + 1.31, 0.125, main);
       } else {
         // Femme : pagne long + foulard
         cyl(content, 0.16, 0.27, 0.78, 0, 0.05 + 0.39, 0, main, 20);
@@ -840,10 +894,6 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         add(content, new THREE.SphereGeometry(0.095, 12, 10), acc, 0, 1.645, 0).scale.set(1, 0.7, 1);
         add(content, new THREE.SphereGeometry(0.045, 8, 8), acc, 0.09, 1.64, 0.04);
       }
-      if (variant === 'child') {
-        content.scale.multiplyScalar(0.72);
-      }
-      const canonH = variant === 'child' ? h * 0.72 : h;
       content.scale.multiply(
         new THREE.Vector3(item.width / 0.55, item.height / canonH, item.depth / 0.5)
       );
@@ -1097,20 +1147,84 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const w = Math.max(0.3, item.width);
       const d = Math.max(0.2, item.depth);
       const h = Math.max(0.8, item.height);
-      const fabricBottom = 0.24;
+      const style = item.decorStyle ?? 'round';
+      const fabricBottom =
+        style === 'wall' ? 0.16 : style === 'rollup' ? 0.16 : style === 'xstand' ? 0.18 : 0.24;
       const fabricH = Math.max(0.25, h - fabricBottom - 0.06);
-      // Pieds croisés + mâts latéraux
-      box(content, Math.min(w + 0.24, 1.4), 0.05, 0.07, 0, 0.025, 0, acc);
-      for (const sx of [-1, 1]) {
-        box(content, 0.07, 0.05, d, sx * w * 0.3, 0.025, 0, acc);
-        cyl(content, 0.022, 0.026, h, sx * (w / 2 + 0.055), h / 2, 0, acc, 10);
+      const centerY = fabricBottom + fabricH / 2;
+      if (style === 'wall') {
+        // Toile murale : plaque fine sans pied, œillets de fixation
+        box(content, w + 0.06, fabricH + 0.08, 0.05, 0, centerY, 0, acc);
+        box(content, w, fabricH, 0.03, 0, centerY, 0.03, main);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color, 0.03);
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            add(
+              content,
+              new THREE.SphereGeometry(0.028, 10, 8),
+              metal,
+              sx * (w / 2 - 0.06),
+              centerY + sy * (fabricH / 2 - 0.05),
+              -0.035
+            );
+          }
+        }
+      } else if (style === 'rollup') {
+        // Roll-up : base enrouleur alu, cassette haute, toile tendue
+        box(content, w + 0.08, 0.09, Math.max(0.22, d * 0.5), 0, 0.045, 0, acc);
+        box(content, Math.min(w + 0.3, 1.1), 0.03, Math.max(0.26, d * 0.55), 0, 0.015, 0, dark);
+        box(content, w + 0.06, 0.065, 0.07, 0, h - 0.033, 0, acc);
+        cyl(content, 0.02, 0.02, fabricH, 0, centerY, 0, metal, 10);
+        box(content, w, fabricH, 0.016, 0, centerY, 0, main);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color);
+      } else if (style === 'xstand') {
+        // En X : croix arrière, œillets dans les coins, bâche tendue
+        const zBack = -0.05;
+        rod(
+          content,
+          new THREE.Vector3(-w * 0.42, 0.06, zBack),
+          new THREE.Vector3(w * 0.42, h - 0.08, zBack),
+          0.016,
+          acc,
+          8
+        );
+        rod(
+          content,
+          new THREE.Vector3(w * 0.42, 0.06, zBack),
+          new THREE.Vector3(-w * 0.42, h - 0.08, zBack),
+          0.016,
+          acc,
+          8
+        );
+        add(content, new THREE.SphereGeometry(0.03, 8, 6), acc, 0, h * 0.5, zBack);
+        box(content, w, fabricH, 0.018, 0, centerY, 0, main);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color);
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            add(
+              content,
+              new THREE.TorusGeometry(0.028, 0.008, 8, 14),
+              metal,
+              sx * (w / 2 - 0.05),
+              centerY + sy * (fabricH / 2 - 0.05),
+              0.02
+            );
+          }
+        }
+      } else {
+        // Sur pied (par défaut) : pieds croisés + mâts latéraux
+        box(content, Math.min(w + 0.24, 1.4), 0.05, 0.07, 0, 0.025, 0, acc);
+        for (const sx of [-1, 1]) {
+          box(content, 0.07, 0.05, d, sx * w * 0.3, 0.025, 0, acc);
+          cyl(content, 0.022, 0.026, h, sx * (w / 2 + 0.055), h / 2, 0, acc, 10);
+        }
+        // Barres haute et basse
+        box(content, w + 0.16, 0.045, 0.045, 0, h - 0.025, 0, acc);
+        box(content, w + 0.16, 0.045, 0.045, 0, fabricBottom - 0.025, 0, acc);
+        // Toile (fond couleur principale) + visuel recto/verso
+        box(content, w, fabricH, 0.022, 0, centerY, 0, main);
+        addFabricImage(content, item.decorAssetId, w, fabricH, centerY, item.color);
       }
-      // Barres haute et basse
-      box(content, w + 0.16, 0.045, 0.045, 0, h - 0.025, 0, acc);
-      box(content, w + 0.16, 0.045, 0.045, 0, fabricBottom - 0.025, 0, acc);
-      // Toile (fond couleur principale) + visuel recto/verso
-      box(content, w, fabricH, 0.022, 0, fabricBottom + fabricH / 2, 0, main);
-      addFabricImage(content, item.decorAssetId, w, fabricH, fabricBottom + fabricH / 2, item.color);
       break;
     }
 
@@ -1653,6 +1767,428 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
         if (support && graphicBottom > 0.1) {
           cyl(content, 0.035, 0.05, graphicBottom, 0, graphicBottom / 2, 0, acc, 12);
         }
+      }
+      break;
+    }
+
+    case 'plant': {
+      const w = Math.max(0.3, item.width);
+      const d = Math.max(0.3, item.depth);
+      const h = Math.max(0.4, item.height);
+      const r = Math.min(w, d) * 0.5;
+      const potH = Math.min(0.5, Math.max(0.2, h * 0.3));
+      const leaf = acc;
+      const leafLight = getMat('#5da35a', { rough: 0.84, metal: 0 });
+      const stemMat = getMat('#4a7a4b', { rough: 0.86, metal: 0 });
+      // Pot haut, rebord et terre
+      cyl(content, r * 0.8, r * 0.95, potH, 0, potH / 2, 0, main, 20);
+      add(content, new THREE.TorusGeometry(r * 0.82, 0.024, 8, 26), main, 0, potH - 0.01, 0, Math.PI / 2, 0, 0);
+      cyl(content, r * 0.76, r * 0.76, 0.02, 0, potH + 0.005, 0, dark, 18);
+      // Tiges et grandes feuilles retombantes
+      const stemTop = potH + (h - potH) * 0.72;
+      const leafLen = Math.min(w, d) * 0.62;
+      for (let i = 0; i < 5; i += 1) {
+        const a = (i / 5) * Math.PI * 2 + 0.5;
+        const ex = Math.cos(a) * r * 0.42;
+        const ez = Math.sin(a) * r * 0.42;
+        rod(content, new THREE.Vector3(0, potH, 0), new THREE.Vector3(ex, stemTop, ez), 0.018, stemMat, 8);
+        const leafMesh = add(
+          content,
+          new THREE.SphereGeometry(1, 10, 8),
+          i % 2 ? leaf : leafLight,
+          ex + Math.cos(a) * leafLen * 0.3,
+          stemTop + 0.02,
+          ez + Math.sin(a) * leafLen * 0.3,
+          0,
+          -a,
+          0.42
+        );
+        leafMesh.scale.set(leafLen * 0.46, 0.035, leafLen * 0.2);
+      }
+      // Feuilles dressées au centre
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2;
+        const leafMesh = add(
+          content,
+          new THREE.SphereGeometry(1, 10, 8),
+          i % 2 ? leafLight : leaf,
+          Math.cos(a) * r * 0.16,
+          potH + (h - potH) * 0.66 + 0.06,
+          Math.sin(a) * r * 0.16,
+          0,
+          -a,
+          0.85
+        );
+        leafMesh.scale.set(leafLen * 0.42, 0.04, leafLen * 0.18);
+      }
+      break;
+    }
+
+    case 'bouquet': {
+      const w = Math.max(0.2, item.width);
+      const d = Math.max(0.2, item.depth);
+      const h = Math.max(0.3, item.height);
+      const r = Math.min(w, d) * 0.5;
+      const vaseH = Math.min(h * 0.5, Math.max(0.18, h * 0.34));
+      const stemMat = getMat('#4a7a4b', { rough: 0.86, metal: 0 });
+      const flowerGold = getMat('#ffc95c', { rough: 0.6, metal: 0.04 });
+      // Vase : pied, panse, col et rebord
+      cyl(content, r * 0.52, r * 0.62, 0.05, 0, 0.025, 0, main, 18);
+      cyl(content, r * 0.7, r * 0.55, vaseH * 0.55, 0, 0.05 + vaseH * 0.275, 0, main, 18);
+      cyl(content, r * 0.42, r * 0.7, vaseH * 0.35, 0, 0.05 + vaseH * 0.725, 0, main, 18);
+      add(content, new THREE.TorusGeometry(r * 0.42, 0.02, 8, 22), main, 0, 0.05 + vaseH * 0.9, 0, Math.PI / 2, 0, 0);
+      // Tiges en éventail et fleurs de trois teintes
+      const top = h;
+      const bloomR = Math.max(0.045, Math.min(0.085, r * 0.34));
+      const count = Math.max(5, Math.min(11, Math.round(r * 14)));
+      for (let i = 0; i < count; i += 1) {
+        const a = (i / count) * Math.PI * 2 + 0.35;
+        const spread = r * (0.55 + (i % 2) * 0.4);
+        const bx = Math.cos(a) * spread;
+        const bz = Math.sin(a) * spread;
+        const by = vaseH + (top - vaseH) * (0.62 + (i % 3) * 0.1);
+        rod(content, new THREE.Vector3(0, vaseH * 0.92, 0), new THREE.Vector3(bx, by, bz), 0.011, stemMat, 6);
+        const mat = i % 3 === 0 ? cream : i % 3 === 1 ? acc : flowerGold;
+        add(content, new THREE.SphereGeometry(bloomR, 10, 8), mat, bx, by + bloomR * 0.3, bz).scale.set(1, 0.82, 1);
+      }
+      // Bouquet central et feuillage
+      add(content, new THREE.SphereGeometry(bloomR * 1.15, 10, 8), acc, 0, top - bloomR * 0.6, 0);
+      add(content, new THREE.SphereGeometry(bloomR * 0.9, 10, 8), flowerGold, bloomR * 0.3, top - bloomR * 1.3, 0.1);
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2 + 1.1;
+        add(
+          content,
+          new THREE.SphereGeometry(1, 8, 6),
+          stemMat,
+          Math.cos(a) * r * 0.7,
+          vaseH + (top - vaseH) * 0.4,
+          Math.sin(a) * r * 0.7,
+          0,
+          -a,
+          0.5
+        ).scale.set(r * 0.5, 0.02, r * 0.22);
+      }
+      break;
+    }
+
+    case 'tree': {
+      const w = Math.max(0.8, item.width);
+      const d = Math.max(0.8, item.depth);
+      const h = Math.max(1.2, item.height);
+      const base = Math.min(w, d);
+      const trunkH = h * 0.5;
+      const trunkR = Math.max(0.06, Math.min(0.2, base * 0.06));
+      const leaf = acc;
+      const leafLight = getMat('#5da35a', { rough: 0.85, metal: 0 });
+      // Souche et tronc
+      cyl(content, trunkR * 1.3, trunkR * 1.65, 0.14, 0, 0.07, 0, main, 12);
+      cyl(content, trunkR * 0.7, trunkR * 1.1, trunkH, 0, trunkH / 2 + 0.04, 0, main, 12);
+      // Branches
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2 + 0.4;
+        rod(
+          content,
+          new THREE.Vector3(0, trunkH * 0.86, 0),
+          new THREE.Vector3(Math.cos(a) * base * 0.18, trunkH * 1.2, Math.sin(a) * base * 0.18),
+          trunkR * 0.38,
+          main,
+          8
+        );
+      }
+      // Houppier : masses arrondies
+      const masses: Array<[number, number, number, number]> = [
+        [0, h * 0.74, 0, base * 0.3],
+        [base * 0.2, h * 0.68, base * 0.07, base * 0.22],
+        [-base * 0.19, h * 0.7, -base * 0.07, base * 0.21],
+        [base * 0.02, h * 0.86, -base * 0.02, base * 0.2],
+        [base * 0.16, h * 0.76, -base * 0.19, base * 0.17],
+        [-base * 0.17, h * 0.78, base * 0.18, base * 0.17]
+      ];
+      masses.forEach(([x, y, z, radius], i) => {
+        add(content, new THREE.SphereGeometry(Math.max(0.2, radius), 12, 9), i % 2 ? leafLight : leaf, x, y, z).scale.set(1, 0.86, 1);
+      });
+      break;
+    }
+
+    case 'palm': {
+      const w = Math.max(0.8, item.width);
+      const d = Math.max(0.8, item.depth);
+      const h = Math.max(1.5, item.height);
+      const base = Math.min(w, d);
+      const baseR = Math.max(0.06, Math.min(0.15, base * 0.045));
+      const leaf = acc;
+      const leafLight = getMat('#5da35a', { rough: 0.82, metal: 0 });
+      // Tronc segmenté, légèrement courbé
+      const segs = 6;
+      const trunkH = h * 0.78;
+      const driftX = base * 0.07;
+      for (let i = 0; i < segs; i += 1) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        const t = (t0 + t1) / 2;
+        cyl(
+          content,
+          baseR * (1 - t1 * 0.38),
+          baseR * (1 - t0 * 0.38),
+          trunkH / segs,
+          driftX * Math.pow(t, 1.7),
+          t * trunkH,
+          0,
+          main,
+          10
+        );
+      }
+      // Couronne de palmes retombantes
+      const crownX = driftX;
+      const crownY = trunkH;
+      const fronds = 8;
+      const len = base * 0.44;
+      for (let i = 0; i < fronds; i += 1) {
+        const a = (i / fronds) * Math.PI * 2;
+        const g = new THREE.Group();
+        g.position.set(crownX, crownY, 0);
+        g.rotation.y = a;
+        content.add(g);
+        const frond = add(
+          g,
+          new THREE.SphereGeometry(1, 8, 6),
+          i % 2 ? leaf : leafLight,
+          len * 0.5,
+          0.1,
+          0,
+          0,
+          0,
+          -0.5
+        );
+        frond.scale.set(len * 0.5, 0.04, len * 0.14);
+      }
+      add(content, new THREE.SphereGeometry(baseR * 1.15, 10, 8), main, crownX, crownY + 0.02, 0);
+      break;
+    }
+
+    case 'bench': {
+      const w = Math.max(0.8, item.width);
+      const d = Math.max(0.4, item.depth);
+      const h = Math.max(0.45, item.height);
+      const seatY = Math.min(h * 0.58, 0.5);
+      // Lattes d'assise
+      for (let i = 0; i < 4; i += 1) {
+        const z = -d * 0.3 + (i / 3) * d * 0.6;
+        box(content, w, 0.035, d * 0.17, 0, seatY, z, main);
+      }
+      // Piètement
+      for (const sx of [-1, 1]) {
+        const px = sx * (w / 2 - 0.09);
+        box(content, 0.055, seatY, 0.055, px, seatY / 2, d * 0.34, acc);
+        box(content, 0.055, seatY, 0.055, px, seatY / 2, -d * 0.34, acc);
+        box(content, 0.055, 0.05, d * 0.78, px, 0.1, 0, acc);
+      }
+      // Dossier incliné
+      const backH = Math.max(0.22, h - seatY);
+      const back = new THREE.Group();
+      back.position.set(0, seatY + backH / 2, -d * 0.42);
+      back.rotation.x = -0.14;
+      content.add(back);
+      for (let i = 0; i < 3; i += 1) {
+        box(back, w, backH / 4, 0.03, 0, -backH / 2 + ((i + 0.5) * backH) / 3, 0, main);
+      }
+      for (const sx of [-1, 1]) {
+        box(back, 0.05, backH, 0.05, sx * (w / 2 - 0.09), 0, 0, acc);
+      }
+      break;
+    }
+
+    case 'stage': {
+      const w = Math.max(1.4, item.width);
+      const d = Math.max(1, item.depth);
+      const h = Math.max(0.1, item.height);
+      const stepD = Math.min(0.5, d * 0.22);
+      const stepH = Math.max(0.06, h * 0.5);
+      const stepW = Math.min(w * 0.55, 2.6);
+      // Corps, plateau et nez de marche
+      box(content, w, h - 0.04, d, 0, (h - 0.04) / 2, 0, main);
+      box(content, w + 0.05, 0.04, d + 0.05, 0, h - 0.02, 0, main);
+      box(content, w + 0.05, 0.045, 0.045, 0, h - 0.03, d / 2 + 0.045, acc);
+      // Marche avant
+      box(content, stepW, stepH, stepD, 0, stepH / 2, d / 2 + stepD / 2 - 0.01, main);
+      box(content, stepW + 0.02, 0.03, 0.04, 0, stepH + 0.005, d / 2 + stepD - 0.02, acc);
+      break;
+    }
+
+    case 'screen': {
+      const w = Math.max(0.8, item.width);
+      const d = Math.max(0.15, item.depth);
+      const h = Math.max(0.8, item.height);
+      const panelH = h * 0.82;
+      const panelY = h - panelH / 2;
+      const bezel = Math.max(0.035, Math.min(0.07, w * 0.025));
+      const bodyD = Math.max(0.06, Math.min(0.14, d * 0.5));
+      const screenMat = helpers.mat(
+        new THREE.MeshStandardMaterial({
+          color: safeColor(item.color, '#11161c'),
+          emissive: new THREE.Color('#2f4f72'),
+          emissiveIntensity: 0.5,
+          roughness: 0.34,
+          metalness: 0.2
+        })
+      );
+      // Dalle et cadre, dalles lumineuses recto/verso
+      box(content, w, panelH, bodyD, 0, panelY, 0, acc);
+      box(content, w - bezel * 2, panelH - bezel * 2, 0.016, 0, panelY, bodyD / 2 + 0.004, screenMat);
+      box(content, w - bezel * 2, panelH - bezel * 2, 0.016, 0, panelY, -(bodyD / 2 + 0.004), screenMat);
+      // Pieds et traverse
+      const footH = h - panelH;
+      for (const sx of [-1, 1]) {
+        box(content, 0.07, footH, 0.07, sx * w * 0.3, footH / 2, 0, acc);
+        box(content, 0.1, 0.045, Math.max(d, 0.45), sx * w * 0.3, 0.0225, 0, acc);
+      }
+      box(content, w * 0.62, 0.05, 0.05, 0, footH * 0.55, 0, acc);
+      break;
+    }
+
+    case 'speaker': {
+      const w = Math.max(0.3, item.width);
+      const d = Math.max(0.3, item.depth);
+      const h = Math.max(0.5, item.height);
+      const subH = h * 0.42;
+      const topH = h * 0.52;
+      const cone = getMat('#0f0e0c', { rough: 0.5, metal: 0.2 });
+      // Caisson bas (sub) et satellite
+      box(content, w, subH, d, 0, subH / 2, 0, main);
+      box(content, w * 0.86, topH, d * 0.84, 0, subH + topH / 2, 0, main);
+      // Boomers et grilles de face
+      cyl(content, w * 0.3, w * 0.34, 0.02, 0, subH * 0.52, d / 2 + 0.006, cone, 20, Math.PI / 2);
+      add(content, new THREE.TorusGeometry(w * 0.31, 0.015, 8, 24), acc, 0, subH * 0.52, d / 2 + 0.02);
+      cyl(content, w * 0.22, w * 0.25, 0.02, 0, subH + topH * 0.62, d * 0.42 + 0.006, cone, 18, Math.PI / 2);
+      cyl(content, w * 0.11, w * 0.13, 0.02, 0, subH + topH * 0.32, d * 0.42 + 0.006, acc, 14, Math.PI / 2);
+      box(content, w * 0.86 + 0.02, 0.03, d * 0.84 + 0.02, 0, subH + topH + 0.015, 0, acc);
+      break;
+    }
+
+    case 'parasol': {
+      const w = Math.max(1.2, item.width);
+      const d = Math.max(1.2, item.depth);
+      const h = Math.max(1.6, item.height);
+      const r = Math.min(w, d) * 0.47;
+      const poleH = h * 0.88;
+      const canopyH = Math.max(0.28, h * 0.17);
+      const canopyY = h - canopyH / 2;
+      const canopyMat = helpers.mat(
+        new THREE.MeshStandardMaterial({
+          color: safeColor(item.color, '#e9e0cd'),
+          roughness: 0.85,
+          metalness: 0.02,
+          side: THREE.DoubleSide
+        })
+      );
+      // Socle, mât et toile conique
+      cyl(content, 0.24, 0.28, 0.07, 0, 0.035, 0, dark, 20);
+      cyl(content, 0.028, 0.036, poleH, 0, 0.07 + poleH / 2, 0, acc, 12);
+      add(content, new THREE.ConeGeometry(r, canopyH, 12, 1, true), canopyMat, 0, canopyY, 0);
+      add(content, new THREE.SphereGeometry(0.055, 12, 10), acc, 0, h + 0.02, 0);
+      // Baleines sous la toile
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        rod(
+          content,
+          new THREE.Vector3(0, h - canopyH * 0.9, 0),
+          new THREE.Vector3(Math.cos(a) * r * 0.95, canopyY - canopyH * 0.34, Math.sin(a) * r * 0.95),
+          0.012,
+          acc,
+          6
+        );
+      }
+      break;
+    }
+
+    case 'road': {
+      const w = Math.max(1.4, item.width);
+      const d = Math.max(1.4, item.depth);
+      const h = Math.max(0.01, Math.min(0.08, item.height));
+      // Chaussée
+      const slab = new THREE.Mesh(helpers.geo(new THREE.BoxGeometry(w, h, d)), main);
+      slab.position.y = h / 2;
+      slab.castShadow = false;
+      slab.receiveShadow = true;
+      content.add(slab);
+      const mark = Math.max(0.05, Math.min(0.13, w * 0.035));
+      const markY = h + 0.002;
+      // Rives continues
+      for (const sx of [-1, 1]) {
+        const edge = new THREE.Mesh(helpers.geo(new THREE.BoxGeometry(mark * 0.8, 0.004, d * 0.98)), acc);
+        edge.position.set(sx * (w / 2 - mark * 1.2), markY, 0);
+        edge.castShadow = false;
+        edge.receiveShadow = true;
+        content.add(edge);
+      }
+      // Axe pointillé
+      const dash = Math.max(0.32, d * 0.055);
+      const gap = dash * 0.9;
+      const count = Math.max(2, Math.min(36, Math.floor(d / (dash + gap))));
+      const total = count * dash + (count - 1) * gap;
+      const start = -total / 2 + dash / 2;
+      const dashGeo = helpers.geo(new THREE.BoxGeometry(mark * 0.85, 0.004, dash));
+      for (let i = 0; i < count; i += 1) {
+        const m = new THREE.Mesh(dashGeo, acc);
+        m.position.set(0, markY, start + i * (dash + gap));
+        m.castShadow = false;
+        m.receiveShadow = true;
+        content.add(m);
+      }
+      break;
+    }
+
+    case 'pavement': {
+      const w = Math.max(0.6, item.width);
+      const d = Math.max(0.6, item.depth);
+      const h = Math.max(0.01, Math.min(0.1, item.height));
+      // Lit de pose
+      box(content, w, h * 0.45, d, 0, h * 0.225, 0, acc);
+      // Pavés : grille de blocs, deux teintes alternées, joints visibles
+      const tile = Math.max(0.26, Math.min(0.6, Math.sqrt((w * d) / 110)));
+      const cols = Math.max(1, Math.round(w / tile));
+      const rows = Math.max(1, Math.round(d / tile));
+      const tw = w / cols;
+      const td = d / rows;
+      const gap = Math.min(0.03, tw * 0.07);
+      const tone = new THREE.Color(safeColor(item.color, '#8d8578'));
+      tone.offsetHSL(0, 0, 0.07);
+      const stoneB = getMat(`#${tone.getHexString()}`, { rough: 0.8, metal: 0.02 });
+      const tileGeo = helpers.geo(
+        new THREE.BoxGeometry(Math.max(0.05, tw - gap), h * 0.55, Math.max(0.05, td - gap))
+      );
+      for (let ix = 0; ix < cols; ix += 1) {
+        for (let iz = 0; iz < rows; iz += 1) {
+          const m = new THREE.Mesh(tileGeo, (ix + iz) % 2 ? main : stoneB);
+          m.position.set(-w / 2 + (ix + 0.5) * tw, h * 0.725, -d / 2 + (iz + 0.5) * td);
+          m.castShadow = false;
+          m.receiveShadow = true;
+          content.add(m);
+        }
+      }
+      break;
+    }
+
+    case 'grass': {
+      const w = Math.max(0.6, item.width);
+      const d = Math.max(0.6, item.depth);
+      const h = Math.max(0.01, Math.min(0.08, item.height));
+      // Dalle de gazon
+      const base = new THREE.Mesh(helpers.geo(new THREE.BoxGeometry(w, h, d)), main);
+      base.position.y = h / 2;
+      base.castShadow = false;
+      base.receiveShadow = true;
+      content.add(base);
+      // Bandes de tonte alternées
+      const bands = Math.max(2, Math.min(12, Math.round(d / 0.85)));
+      const bandD = d / bands;
+      const bandGeo = helpers.geo(new THREE.BoxGeometry(w * 0.98, 0.004, bandD * 0.86));
+      for (let i = 0; i < bands; i += 2) {
+        const m = new THREE.Mesh(bandGeo, acc);
+        m.position.set(0, h + 0.001, -d / 2 + (i + 0.5) * bandD);
+        m.castShadow = false;
+        m.receiveShadow = true;
+        content.add(m);
       }
       break;
     }

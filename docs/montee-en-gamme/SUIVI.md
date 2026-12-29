@@ -11,8 +11,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 ## État vérifié
 
 - `npx tsc --noEmit` : 0 erreur.
-- `npx vitest run` : 20 fichiers, 178 tests, tous verts.
-- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px, bibliothèque de visuels cohérente (en-tête, section, badge légendé), pose des objets ajoutés (images du canvas modifiées pendant ~380 ms puis repos, aucune animation en mouvement réduit), aide clavier à 1440 et en hauteur réduite (520 px), redimensionnement en direct du studio Print (1024 → 390), noms de projet très longs.
+- `npx vitest run` : 21 fichiers, 184 tests, tous verts.
+- Testé dans le navigateur : modale Papiers et finitions (dialogue, focus, Échap), projet Print vierge, nom du projet dans l'en-tête Print et la vue client, barre mobile Print qui défile, export image 2560 × 1440 sans aide d'édition, export vidéo MP4 30 i/s (140 images, 0 trou, 4,67 s), transition vidéo par-dessus les murs, ancien projet Print conservant ses exemples, miniatures réelles du tableau de bord (scène 3D Espace, livret fermé Print), affichage depuis le cache, régénération après modification, purge à la suppression, mobile 390 px, bibliothèque de visuels cohérente (en-tête, section, badge légendé), pose des objets ajoutés (images du canvas modifiées pendant ~380 ms puis repos, aucune animation en mouvement réduit), aide clavier à 1440 et en hauteur réduite (520 px), redimensionnement en direct du studio Print (1024 → 390), noms de projet très longs, catalogue étendu : 12 nouveaux éléments ajoutés un par un et rendus en 3D, 4 silhouettes de figurant comparées côte à côte (enfant 0,42 × 1,15 m, ado 0,5 × 1,55 m, femme 0,55 × 1,72 m, homme 0,6 × 1,78 m), 4 types de kakémono basculés, aucun débordement ni erreur console.
 
 ## Lots livrés
 
@@ -82,6 +82,15 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] G8 Plan 2D mobile : la note sous le plan ne passe plus sous le panneau latéral (lignes de grille en `max-content`, défilement du corps)
 - [x] G9 nommage neutre : marque par défaut « MARQUE » (lettrage, arche, logo lumineux), démo « Votre événement », placeholders et exemples sans nom de client, exemple d'invitation Print neutre, `signageFurniture.test.ts`, document client retiré et références nettoyées
 - [x] G10 audit profond des états sélectionnés : sections Espace dépliées, panneau sélectionné et ses volets, 8 types d'éléments et leurs options, point de parcours et ses 3 cibles, Plan 2D à 1440 et 390 — aucun débordement
+
+### Lot H : catalogue enrichi (végétal, sol, scène, figurants, kakémonos)
+- [x] H1 figurant enfant refait avec ses propres proportions (jambes courtes, short, tee-shirt, tête plus grande, couette) — plus une femme compressée ; nouveau figurant ado (jean, tee-shirt, casquette) ; tailles réelles appliquées au changement de silhouette (enfant 0,42 × 1,15 m ; ado 0,5 × 1,55 m ; femme 0,55 × 1,72 m ; homme 0,6 × 1,78 m)
+- [x] H2 quatre types de kakémono : sur pied (pieds croisés), roll-up (base enrouleur + cassette), en X (croix arrière + œillets), mural (toile fine + fixations)
+- [x] H3 végétal : Grande plante, Bouquet de fleurs, Arbre, Palmier, Parasol
+- [x] H4 mobilier & scène : Banc, Estrade (marche et nez de marche), Écran LED (dalle émissive recto/verso), Enceinte sono (caisson + satellite)
+- [x] H5 sol : Route (rives et axe pointillé), Pavés (grille de blocs en deux teintes, géométrie partagée), Gazon (bandes de tonte alternées) — libellés Largeur / Longueur / Épaisseur
+- [x] H6 catalogue : 35 éléments + panneau libre (36 tuiles), familles réorganisées, icônes et libellés de couleurs propres à chaque type, `furnitureCatalog.test.ts` (6 tests)
+- [x] H7 vérification navigateur : 12 nouveautés ajoutées une par une (rendu 3D contrôlé, panneau sans débordement), silhouettes et kakémonos comparés côte à côte, options vérifiées (4 boutons 75 px / 72 px, aucun texte coupé)
 
 ## Commits
 

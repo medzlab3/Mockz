@@ -105,7 +105,19 @@ const SHORT_LABEL: Partial<Record<FurnitureKind, string>> = {
   barrier: 'Barrière',
   sign: 'Lettrage',
   arche: 'Arche',
-  star: 'Logo'
+  star: 'Logo',
+  bench: 'Banc',
+  stage: 'Estrade',
+  screen: 'Écran',
+  speaker: 'Enceinte',
+  plant: 'Plante',
+  bouquet: 'Bouquet',
+  tree: 'Arbre',
+  palm: 'Palmier',
+  parasol: 'Parasol',
+  road: 'Route',
+  pavement: 'Pavés',
+  grass: 'Gazon'
 };
 
 function itemShortLabel(item: FurnitureItem): string {

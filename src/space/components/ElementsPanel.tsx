@@ -8,25 +8,37 @@ import {
   DoorOpen,
   Fence,
   Flag,
+  Flower,
   Flower2,
   GalleryVerticalEnd,
   Goal,
+  Grid3x3,
   Image as ImageIcon,
   Lamp,
   Layers,
   LayoutGrid,
+  LeafyGreen,
   Lightbulb,
+  Monitor,
   PanelsTopLeft,
   RectangleHorizontal,
   RotateCcw,
   RotateCw,
+  Route,
+  Sofa,
   Sparkles,
+  Speaker,
+  Sprout,
   SquareDashed,
   Store,
   Table2,
+  Tent,
+  Theater,
   Trash2,
+  TreeDeciduous,
   TreePalm,
   Type,
+  Umbrella,
   Users,
   UtensilsCrossed,
   X
@@ -51,6 +63,8 @@ import {
 import {
   createFreePanelItem,
   createFurnitureItem,
+  FIGURE_VARIANTS,
+  figureVariantPreset,
   FURNITURE_ORDER,
   FURNITURE_SPECS,
   furnitureLimits,
@@ -110,7 +124,7 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   vitrine: PanelsTopLeft,
   cube: Box,
   pillar: Columns3,
-  paillote: TreePalm,
+  paillote: Tent,
   bike: Bike,
   foosball: Goal,
   swing: Armchair,
@@ -126,8 +140,57 @@ const KIND_ICONS: Record<FurnitureKind, React.ComponentType<{ className?: string
   barrier: RectangleHorizontal,
   sign: Type,
   arche: DoorOpen,
-  star: Lightbulb
+  star: Lightbulb,
+  bench: Sofa,
+  stage: Theater,
+  screen: Monitor,
+  speaker: Speaker,
+  plant: Sprout,
+  bouquet: Flower,
+  tree: TreeDeciduous,
+  palm: TreePalm,
+  parasol: Umbrella,
+  road: Route,
+  pavement: Grid3x3,
+  grass: LeafyGreen
 };
+
+const PRIMARY_KIND_LABELS: Partial<Record<FurnitureKind, string>> = {
+  plant: 'Couleur du pot',
+  bouquet: 'Couleur du vase',
+  tree: 'Couleur du tronc',
+  palm: 'Couleur du tronc',
+  bench: 'Couleur du banc',
+  stage: 'Couleur de l’estrade',
+  screen: 'Couleur de l’écran',
+  speaker: 'Couleur des enceintes',
+  parasol: 'Couleur de la toile',
+  road: 'Couleur de la chaussée',
+  pavement: 'Couleur des pavés',
+  grass: 'Couleur du gazon'
+};
+
+const ACCENT_KIND_LABELS: Partial<Record<FurnitureKind, string>> = {
+  plant: 'Accent (feuillage, tiges)',
+  bouquet: 'Accent (fleurs)',
+  tree: 'Accent (feuillage)',
+  palm: 'Accent (palmes)',
+  bench: 'Accent (piètement)',
+  stage: 'Accent (nez de marche)',
+  screen: 'Accent (cadre, pieds)',
+  speaker: 'Accent (grilles, liseré)',
+  parasol: 'Accent (mât, baleines)',
+  road: 'Accent (marquage)',
+  pavement: 'Accent (joints)',
+  grass: 'Accent (bandes de tonte)'
+};
+
+const KAKEMONO_STYLES: Array<{ id: DecorStyle; label: string; summary: string }> = [
+  { id: 'round', label: 'Sur pied', summary: 'Kakémono sur pied' },
+  { id: 'rollup', label: 'Roll-up', summary: 'Roll-up' },
+  { id: 'xstand', label: 'En X', summary: 'Kakémono en X' },
+  { id: 'wall', label: 'Mural', summary: 'Toile murale' }
+];
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
@@ -190,7 +253,7 @@ const Segmented: React.FC<{
           type="button"
           aria-pressed={active}
           onClick={() => onChange(o.id)}
-          className={`flex-1 rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition-colors ${
+          className={`min-w-0 flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition-colors ${
             active
               ? 'bg-gold-400 text-dark-950'
               : 'text-dark-300 hover:bg-dark-800/80 hover:text-dark-100'
@@ -605,25 +668,30 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       'star'
     ].includes(selectedFurniture.kind);
   const primaryLabel =
-    selectedFurniture?.kind === 'kakemono'
-      ? 'Fond de la toile'
-      : selectedFurniture?.kind === 'banner'
-        ? 'Fond de la bannière'
-        : selectedFurniture?.kind === 'sign'
-          ? 'Couleur du lettrage'
-          : selectedFurniture?.kind === 'barrier'
-            ? 'Fond de la barrière'
-            : selectedFurniture?.kind === 'buffet'
-              ? 'Couleur de la nappe'
-              : selectedFurniture?.kind === 'star'
-                ? 'Couleur du lumineux'
-                : 'Couleur principale';
+    selectedFurniture && PRIMARY_KIND_LABELS[selectedFurniture.kind]
+      ? PRIMARY_KIND_LABELS[selectedFurniture.kind]!
+      : selectedFurniture?.kind === 'kakemono'
+        ? 'Fond de la toile'
+        : selectedFurniture?.kind === 'banner'
+          ? 'Fond de la bannière'
+          : selectedFurniture?.kind === 'sign'
+            ? 'Couleur du lettrage'
+            : selectedFurniture?.kind === 'barrier'
+              ? 'Fond de la barrière'
+              : selectedFurniture?.kind === 'buffet'
+                ? 'Couleur de la nappe'
+                : selectedFurniture?.kind === 'star'
+                  ? 'Couleur du lumineux'
+                  : 'Couleur principale';
   const dimLabels =
     selectedFurniture?.kind === 'garland'
       ? { w: 'Portée', d: 'Flèche', h: 'Hauteur d’accroche' }
       : selectedFurniture?.kind === 'banner'
         ? { w: 'Largeur', d: 'Élévation', h: 'Hauteur du visuel' }
-        : { w: 'Largeur', d: 'Profondeur', h: 'Hauteur' };
+        : selectedFurniture &&
+            ['road', 'pavement', 'grass'].includes(selectedFurniture.kind)
+          ? { w: 'Largeur', d: 'Longueur', h: 'Épaisseur' }
+          : { w: 'Largeur', d: 'Profondeur', h: 'Hauteur' };
   const pillarFaces =
     selectedFurniture?.kind === 'pillar' ? pillarFaceBrands(selectedFurniture) : null;
   const activePillarFace = pillarFaces
@@ -631,31 +699,33 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     : null;
   const activePillarLabel = PILLAR_FACE_LABELS[Math.max(0, Math.min(3, pillarFace))];
   const accentLabel =
-    selectedFurniture?.kind === 'carpet'
-      ? 'Accent (bordure, franges)'
-      : selectedFurniture?.kind === 'stanchion'
-        ? 'Accent (corde, bagues)'
-        : selectedFurniture?.kind === 'cube' || selectedFurniture?.kind === 'pillar'
-          ? 'Accent (marquage, liseré)'
-          : selectedFurniture?.kind === 'flowerpot'
-            ? 'Accent (fleurs, feuillage)'
-            : selectedFurniture?.kind === 'lamp'
-              ? 'Accent (ampoule, lumière)'
-              : selectedFurniture?.kind === 'garland'
-                ? 'Accent (ampoules, fanions, fleurs)'
-                : selectedFurniture?.kind === 'kakemono' || selectedFurniture?.kind === 'banner'
-                  ? 'Accent (structure, cordes)'
-                  : selectedFurniture?.kind === 'buffet'
-                    ? 'Accent (liseré, chemin de table)'
-                    : selectedFurniture?.kind === 'barrier'
-                      ? 'Accent (armature, pieds)'
-                      : selectedFurniture?.kind === 'sign'
-                        ? 'Accent (mâts, embases)'
-                        : selectedFurniture?.kind === 'arche'
-                          ? 'Accent (dorures, lettrage)'
-                          : selectedFurniture?.kind === 'star'
-                            ? 'Accent (socle, mât)'
-                            : 'Accent (chaises, pieds, motifs)';
+    selectedFurniture && ACCENT_KIND_LABELS[selectedFurniture.kind]
+      ? ACCENT_KIND_LABELS[selectedFurniture.kind]!
+      : selectedFurniture?.kind === 'carpet'
+        ? 'Accent (bordure, franges)'
+        : selectedFurniture?.kind === 'stanchion'
+          ? 'Accent (corde, bagues)'
+          : selectedFurniture?.kind === 'cube' || selectedFurniture?.kind === 'pillar'
+            ? 'Accent (marquage, liseré)'
+            : selectedFurniture?.kind === 'flowerpot'
+              ? 'Accent (fleurs, feuillage)'
+              : selectedFurniture?.kind === 'lamp'
+                ? 'Accent (ampoule, lumière)'
+                : selectedFurniture?.kind === 'garland'
+                  ? 'Accent (ampoules, fanions, fleurs)'
+                  : selectedFurniture?.kind === 'kakemono' || selectedFurniture?.kind === 'banner'
+                    ? 'Accent (structure, cordes)'
+                    : selectedFurniture?.kind === 'buffet'
+                      ? 'Accent (liseré, chemin de table)'
+                      : selectedFurniture?.kind === 'barrier'
+                        ? 'Accent (armature, pieds)'
+                        : selectedFurniture?.kind === 'sign'
+                          ? 'Accent (mâts, embases)'
+                          : selectedFurniture?.kind === 'arche'
+                            ? 'Accent (dorures, lettrage)'
+                            : selectedFurniture?.kind === 'star'
+                              ? 'Accent (socle, mât)'
+                              : 'Accent (chaises, pieds, motifs)';
   const optionsSummary = !selectedFurniture
     ? ''
     : selectedFurniture.kind === 'paillote'
@@ -682,8 +752,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 >)[selectedFurniture.decorStyle ?? 'lights'] ?? 'lumineuse'
               }`
             : selectedFurniture.kind === 'kakemono'
-              ? 'Kakémono sur pied'
-              : selectedFurniture.kind === 'banner'
+              ? (KAKEMONO_STYLES.find(
+                  (s) => s.id === (selectedFurniture.decorStyle ?? 'round')
+                )?.summary ?? 'Kakémono sur pied')
+              : selectedFurniture.kind === 'figure'
+                ? `Figurant · ${
+                    (FIGURE_VARIANTS[selectedFurniture.variant ?? 'woman'] ?? FIGURE_VARIANTS.woman)
+                      .label
+                  }`
+                : selectedFurniture.kind === 'banner'
                 ? 'Logo suspendu'
                 : selectedFurniture.kind === 'carpet'
                   ? `Tapis ${selectedFurniture.carpetShape === 'round' ? 'rond' : 'rectangulaire'}`
@@ -1225,6 +1302,25 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
+            {selectedFurniture.kind === 'kakemono' && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Type de kakémono</span>
+                <div className="mt-1">
+                  <Segmented
+                    options={KAKEMONO_STYLES.map((s) => ({ id: s.id, label: s.label }))}
+                    value={selectedFurniture.decorStyle ?? 'round'}
+                    onChange={(id) =>
+                      updateFurniture(selectedFurniture.id, { decorStyle: id as DecorStyle })
+                    }
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Sur pied : pieds croisés et mâts latéraux. Roll-up : base enrouleur et
+                  cassette. En X : croix arrière et œillets. Mural : toile fine sans pied.
+                </p>
+              </div>
+            )}
+
             {selectedFurniture.kind === 'lamp' && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">Type de lumière</span>
@@ -1436,14 +1532,26 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     options={[
                       { id: 'woman', label: 'Femme' },
                       { id: 'man', label: 'Homme' },
-                      { id: 'child', label: 'Enfant' }
+                      { id: 'child', label: 'Enfant' },
+                      { id: 'teen', label: 'Ado' }
                     ]}
                     value={selectedFurniture.variant ?? 'woman'}
-                    onChange={(id) =>
-                      updateFurniture(selectedFurniture.id, { variant: id as FigureVariant })
-                    }
+                    onChange={(id) => {
+                      const variant = id as FigureVariant;
+                      const preset = figureVariantPreset(variant);
+                      updateFurniture(selectedFurniture.id, {
+                        variant,
+                        height: preset.height,
+                        width: preset.width,
+                        depth: preset.depth
+                      });
+                    }}
                   />
                 </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
+                  Chaque silhouette a ses propres proportions et sa taille réelle (enfant
+                  1,15 m, ado 1,55 m).
+                </p>
               </div>
             )}
 
