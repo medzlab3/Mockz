@@ -14,6 +14,7 @@ import {
   WallId
 } from '../types';
 import { pillarFaceBrands } from '../furniture';
+import { sanitizeShareOptions } from '../shareLink';
 
 export const SHARE_ID_LENGTH = 16;
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -122,7 +123,9 @@ export function buildShareDoc(
     projectId: project.id,
     publishedAt,
     version,
-    snapshot: buildSnapshot(project)
+    snapshot: buildSnapshot(project),
+    options: sanitizeShareOptions(project.shareOptions),
+    variants: (project.variants ?? []).slice(0, 3)
   };
 }
 

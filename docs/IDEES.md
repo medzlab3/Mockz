@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 5 terminée (catalogue porté à 109 éléments : mobilier et accueil, restauration et bar, scène et spectacle, extérieur et circulation, végétal, déco murale et signalétique, jeux et animation, 12 rôles de figurants et variantes estrade ronde, comptoir courbe, gazon bordé, kakémono double face, tapis imprimable, néon texte). Les idées notées en cours de route sont versées dans les phases 9 à 14, planifiées à la suite des phases 6 à 8.
+Dernière mise à jour : phase 6 terminée (partage et collaboration : rôles Invité / Lecteur / Éditeur, mot de passe et expiration du lien, filigrane, capture automatique des commentaires épinglés, variantes A/B/C avec vote, validation par étape, récapitulatif PDF des retours, QR code, notifications webhook et e-mail, journal d’activité). Les idées notées en cours de route sont versées dans les phases 9 à 15, planifiées à la suite des phases 7 et 8.
 
 ---
 
@@ -59,14 +59,15 @@ Dernière mise à jour : phase 5 terminée (catalogue porté à 109 éléments :
 - [x] Vérifié : `src/tests/catalogPhase5.test.ts` (8 tests : ordre, specs, mots-clés, libellés courts, limites et défauts dans les bornes, options initiales, rôles, comptage des personnes, recherche par synonymes) ; 44 fichiers / 311 tests verts ; navigateur : les 74 nouveaux éléments ajoutés un par un sans erreur console, options et rôles enregistrés, recherche (« barbe a papa » → 1, « serveur » → 1, « arche ronde » → 2, « tapis imprimable » → 1), Plan 2D avec les nouveaux libellés, audit 390 px du volet Options : 0 débordement.
 
 ### Phase 6 : partage, client et collaboration
-- [ ] 6.1 **Lien client enrichi** : mot de passe, expiration, filigrane.
-- [ ] 6.2 **Commentaires épinglés dans la 3D** avec capture automatique.
-- [ ] 6.3 **Variantes A/B** avec vote et commentaires du client.
-- [ ] 6.4 **Validation par étape** et récapitulatif PDF des retours.
-- [ ] 6.5 **QR code** du lien client.
-- [ ] 6.6 **Rôles** éditeur / lecteur / invité.
-- [ ] 6.7 **Notifications** (webhook ou e-mail).
-- [ ] 6.8 **Journal d'activité** du projet.
+- [x] 6.1 **Lien client enrichi** : options du lien stockées avec le projet et publiées dans le document de partage — rôle, mot de passe (empreinte salée `mz1:` jamais en clair), date d’expiration, filigrane texte répété en diagonale sur la vue client ; portail client : écran « Ce lien a expiré », écran « Espace protégé » avec vérification et session débloquée ; `src/space/shareLink.ts` (6 tests).
+- [x] 6.2 **Commentaires épinglés avec capture automatique** : chaque commentaire épinglé sur un panneau joint une capture JPEG 480 px de la vue 3D (`exportImage`), affichée dans le panneau de commentaires côté client et dans les retours côté studio ; le commentaire mémorise la variante affichée.
+- [x] 6.3 **Variantes A/B/C avec vote** : jusqu’à 3 variantes enregistrées depuis le brouillon (A, B, C), appliquées au brouillon ou retirées, publiées avec le lien ; le client bascule entre version publiée et variantes, vote pour une variante (un vote par auteur, remplaçable) et commente chaque variante ; comptage des votes côté studio (`src/space/variants.ts`, 5 tests).
+- [x] 6.4 **Validation par étape et récapitulatif PDF** : 4 étapes (Espace et entrées, Habillage des murs, Aménagement, Présentation) validables avec nom et horodatage ; PDF A4 multipage des retours dessiné sur canvas (résumé, BAT, étapes, votes, commentaires numérotés avec réponses, captures, variantes) téléchargé en `retours-<projet>-<date>.pdf` (`src/space/feedbackReport.ts`, 4 tests).
+- [x] 6.5 **QR code du lien** : QR généré localement (paquet `qrcode`), affiché dans la modale Partager et téléchargeable en PNG (`src/space/shareQr.ts`, 2 tests).
+- [x] 6.6 **Rôles éditeur / lecteur / invité** : permissions par rôle (lecteur : consultation seule et filigrane automatique au nom du projet ; invité : commentaires, votes, validations et BAT ; éditeur : comme l’invité plus « Copie éditable » téléchargée en bundle `.json` importable dans le studio) ; boutons de la vue client masqués selon le rôle.
+- [x] 6.7 **Notifications** : webhook POST JSON envoyé sans bloquer la vue client (commentaire, vote, validation, BAT ; délai 4 s max, échec silencieux) et lien e-mail pré-rempli « Prévenir par e-mail » dans les retours ; URL et e-mail validés (`src/space/notify.ts`, 4 tests).
+- [x] 6.8 **Journal d’activité** : événements locaux (publication, options du lien, variantes, QR, récapitulatif) fusionnés avec les événements déduits des retours (commentaires, réponses, votes, validations, BAT), dédupliqués et plafonnés à 200, affichés dans la modale Partager (`src/space/activity.ts`, 3 tests).
+- [x] Vérifié : 50 fichiers / 335 tests verts ; navigateur : options enregistrées dans le projet (`watermark`, rôle), deux variantes créées et listées, journal alimenté, aperçu local avec filigrane « CONFIDENTIEL P6 » et barre de variantes (bascule « B · Variante B » → toast « Variante B affichée »), récapitulatif PDF généré `retours-phase-6-2026-12-29.pdf` (1 page, 93 546 oct), 0 erreur console.
 
 ### Phase 7 : performance, technique, accessibilité
 - [ ] 7.1 **Instancing / LOD** pour les foules (50 à 100 figurants, 300+ pavés).
@@ -141,8 +142,19 @@ Dernière mise à jour : phase 5 terminée (catalogue porté à 109 éléments :
 - [ ] 14.8 **Sols** : sens des lames du platelage, décalage des dalles, densité du gravier, bordure arrondie.
 - [ ] 14.9 **Performance 3D** : mettre en cache les géométries du catalogue répété (Jenga, gravier, mur végétal) et ne reconstruire que les éléments visibles.
 
+### Phase 15 : partage et retours, suite (idées notées en cours de route de la phase 6)
+- [ ] 15.1 **Retours multi-projets** : tableau de bord des commentaires, votes et validations de tous les projets publiés, filtre « à traiter ».
+- [ ] 15.2 **Relances** : rappel automatique au client quand un lien approche de l’expiration ou qu’un commentaire reste sans réponse.
+- [ ] 15.3 **Signature et consentement** : image de signature manuscrite dans le BAT, mention de consentement horodatée dans le récapitulatif.
+- [ ] 15.4 **Export CSV** des retours et des votes pour tableur, en plus du PDF.
+- [ ] 15.5 **Filigrane image** (logo en trame) en plus du texte, et filigrane par rôle.
+- [ ] 15.6 **Liens par étape** : partager une étape précise (Espace, Habillage, Aménagement) avec ses propres retours.
+- [ ] 15.7 **Mode hors-ligne du lien client** (service worker) pour rouvrir la maquette sans réseau.
+- [ ] 15.8 **Traduction du portail client** (français / anglais) et messages automatiques personnalisables.
+- [ ] 15.9 **Historique des votes** : visualiser les changements de vote et les tendances par variante.
+
 ---
-## 9. Idées notées en cours de route (versées dans les phases 9 à 14)
+## 9. Idées notées en cours de route (versées dans les phases 9 à 15)
 
 - **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F).
 - **Palette** : garder la palette ouverte avec un modificateur (Maj + Entrée) pour enchaîner plusieurs ajouts ; récents en tête de liste ; compteur de résultats dans le champ.
@@ -196,6 +208,9 @@ Dernière mise à jour : phase 5 terminée (catalogue porté à 109 éléments :
 - **Sols** (phase 5) : sens des lames, décalage des dalles, densité du gravier, bordure arrondie.
 - **Performance 3D** (phase 5) : cache des géométries du catalogue répété, reconstruction limitée au visible.
 
+- **Partage** (phase 6) : tableau de bord des retours multi-projets, relances automatiques, filigrane image, liens par étape.
+- **Retours** (phase 6) : export CSV, historique des votes et tendances, mentions de consentement et signature manuscrite.
+- **Vue client** (phase 6) : mode hors-ligne, traduction, messages personnalisables.
 ---
 
 ## Notes de mise en œuvre (pour référence)

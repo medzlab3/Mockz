@@ -434,6 +434,71 @@ export interface SpaceComment {
   target: SpaceCommentTarget;
   resolved?: boolean;
   replies?: SpaceCommentReply[];
+  /** Capture automatique de la vue 3D au moment du commentaire (JPEG réduit). */
+  capture?: string;
+  /** Variante affichée quand le commentaire a été déposé (A/B…). */
+  variantId?: string;
+}
+
+/** Rôle d'un lien client : invité (retours complets), lecteur (consultation), éditeur (copie studio). */
+export type ShareRole = 'guest' | 'reader' | 'editor';
+
+export interface ShareLinkOptions {
+  role: ShareRole;
+  /** Empreinte du mot de passe (protection simple côté client, pas un secret serveur). */
+  passwordHash?: string | null;
+  /** Date d'expiration ISO (le lien devient inutilisable après). */
+  expiresAt?: string | null;
+  /** Texte du filigrane affiché sur la vue client. */
+  watermark?: string | null;
+  /** URL de webhook appelée à chaque retour client (POST JSON). */
+  webhookUrl?: string | null;
+  /** Adresse e-mail pour prévenir le studio (lien mailto). */
+  notifyEmail?: string | null;
+}
+
+export type ClientStep = 'espace' | 'habiller' | 'amenager' | 'presenter';
+
+export interface SpaceValidation {
+  step: ClientStep;
+  author: string;
+  validatedAt: string;
+  note?: string;
+}
+
+export interface SpaceVote {
+  variantId: string;
+  author: string;
+  createdAt: string;
+}
+
+export interface SpaceVariantSnapshot {
+  id: string;
+  name: string;
+  createdAt: string;
+  snapshot: SpaceSnapshot;
+}
+
+export type ActivityKind =
+  | 'project'
+  | 'publish'
+  | 'options'
+  | 'comment'
+  | 'reply'
+  | 'resolve'
+  | 'bat'
+  | 'vote'
+  | 'validation'
+  | 'variant'
+  | 'report'
+  | 'qr';
+
+export interface ActivityEvent {
+  id: string;
+  at: string;
+  kind: ActivityKind;
+  label: string;
+  actor?: string;
 }
 
 export interface SpaceBatApproval {
@@ -461,6 +526,8 @@ export interface SpaceSnapshot {
   freePanels?: FreePanelItem[];
   droneSettings?: DroneFlightSettings;
   immersionSettings?: ImmersionFlightSettings;
+  /** Variantes A/B/C publiées pour vote du client. */
+  variants?: SpaceVariantSnapshot[];
 }
 
 export interface SpaceShare {
@@ -471,6 +538,10 @@ export interface SpaceShare {
   snapshot: SpaceSnapshot;
   comments: SpaceComment[];
   batApproval: SpaceBatApproval | null;
+  options?: ShareLinkOptions;
+  variants?: SpaceVariantSnapshot[];
+  votes?: SpaceVote[];
+  validations?: SpaceValidation[];
 }
 
 /** Épingle de commentaire à afficher dans la scène 3D. */
@@ -556,6 +627,12 @@ export interface SpaceProject {
   updatedAt: string;
   /** Dernière publication client (lien + version). */
   share?: SpaceShareRef;
+  /** Options du lien client (rôle, mot de passe, expiration, filigrane, notifications). */
+  shareOptions?: ShareLinkOptions;
+  /** Variantes A/B/C prêtes à publier pour vote. */
+  variants?: SpaceVariantSnapshot[];
+  /** Journal d'activité local du projet. */
+  activity?: ActivityEvent[];
 }
 
 /** Zone nommée d'un plan 2D : rectangle coloré avec un nom et une surface. */

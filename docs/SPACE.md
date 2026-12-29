@@ -195,6 +195,7 @@ npm run build           # build production Vite
 - `tests/annexes.test.ts` : résolution des espaces secondaires, portes d’annexe et instantané client.
 - `tests/furnitureCatalog.test.ts` : catalogue étendu (12 nouveaux éléments historiques puis 109 éléments après la phase 5, familles, bornes, kakémonos, silhouettes de figurant).
 - `tests/catalogPhase5.test.ts` : couverture des 74 éléments de la phase 5 (ordre, specs, mots-clés, libellés courts, limites et valeurs par défaut dans les bornes), options (estrade ronde, comptoir courbe, gazon bordé, kakémono double face, néon texte, tapis imprimable), 12 rôles de figurants et comptage des personnes (couple 2, groupe 3, poussette 0).
+- `tests/shareLink.test.ts`, `variants.test.ts`, `activity.test.ts`, `notify.test.ts`, `shareQr.test.ts`, `feedbackReport.test.ts` : partage enrichi (rôles, mot de passe, expiration, filigrane, validations par étape), variantes A/B/C et votes, journal d’activité, webhook et mailto, QR code, récapitulatif PDF des retours.
 - `tests/furnitureSearch.test.ts` : recherche du catalogue (accents, casse, pluriel, synonymes, multi-mots, panneau libre).
 - `tests/align.test.ts` : alignement X/Z (bord, centre, bord opposé), répartition régulière, arrondi au centimètre.
 - `tests/snap.test.ts` : aimantation 3D (grille 25 cm, centre, murs, cercle, désactivation).

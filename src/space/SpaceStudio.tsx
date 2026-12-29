@@ -1736,6 +1736,13 @@ export const SpaceStudio: React.FC = () => {
         onFeedback={setFeedbackComments}
         onPreview={handlePreviewClient}
         onRenameProject={setProjectName}
+        onPatchProject={(patch) =>
+          mutateProject((prev) => ({
+            ...prev,
+            ...patch,
+            updatedAt: new Date().toISOString()
+          }))
+        }
       />
 
       <VideoExportModal

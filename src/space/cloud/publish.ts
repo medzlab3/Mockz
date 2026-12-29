@@ -23,7 +23,7 @@ export interface PublishResult {
   failedAssets: string[];
 }
 
-const SHARE_UPDATE_MASK = ['projectId', 'publishedAt', 'version', 'snapshot'];
+const SHARE_UPDATE_MASK = ['projectId', 'publishedAt', 'version', 'snapshot', 'options', 'variants'];
 
 export async function publishSpace(
   project: SpaceProject,

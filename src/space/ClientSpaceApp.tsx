@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Download,
+  Lock,
   MapPin,
   Maximize2,
   MessageCircle,
@@ -13,12 +15,17 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import {
+  ClientStep,
   CommentAnchor,
+  ShareLinkOptions,
   SpaceBatApproval,
   SpaceComment,
   SpaceCommentPin,
   SpaceShare,
-  SpaceSnapshot
+  SpaceSnapshot,
+  SpaceValidation,
+  SpaceVariantSnapshot,
+  SpaceVote
 } from './types';
 import { StudioView, ViewKind } from './geometry/views';
 import {
@@ -26,8 +33,23 @@ import {
   loadClientAssets,
   shareAssetIds,
   updateShareBAT,
-  updateShareComments
+  updateShareComments,
+  updateShareValidations,
+  updateShareVotes
 } from './cloud/share';
+import {
+  CLIENT_STEPS,
+  DEFAULT_SHARE_OPTIONS,
+  roleCan,
+  sanitizeShareOptions,
+  shareGate,
+  upsertValidation,
+  validationSummary,
+  verifySharePassword
+} from './shareLink';
+import { projectFromSnapshot, voteFor, variantLetter, tallyVotes } from './variants';
+import { buildWebhookPayload, dispatchWebhook } from './notify';
+import { buildProjectBundle, downloadProjectBundle } from './state/projectFiles';
 import { referencedAssetIds } from './cloud/snapshot';
 import { buildSnapshot } from './cloud/snapshot';
 import { loadDraft } from './state/projectStore';
@@ -79,7 +101,25 @@ export function ClientSpaceApp() {
 
   const [snapshot, setSnapshot] = useState<SpaceSnapshot | null>(null);
   const [, setShare] = useState<SpaceShare | null>(null);
+  const [options, setOptions] = useState<ShareLinkOptions>(DEFAULT_SHARE_OPTIONS);
+  const [variants, setVariants] = useState<SpaceVariantSnapshot[]>([]);
+  const [votes, setVotes] = useState<SpaceVote[]>([]);
+  const [validations, setValidations] = useState<SpaceValidation[]>([]);
+  const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
+  const [validationsOpen, setValidationsOpen] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [version, setVersion] = useState(1);
+  useEffect(() => {
+    try {
+      if (shareId && sessionStorage.getItem(`mockz_share_unlocked_${shareId}`) === '1') {
+        setUnlocked(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [shareId]);
   const [publishedAt, setPublishedAt] = useState('');
   const [comments, setComments] = useState<SpaceComment[]>([]);
   const [bat, setBat] = useState<SpaceBatApproval | null>(null);
@@ -150,6 +190,45 @@ export function ClientSpaceApp() {
     };
   }, []);
 
+  const activeVariant = variants.find((v) => v.id === activeVariantId) ?? null;
+  const view = snapshot ? (activeVariant?.snapshot ?? snapshot) : null;
+
+  /** Capture automatique de la vue 3D au moment du commentaire (JPEG 480 px). */
+  const captureView = useCallback((): string | undefined => {
+    try {
+      const fromCanvas = canvasRef.current?.exportImage('jpeg', { width: 480 });
+      if (fromCanvas) return fromCanvas;
+    } catch {
+      /* ignore */
+    }
+    try {
+      const canvas = document.querySelector('.client-space canvas') as HTMLCanvasElement | null;
+      if (!canvas) return undefined;
+      const cw = 480;
+      const ch = Math.max(1, Math.round((cw * canvas.height) / Math.max(1, canvas.width)));
+      const off = document.createElement('canvas');
+      off.width = cw;
+      off.height = ch;
+      const c = off.getContext('2d');
+      if (!c) return undefined;
+      c.drawImage(canvas, 0, 0, cw, ch);
+      return off.toDataURL('image/jpeg', 0.68);
+    } catch {
+      return undefined;
+    }
+  }, []);
+
+  const notifyStudio = useCallback(
+    (event: 'comment' | 'vote' | 'validation' | 'bat', text: string, extra: Record<string, unknown> = {}) => {
+      if (isPreview || !shareId) return;
+      const url = options.webhookUrl;
+      if (!url) return;
+      const projectName = (activeVariant?.snapshot ?? snapshot)?.name || 'Espace';
+      void dispatchWebhook(url, buildWebhookPayload(event, projectName, text, extra));
+    },
+    [isPreview, shareId, options.webhookUrl, snapshot, activeVariant]
+  );
+
   // ── Chargement initial / actualisation ─────────────────────
   const load = useCallback(
     async (force = false) => {
@@ -185,6 +264,11 @@ export function ClientSpaceApp() {
           setAssetData((prev) => ({ ...prev, ...loaded }));
           setSnapshot(snap);
           setShare(null);
+          setOptions(sanitizeShareOptions(draft.shareOptions));
+          setVariants(draft.variants ?? []);
+          setVotes([]);
+          setValidations([]);
+          setActiveVariantId(null);
           setVersion(1);
           setPublishedAt('');
           setComments([]);
@@ -204,6 +288,11 @@ export function ClientSpaceApp() {
         if (token !== loadTokenRef.current) return;
         setShare(sh);
         setSnapshot(sh.snapshot);
+        setOptions(sh.options ?? DEFAULT_SHARE_OPTIONS);
+        setVariants(sh.variants ?? []);
+        setVotes(sh.votes ?? []);
+        setValidations(sh.validations ?? []);
+        setActiveVariantId(null);
         setVersion(sh.version);
         setPublishedAt(sh.publishedAt);
         setComments(sh.comments);
@@ -373,7 +462,7 @@ export function ClientSpaceApp() {
         window.setTimeout(() => setPickMiss(false), 1800);
         return;
       }
-      const loc = findPanelLocation(snapshot.runs, hit.panelId);
+      const loc = findPanelLocation((activeVariant?.snapshot ?? snapshot).runs, hit.panelId);
       const index = loc?.index ?? 1;
       const wall = loc?.wall ?? 's';
       const anchor: CommentAnchor = {
@@ -396,7 +485,7 @@ export function ClientSpaceApp() {
         }`
       });
     },
-    [snapshot]
+    [snapshot, activeVariant]
   );
 
   const persistComment = useCallback(
@@ -420,6 +509,7 @@ export function ClientSpaceApp() {
     setCommentBusy(true);
     setCommentError(null);
     try {
+      const capture = captureView();
       const created: SpaceComment = {
         id: makeId('cmt'),
         author,
@@ -427,7 +517,9 @@ export function ClientSpaceApp() {
         createdAt: new Date().toISOString(),
         target: { kind: 'panel', anchor: draftComment.anchor },
         resolved: false,
-        replies: []
+        replies: [],
+        ...(capture ? { capture } : {}),
+        ...(activeVariantId ? { variantId: activeVariantId } : {})
       };
       await persistComment(created);
       try {
@@ -435,6 +527,9 @@ export function ClientSpaceApp() {
       } catch {
         /* ignore */
       }
+      notifyStudio('comment', `${author} : ${text.slice(0, 140)}`, {
+        variant: activeVariant?.name ?? null
+      });
       setDraftComment(null);
       setCommentText('');
       showToast('Commentaire ajouté');
@@ -455,7 +550,8 @@ export function ClientSpaceApp() {
         createdAt: new Date().toISOString(),
         target: { kind: 'general' },
         resolved: false,
-        replies: []
+        replies: [],
+        ...(activeVariantId ? { variantId: activeVariantId } : {})
       };
       await persistComment(created);
       try {
@@ -463,9 +559,12 @@ export function ClientSpaceApp() {
       } catch {
         /* ignore */
       }
+      notifyStudio('comment', `${cleanAuthor} : ${text.slice(0, 140)}`, {
+        variant: activeVariant?.name ?? null
+      });
       showToast('Commentaire ajouté');
     },
-    [persistComment, showToast]
+    [persistComment, showToast, activeVariantId, activeVariant, notifyStudio]
   );
 
   // ── BAT ────────────────────────────────────────────────────
@@ -486,11 +585,75 @@ export function ClientSpaceApp() {
       } catch {
         /* ignore */
       }
+      notifyStudio('bat', `${name} a validé le bon à tirer (version ${version}).`, {
+        notes: notes || null
+      });
     },
-    [shareId, isPreview, version]
+    [shareId, isPreview, version, notifyStudio]
   );
 
   const hasCurrentBat = !!bat && bat.version === version;
+
+  // ── Variantes, votes et validations d'étapes ───────────────
+  const submitVote = async (variantId: string) => {
+    if (!shareId || isPreview) return;
+    const author = commentAuthor.trim() || 'Client';
+    try {
+      const next = voteFor(votes, variantId, author);
+      await updateShareVotes(shareId, next);
+      setVotes(next);
+      try {
+        localStorage.setItem(CLIENT_NAME_KEY, author);
+      } catch {
+        /* ignore */
+      }
+      const name = variants.find((v) => v.id === variantId)?.name ?? 'Variante';
+      showToast(`Vote enregistré pour ${name}`);
+      notifyStudio('vote', `${author} a voté pour ${name}`, { variant: name });
+    } catch (err) {
+      showToast(readableError(err, 'Vote non enregistré. Réessayez.'));
+    }
+  };
+
+  const validateStep = async (step: ClientStep) => {
+    if (!shareId || isPreview) return;
+    const author = commentAuthor.trim() || 'Client';
+    try {
+      const next = upsertValidation(validations, {
+        step,
+        author,
+        validatedAt: new Date().toISOString()
+      });
+      await updateShareValidations(shareId, next);
+      setValidations(next);
+      try {
+        localStorage.setItem(CLIENT_NAME_KEY, author);
+      } catch {
+        /* ignore */
+      }
+      const label = CLIENT_STEPS.find((s) => s.id === step)?.label ?? step;
+      showToast(`Étape validée : ${label}`);
+      notifyStudio('validation', `${author} a validé l’étape « ${label} ».`, { step });
+    } catch (err) {
+      showToast(readableError(err, 'Validation non enregistrée. Réessayez.'));
+    }
+  };
+
+  const copyEditableProject = async () => {
+    if (!view) return;
+    try {
+      const copy = projectFromSnapshot(
+        view,
+        makeId('spc'),
+        `${view.name || 'Espace'} · copie`
+      );
+      const bundle = await buildProjectBundle(copy);
+      downloadProjectBundle(bundle);
+      showToast('Copie éditable téléchargée');
+    } catch {
+      showToast('Copie impossible pour le moment.');
+    }
+  };
 
   // ── Rendu ──────────────────────────────────────────────────
   if (loadState === 'loading') {
@@ -567,7 +730,96 @@ export function ClientSpaceApp() {
   const studioHref = `${window.location.pathname}?app=space${
     previewId ? `&p=${encodeURIComponent(previewId)}` : ''
   }`;
-  const displayName = snapshot.name || 'Mon espace';
+  if (!view) return null;
+  const gate = isPreview ? 'ok' : shareGate(options, { unlocked });
+  if (gate === 'expired') {
+    return (
+      <div className="flex h-full min-h-[100dvh] w-full flex-col items-center justify-center bg-dark-950 px-6 text-center text-dark-50">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-gold-400/30 bg-gold-400/10 text-gold-400">
+          <Lock className="h-6 w-6" />
+        </div>
+        <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-gold-400">
+          Mockz Espace
+        </p>
+        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">Ce lien a expiré</h1>
+        <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-dark-400">
+          {options.expiresAt
+            ? `Ce partage n’est plus accessible depuis le ${formatDateTime(options.expiresAt)}.`
+            : 'Ce partage n’est plus accessible.'}{' '}
+          Demandez un nouveau lien à votre interlocuteur.
+        </p>
+      </div>
+    );
+  }
+  if (gate === 'password') {
+    return (
+      <div className="flex h-full min-h-[100dvh] w-full flex-col items-center justify-center bg-dark-950 px-6 text-center text-dark-50">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-gold-400/30 bg-gold-400/10 text-gold-400">
+          <Lock className="h-6 w-6" />
+        </div>
+        <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-gold-400">
+          Mockz Espace
+        </p>
+        <h1 className="mt-1 text-xl font-black tracking-tight text-dark-50">
+          Espace protégé
+        </h1>
+        <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-dark-400">
+          Saisissez le mot de passe communiqué avec le lien pour ouvrir « {view.name || 'votre espace'} ».
+        </p>
+        <form
+          className="mt-5 w-full max-w-xs space-y-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (verifySharePassword(passwordInput, options.passwordHash)) {
+              setUnlocked(true);
+              setPasswordError(null);
+              try {
+                sessionStorage.setItem(`mockz_share_unlocked_${shareId}`, '1');
+              } catch {
+                /* ignore */
+              }
+            } else {
+              setPasswordError('Mot de passe incorrect.');
+            }
+          }}
+        >
+          <input
+            type="password"
+            autoFocus
+            aria-label="Mot de passe"
+            value={passwordInput}
+            onChange={(e) => setPasswordInput(e.target.value)}
+            placeholder="Mot de passe"
+            className="w-full rounded-xl border border-dark-700/70 bg-dark-900 px-3 py-2.5 text-sm text-dark-50 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
+          />
+          {passwordError && (
+            <p role="alert" className="text-[11px] font-semibold text-red-300">
+              {passwordError}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-gold-400 text-xs font-bold text-dark-950 transition-colors hover:bg-gold-300"
+          >
+            Ouvrir l’espace
+          </button>
+        </form>
+      </div>
+    );
+  }
+  const canComment = !isPreview && roleCan(options.role, 'comment');
+  const canBat = !isPreview && roleCan(options.role, 'bat');
+  const canVote = !isPreview && roleCan(options.role, 'vote');
+  const canValidate = !isPreview && roleCan(options.role, 'validate');
+  const canCopy = !isPreview && roleCan(options.role, 'copy');
+  const watermarkText =
+    options.watermark?.trim() ||
+    (!isPreview && options.role === 'reader'
+      ? `${view.name || 'Mockz'}${view.clientName ? ` · ${view.clientName}` : ''}`
+      : '');
+  const validationState = validationSummary(validations);
+  const voteTally = tallyVotes(votes, variants);
+  const displayName = view.name || 'Mon espace';
 
   return (
     <div className="client-space relative h-full min-h-[100dvh] w-full overflow-hidden font-sans">
@@ -575,16 +827,16 @@ export function ClientSpaceApp() {
       <div className="absolute inset-0">
         <SpaceCanvas
           ref={canvasRef}
-          venue={snapshot.venue}
-          runs={snapshot.runs}
-          stands={snapshot.stands ?? []}
-          furniture={snapshot.furniture ?? []}
-          freePanels={snapshot.freePanels ?? []}
-          annexes={snapshot.annexes}
-          droneSettings={snapshot.droneSettings}
-          immersionSettings={snapshot.immersionSettings}
-          tour={snapshot.tour}
-          ambience={snapshot.ambience}
+          venue={view.venue}
+          runs={view.runs}
+          stands={view.stands ?? []}
+          furniture={view.furniture ?? []}
+          freePanels={view.freePanels ?? []}
+          annexes={view.annexes}
+          droneSettings={view.droneSettings}
+          immersionSettings={view.immersionSettings}
+          tour={view.tour}
+          ambience={view.ambience}
           assetData={assetData}
           showPanelNumbers={false}
           commentMode={commentMode && !isPreview}
@@ -619,8 +871,8 @@ export function ClientSpaceApp() {
               <h1 className="cs-title">{displayName}</h1>
               <p className="cs-sub">
                 {isPreview
-                  ? `Mockz Espace${snapshot.clientName ? ` · pour ${snapshot.clientName}` : ''} · visible par vous seulement`
-                  : `Mockz Espace${snapshot.clientName ? ` · pour ${snapshot.clientName}` : ''}${
+                  ? `Mockz Espace${view.clientName ? ` · pour ${view.clientName}` : ''} · visible par vous seulement`
+                  : `Mockz Espace${view.clientName ? ` · pour ${view.clientName}` : ''}${
                       publishedAt ? ` · ${formatDateTime(publishedAt)}` : ''
                     }${hasCurrentBat ? ' · BAT validé' : ''}`}
               </p>
@@ -650,33 +902,62 @@ export function ClientSpaceApp() {
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCommentMode(false);
-                    setDrawerOpen((v) => !v);
-                  }}
-                  title="Commentaires"
-                  aria-label={`Commenter, ${comments.length} commentaire${
-                    comments.length > 1 ? 's' : ''
-                  }`}
-                  className={`cs-pill cs-hide-sm${drawerOpen ? ' is-active' : ''}`}
-                >
-                  <MessageCircle aria-hidden="true" />
-                  Commenter
-                  {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
-                </button>
+                {canComment && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentMode(false);
+                      setDrawerOpen((v) => !v);
+                    }}
+                    title="Commentaires"
+                    aria-label={`Commenter, ${comments.length} commentaire${
+                      comments.length > 1 ? 's' : ''
+                    }`}
+                    className={`cs-pill cs-hide-sm${drawerOpen ? ' is-active' : ''}`}
+                  >
+                    <MessageCircle aria-hidden="true" />
+                    Commenter
+                    {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setBatOpen(true)}
-                  title="Bon à tirer"
-                  aria-label={hasCurrentBat ? 'BAT validé, voir le reçu' : 'Valider le bon à tirer'}
-                  className={`cs-pill cs-hide-sm${hasCurrentBat ? ' is-ok' : ''}`}
-                >
-                  <CheckCircle2 aria-hidden="true" />
-                  {hasCurrentBat ? 'BAT validé' : 'Valider le BAT'}
-                </button>
+                {canValidate && (
+                  <button
+                    type="button"
+                    onClick={() => setValidationsOpen(true)}
+                    title="Valider les étapes"
+                    aria-label={`Valider les étapes, ${validationState.done} sur ${validationState.total}`}
+                    className={`cs-pill cs-hide-sm${validationState.done === validationState.total ? ' is-ok' : ''}`}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                    Étapes {validationState.done}/{validationState.total}
+                  </button>
+                )}
+
+                {canBat && (
+                  <button
+                    type="button"
+                    onClick={() => setBatOpen(true)}
+                    title="Bon à tirer"
+                    aria-label={hasCurrentBat ? 'BAT validé, voir le reçu' : 'Valider le bon à tirer'}
+                    className={`cs-pill cs-hide-sm${hasCurrentBat ? ' is-ok' : ''}`}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                    {hasCurrentBat ? 'BAT validé' : 'Valider le BAT'}
+                  </button>
+                )}
+
+                {canCopy && (
+                  <button
+                    type="button"
+                    onClick={copyEditableProject}
+                    title="Télécharger la copie éditable du projet"
+                    className="cs-pill cs-hide-sm"
+                  >
+                    <Download aria-hidden="true" />
+                    Copie éditable
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -730,7 +1011,7 @@ export function ClientSpaceApp() {
             active={viewKind}
             activeSavedId={activeSavedId}
             onChange={handleSetView}
-            savedViews={snapshot.views}
+            savedViews={view.views}
             onApplySaved={handleApplySaved}
             labeled
           />
@@ -817,18 +1098,30 @@ export function ClientSpaceApp() {
           ) : (
             <>
               <div className="cs-dock-row">
-                <button
-                  type="button"
-                  className="cs-dock-btn"
-                  onClick={() => {
-                    setCommentMode(false);
-                    setDrawerOpen(true);
-                  }}
-                >
-                  <MessageCircle aria-hidden="true" />
-                  Commenter
-                  {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
-                </button>
+                {canComment && (
+                  <button
+                    type="button"
+                    className="cs-dock-btn"
+                    onClick={() => {
+                      setCommentMode(false);
+                      setDrawerOpen(true);
+                    }}
+                  >
+                    <MessageCircle aria-hidden="true" />
+                    Commenter
+                    {comments.length > 0 && <b className="cs-count">{comments.length}</b>}
+                  </button>
+                )}
+                {canValidate && (
+                  <button
+                    type="button"
+                    className="cs-dock-btn"
+                    onClick={() => setValidationsOpen(true)}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                    Étapes {validationState.done}/{validationState.total}
+                  </button>
+                )}
                 {hasTour && (
                   <button type="button" className="cs-dock-btn" onClick={startTour}>
                     <Play aria-hidden="true" />
@@ -836,14 +1129,16 @@ export function ClientSpaceApp() {
                   </button>
                 )}
               </div>
-              <button
-                type="button"
-                className={`cs-dock-main${hasCurrentBat ? ' is-ok' : ''}`}
-                onClick={() => setBatOpen(true)}
-              >
-                <CheckCircle2 aria-hidden="true" />
-                {hasCurrentBat ? 'BAT validé' : 'Valider le bon à tirer'}
-              </button>
+              {canBat && (
+                <button
+                  type="button"
+                  className={`cs-dock-main${hasCurrentBat ? ' is-ok' : ''}`}
+                  onClick={() => setBatOpen(true)}
+                >
+                  <CheckCircle2 aria-hidden="true" />
+                  {hasCurrentBat ? 'BAT validé' : 'Valider le bon à tirer'}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -862,13 +1157,13 @@ export function ClientSpaceApp() {
       )}
 
       {/* Drawer commentaires */}
-      {!isPreview && !tourState && (
+      {canComment && !tourState && (
         <SpaceCommentsDrawer
           open={drawerOpen && !draftComment}
           onClose={() => setDrawerOpen(false)}
           comments={comments}
-          runs={snapshot.runs}
-          canComment={!isPreview}
+          runs={view.runs}
+          canComment={canComment}
           picking={commentMode}
           busy={commentBusy}
           defaultAuthor={commentAuthor}
@@ -958,11 +1253,159 @@ export function ClientSpaceApp() {
         </div>
       )}
 
+      {/* Filigrane du lien client */}
+      {watermarkText && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[40] flex select-none items-center justify-center overflow-hidden"
+        >
+          <div className="flex w-[180%] flex-wrap items-center justify-center gap-x-16 gap-y-10 opacity-[0.13] -rotate-[24deg]">
+            {Array.from({ length: 28 }).map((_, i) => (
+              <span
+                key={i}
+                className="whitespace-nowrap text-[13px] font-black uppercase tracking-[0.2em] text-white"
+              >
+                {watermarkText}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Variantes A/B/C et vote */}
+      {variants.length > 0 && !tourState && !welcomeOpen && (
+        <div className="fixed bottom-[92px] left-1/2 z-[45] flex max-w-[94vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-dark-700/70 bg-dark-950/85 px-2 py-1.5 text-[10px] font-bold text-dark-100 shadow-xl backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveVariantId(null);
+              setDrawerOpen(false);
+              setDraftComment(null);
+              showToast('Version publiée affichée');
+            }}
+            className={`rounded-lg px-2 py-1.5 transition-colors ${
+              activeVariantId === null ? 'bg-gold-400 text-dark-950' : 'text-dark-300 hover:bg-dark-800'
+            }`}
+          >
+            Publiée
+          </button>
+          {variants.map((v, index) => (
+            <button
+              key={v.id}
+              type="button"
+              title={v.name}
+              onClick={() => {
+                setActiveVariantId(v.id);
+                setDrawerOpen(false);
+                setDraftComment(null);
+                showToast(`Variante ${variantLetter(index)} affichée`);
+              }}
+              className={`max-w-[130px] truncate rounded-lg px-2 py-1.5 transition-colors ${
+                activeVariantId === v.id
+                  ? 'bg-gold-400 text-dark-950'
+                  : 'text-dark-300 hover:bg-dark-800'
+              }`}
+            >
+              {variantLetter(index)} · {v.name}
+            </button>
+          ))}
+          {activeVariant && canVote && (
+            <button
+              type="button"
+              onClick={() => submitVote(activeVariant.id)}
+              className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1.5 text-gold-400 transition-colors hover:bg-gold-400/20"
+            >
+              Voter pour {variantLetter(variants.findIndex((v) => v.id === activeVariant.id))} (
+              {voteTally.find((x) => x.variantId === activeVariant.id)?.count ?? 0})
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Validation par étape */}
+      {canValidate && validationsOpen && (
+        <div
+          className="fixed inset-0 z-[56] flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Validation par étape"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setValidationsOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-3xl border border-dark-700/70 bg-dark-900 p-5 shadow-2xl shadow-black/60">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold-400">
+                  Validation par étape
+                </p>
+                <p className="mt-1 text-[12px] font-bold text-dark-50">
+                  {validationState.done} sur {validationState.total} étapes validées
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setValidationsOpen(false)}
+                className="h-8 rounded-lg border border-dark-800 px-2.5 text-[10px] font-semibold text-dark-400 transition-colors hover:border-dark-600 hover:text-dark-100"
+              >
+                Fermer
+              </button>
+            </div>
+            <label className="mt-4 block">
+              <span className="text-[11px] font-semibold text-dark-300">Votre nom</span>
+              <input
+                type="text"
+                value={commentAuthor}
+                maxLength={40}
+                onChange={(e) => setCommentAuthor(e.target.value)}
+                placeholder="Optionnel"
+                className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-100 outline-none placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
+              />
+            </label>
+            <ul className="mt-4 space-y-2">
+              {CLIENT_STEPS.map((step) => {
+                const done = validations.find((v) => v.step === step.id);
+                return (
+                  <li
+                    key={step.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-dark-800 bg-dark-950/60 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] font-bold text-dark-50">{step.label}</p>
+                      <p className="mt-0.5 text-[10px] text-dark-400">
+                        {done
+                          ? `Validée par ${done.author} · ${formatDateTime(done.validatedAt)}`
+                          : 'En attente de validation'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => validateStep(step.id)}
+                      className={`h-8 flex-shrink-0 rounded-lg px-2.5 text-[10px] font-bold transition-colors ${
+                        done
+                          ? 'border border-emerald-400/40 bg-emerald-400/10 text-emerald-300'
+                          : 'bg-gold-400 text-dark-950 hover:bg-gold-300'
+                      }`}
+                    >
+                      {done ? 'Validée' : 'Valider'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-3 text-[10px] leading-relaxed text-dark-400">
+              Chaque étape validée est enregistrée avec votre nom et l’heure, et reprise dans le
+              récapitulatif des retours.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* BAT */}
-      {!isPreview && (
+      {canBat && (
         <SpaceBatModal
           open={batOpen}
-          snapshot={snapshot}
+          snapshot={view}
           version={version}
           publishedAt={publishedAt}
           approval={bat}

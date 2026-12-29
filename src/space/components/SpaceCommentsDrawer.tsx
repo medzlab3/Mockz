@@ -163,6 +163,14 @@ export const SpaceCommentsDrawer: React.FC<SpaceCommentsDrawerProps> = ({
                     <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-dark-100">
                       {comment.text}
                     </p>
+                    {comment.capture && (
+                      <img
+                        src={comment.capture}
+                        alt="Capture de la vue au moment du commentaire"
+                        className="mt-2 h-24 w-auto max-w-full rounded-lg border border-dark-800 object-cover"
+                        loading="lazy"
+                      />
+                    )}
                     <p className="mt-1.5 text-[10px] text-dark-400">
                       {comment.author || 'Client'} · {formatDateTime(comment.createdAt)}
                     </p>

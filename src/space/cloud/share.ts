@@ -7,8 +7,12 @@ import {
   SpaceBatApproval,
   SpaceComment,
   SpaceShare,
-  SpaceSnapshot
+  SpaceSnapshot,
+  SpaceValidation,
+  SpaceVariantSnapshot,
+  SpaceVote
 } from '../types';
+import { sanitizeShareOptions } from '../shareLink';
 import { fsGetDoc, fsPatchDoc } from './firestoreRest';
 import { referencedAssetIds } from './snapshot';
 
@@ -28,7 +32,15 @@ export async function loadShare(shareId: string): Promise<SpaceShare | null> {
     comments: Array.isArray(doc.comments)
       ? (doc.comments as SpaceComment[]).filter(Boolean)
       : [],
-    batApproval: (doc.batApproval ?? null) as SpaceBatApproval | null
+    batApproval: (doc.batApproval ?? null) as SpaceBatApproval | null,
+    options: sanitizeShareOptions(doc.options),
+    variants: Array.isArray(doc.variants)
+      ? (doc.variants as SpaceVariantSnapshot[]).filter((v) => v && v.snapshot && v.id)
+      : [],
+    votes: Array.isArray(doc.votes) ? (doc.votes as SpaceVote[]).filter(Boolean) : [],
+    validations: Array.isArray(doc.validations)
+      ? (doc.validations as SpaceValidation[]).filter(Boolean)
+      : []
   };
 }
 
@@ -37,6 +49,20 @@ export async function updateShareComments(
   comments: SpaceComment[]
 ): Promise<void> {
   await fsPatchDoc(`spaceShares/${shareId}`, { comments }, ['comments']);
+}
+
+export async function updateShareVotes(
+  shareId: string,
+  votes: SpaceVote[]
+): Promise<void> {
+  await fsPatchDoc(`spaceShares/${shareId}`, { votes }, ['votes']);
+}
+
+export async function updateShareValidations(
+  shareId: string,
+  validations: SpaceValidation[]
+): Promise<void> {
+  await fsPatchDoc(`spaceShares/${shareId}`, { validations }, ['validations']);
 }
 
 export async function updateShareBAT(
