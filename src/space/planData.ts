@@ -41,6 +41,36 @@ export function safetyKindMeta(kind: SafetyKind) {
   return SAFETY_KINDS.find((s) => s.kind === kind) ?? SAFETY_KINDS[0];
 }
 
+/** Aimante les bords d'une zone sur les murs / le centre de la pièce (bord à bord). */
+export function snapZoneToRoom(
+  zone: { width: number; depth: number },
+  room: { minX: number; maxX: number; minZ: number; maxZ: number },
+  x: number,
+  z: number,
+  threshold = 0.14
+): { x: number; z: number } {
+  const cx = (room.minX + room.maxX) / 2;
+  const cz = (room.minZ + room.maxZ) / 2;
+  let nx = x;
+  let nz = z;
+  const xs: Array<[number, number]> = [
+    [room.minX + zone.width / 2, Math.abs(x - (room.minX + zone.width / 2))],
+    [room.maxX - zone.width / 2, Math.abs(x - (room.maxX - zone.width / 2))],
+    [cx, Math.abs(x - cx)]
+  ];
+  for (const [cand, d] of xs) if (d < threshold) nx = cand;
+  const zs: Array<[number, number]> = [
+    [room.minZ + zone.depth / 2, Math.abs(z - (room.minZ + zone.depth / 2))],
+    [room.maxZ - zone.depth / 2, Math.abs(z - (room.maxZ - zone.depth / 2))],
+    [cz, Math.abs(z - cz)]
+  ];
+  for (const [cand, d] of zs) if (d < threshold) nz = cand;
+  return {
+    x: Math.round(Math.max(room.minX + zone.width / 2, Math.min(room.maxX - zone.width / 2, nx)) * 100) / 100,
+    z: Math.round(Math.max(room.minZ + zone.depth / 2, Math.min(room.maxZ - zone.depth / 2, nz)) * 100) / 100
+  };
+}
+
 export function zoneArea(zone: Pick<SpaceZone, 'width' | 'depth'>): number {
   return Math.max(0, zone.width) * Math.max(0, zone.depth);
 }

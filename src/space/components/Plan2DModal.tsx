@@ -60,7 +60,8 @@ import {
   ZONE_PRESETS,
   createSafetyMarker,
   createZone,
-  safetyKindMeta
+  safetyKindMeta,
+  snapZoneToRoom
 } from '../planData';
 import {
   capacityForArea,
@@ -79,7 +80,9 @@ import {
   saveRepeatPrefs,
   selectionCenter
 } from '../repeat';
-import { calibrateBackground, createPlanBackground, fitBackgroundToBounds } from '../planBackground';
+import { calibrateBackgroundAligned, createPlanBackground, fitBackgroundToBounds } from '../planBackground';
+import { clearPlanBackgroundImage, loadPlanBackgroundImage, savePlanBackgroundImage } from '../planBgStore';
+import { sanitizeBrand } from '../brand';
 import { alignBoxesX, alignBoxesZ, distributeBoxes, type AlignBox, type AlignMode } from '../align';
 import {
   downloadBytes,
@@ -271,6 +274,22 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const safetyRef = useRef<SafetyMarker[]>(project.safety ?? []);
   const [background, setBackground] = useState<PlanBackground | null>(project.planBackground ?? null);
   const bgRef = useRef<PlanBackground | null>(project.planBackground ?? null);
+
+  // Fond de plan stocké hors brouillon : hydrate l'image depuis la clé locale du projet.
+  useEffect(() => {
+    const cur = bgRef.current;
+    if (!cur || cur.dataUrl || !project.id) return;
+    let cancelled = false;
+    void loadPlanBackgroundImage(project.id).then((url) => {
+      if (cancelled || !url) return;
+      const next = { ...(bgRef.current ?? cur), dataUrl: url };
+      bgRef.current = next;
+      setBackground(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id]);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [selectedSafetyId, setSelectedSafetyId] = useState<string | null>(null);
   const zoneDragRef = useRef<{ pointerId: number; id: string; offX: number; offZ: number } | null>(null);
@@ -416,7 +435,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       annexes: annexRef.current,
       zones: zonesRef.current,
       safety: safetyRef.current,
-      planBackground: bgRef.current,
+      planBackground: bgRef.current ? { ...bgRef.current, dataUrl: '' } : null,
       standingRatio
     }));
   }, [mutateProject, standingRatio]);
@@ -730,18 +749,22 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   };
 
   /** Garde une zone entière dans la pièce principale (centre si elle est plus large). */
-  const clampZoneToRoom = (zone: Pick<SpaceZone, 'width' | 'depth'>, x: number, z: number) => {
+  const clampZoneToRoom = (
+    zone: Pick<SpaceZone, 'width' | 'depth'>,
+    x: number,
+    z: number
+  ) => {
     const roomW = mainBounds.maxX - mainBounds.minX;
     const roomD = mainBounds.maxZ - mainBounds.minZ;
-    const nx =
-      zone.width >= roomW
-        ? mainCx
-        : clamp(x, mainBounds.minX + zone.width / 2, mainBounds.maxX - zone.width / 2);
-    const nz =
-      zone.depth >= roomD
-        ? mainCz
-        : clamp(z, mainBounds.minZ + zone.depth / 2, mainBounds.maxZ - zone.depth / 2);
-    return { x: nx, z: nz };
+    const loX = mainBounds.minX + zone.width / 2;
+    const hiX = mainBounds.maxX - zone.width / 2;
+    const loZ = mainBounds.minZ + zone.depth / 2;
+    const hiZ = mainBounds.maxZ - zone.depth / 2;
+    const baseX = zone.width >= roomW ? mainCx : clamp(x, loX, hiX);
+    const baseZ = zone.depth >= roomD ? mainCz : clamp(z, loZ, hiZ);
+    return magnet
+      ? snapZoneToRoom(zone, mainBounds, baseX, baseZ)
+      : { x: Math.round(baseX * 100) / 100, z: Math.round(baseZ * 100) / 100 };
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -1215,6 +1238,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
         { x: mainCx, z: mainCz }
       );
       replaceBg(created);
+      if (project.id) savePlanBackgroundImage(project.id, created.dataUrl);
       setCalibActive(false);
       setCalibPoints([]);
       commit();
@@ -1226,6 +1250,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
 
   const removeBg = () => {
     replaceBg(null);
+    if (project.id) clearPlanBackgroundImage(project.id);
     setCalibActive(false);
     setCalibPoints([]);
     commit();
@@ -1269,7 +1294,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
       setNotice('Entrez la distance réelle entre A et B, en mètres.');
       return;
     }
-    const res = calibrateBackground(cur, calibPoints[0], calibPoints[1], real);
+    const res = calibrateBackgroundAligned(cur, calibPoints[0], calibPoints[1], real);
     if (!res) {
       setNotice('Calage impossible : distance invalide ou points confondus.');
       return;
@@ -1509,6 +1534,23 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     } catch {
       setNotice('Export de la fiche sécurité impossible.');
     }
+  };
+
+  const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const url = String(fr.result || '');
+      if (!url) return;
+      mutateProject((prev) => ({
+        ...prev,
+        brand: { ...sanitizeBrand(prev.brand), logoDataUrl: url }
+      }));
+      setNotice('Logo du cartouche enregistré.');
+    };
+    fr.readAsDataURL(file);
   };
 
   const buildExportProject = (): SpaceProject => ({
@@ -2430,6 +2472,37 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
     );
   };
 
+  const beginWaypointDrag = (e: React.PointerEvent, wpId: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return;
+      moved = true;
+      const p = toWorld(ev as unknown as React.PointerEvent);
+      const bx = clamp(p.x, mainBounds.minX + 0.2, mainBounds.maxX - 0.2);
+      const bz = clamp(p.z, mainBounds.minZ + 0.2, mainBounds.maxZ - 0.2);
+      mutateProject((prev) => ({
+        ...prev,
+        tour: {
+          ...(prev.tour ?? { eyeHeight: 1.6, speed: 0.6, waypoints: [] }),
+          waypoints: (prev.tour?.waypoints ?? []).map((w) =>
+            w.id === wpId ? { ...w, x: round2(bx), z: round2(bz) } : w
+          )
+        }
+      }));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (moved) setNotice('Étape déplacée.');
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const renderFlow = () => {
     const wps = project.tour?.waypoints ?? [];
     if (!showFlow || wps.length === 0) return null;
@@ -2478,7 +2551,11 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
         {wps.map((wp, i) => {
           const [cx, cy] = geom.map(wp.x, wp.z);
           return (
-            <g key={wp.id}>
+            <g
+              key={wp.id}
+              onPointerDown={(e) => beginWaypointDrag(e, wp.id)}
+              style={{ cursor: 'grab' }}
+            >
               <circle cx={cx} cy={cy} r={10} fill="#1c150e" stroke="#ffc300" strokeWidth={1.8} />
               <text
                 x={cx}
@@ -3759,6 +3836,20 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                         <span className="p2d-zone-name">{z.name}</span>
                         <span className="p2d-zone-area">{fmtM2(z.width * z.depth)}</span>
                       </button>
+                      <button
+                        type="button"
+                        className="p2d-chip"
+                        title="Pivoter la zone de 90°"
+                        aria-label={`Pivoter ${z.name}`}
+                        onClick={() => {
+                          updateZone(z.id, {
+                            rotation: (((z.rotation ?? 0) + Math.PI / 2) % (Math.PI * 2))
+                          });
+                          commit();
+                        }}
+                      >
+                        ↻
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -4186,6 +4277,30 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
                 PDF paysage prêt à imprimer (cartouche, échelle graphique, légende, cotes) ; SVG
                 vectoriel pour la mise en page ; DXF pour la CAO (millimètres réels, calques).
               </p>
+              {background && (
+                <label className="p2d-field">
+                  <span>
+                    <input
+                      type="checkbox"
+                      checked={background.includeInExport === true}
+                      onChange={(e) => updateBg({ includeInExport: e.target.checked })}
+                    />{' '}
+                    Inclure le fond de plan dans l’export
+                  </span>
+                </label>
+              )}
+              <label className="p2d-field">
+                <span>Logo client au cartouche</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoFile}
+                  aria-label="Logo client au cartouche"
+                />
+              </label>
+              {project.brand?.logoDataUrl && (
+                <p className="p2d-help">Logo client enregistré : il figure dans le cartouche exporté.</p>
+              )}
               <div className="p2d-export-row">
                 <button
                   type="button"

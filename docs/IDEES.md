@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 9 complétée (9.3b aimant aux objets et 9.5b déplacement groupé dans le Plan 2D) et phase 10 largement livrée (mini-palette d’ajout, cotes entre deux éléments et unités m/cm/ft, sécurité avec ratio debout 0,5–2 m²/personne et fiche CSV, flux — ajout / retrait d’étapes et alerte de traversée —, répétition de la sélection en grille N × M mémorisée et bornée, fond de plan PDF, export PNG et note d’échelle exacte, menu Affichage mobile, voisins proches pour les perf). Restent notés : 10.2 zones en 3D, 10.4 enseigne Sortie 3D, 10.5b glisser des étapes au plan, 10.7b rotation automatique A→B et inclusion du fond dans l’export, 10.8b couleurs réelles et logo au cartouche.
+Dernière mise à jour : phase 10 complétée sauf deux points notés (10.2b marquage des zones en 3D, 10.4b enseigne Sortie 3D) : rotation et aimant de bord des zones, glisser des étapes du flux au plan, calage du fond de plan avec rotation automatique A→B, stockage du fond hors brouillon, inclusion optionnelle du fond dans l’export, couleurs réelles des éléments sur la planche et logo client au cartouche. Phase 11 (modèles, marque, visuels, calques, duplication) reste à lancer.
 
 ---
 
@@ -102,17 +102,16 @@ Dernière mise à jour : phase 9 complétée (9.3b aimant aux objets et 9.5b dé
 
 ### Phase 10 : Plan 2D, cotes et sécurité (suite)
 - [x] 10.1 **Mini-palette d’ajout dans le Plan 2D** : section « Ajout rapide » (liste des éléments + « Ajouter au centre ») sans quitter le Plan 2D.
-- [ ] 10.2 **Zones** : marquage au sol en 3D, rotation des zones, aimant de zone bord à bord, zones importables d’un modèle.
+- [x] 10.2 **Zones (partiel)** : rotation des zones (bouton ↻ et rendu SVG/planche), aimant de bord sur les murs et le centre (`snapZoneToRoom`), zones déjà importables d’un modèle (extractTemplate / instantiateTemplate).
+- [ ] 10.2b **Zones en 3D** : marquage au sol coloré des zones dans la scène 3D.
 - [x] 10.3 **Cotes** : cote entre deux éléments sélectionnés (écart, entraxe, diagonale) et unité m / cm / ft mémorisée (`src/space/planDimensions.ts`) — 2 tests.
 - [x] 10.4 **Sécurité (partiel)** : ratio m²/personne réglable de 0,5 à 2 (recalcul de la capacité partout via `computePlanMetrics`), capacité debout / assises affichée, export de la fiche sécurité en CSV (`safetySheetCsv`) — 2 tests.
 - [ ] 10.4b **Enseigne « Sortie » 3D** au-dessus des issues repérées.
 - [x] 10.5 **Flux (partiel)** : ajout d’une étape au centre et retrait d’une étape dans le Plan 2D, alerte quand un segment traverse un meuble ou un panneau libre (`src/space/planFlow.ts`) — 2 tests.
-- [ ] 10.5b **Glisser** directement les étapes sur le plan.
+- [x] 10.5b **Glisser les étapes** directement sur le plan (poignée d’étape déplaçable, position bornée à l’enceinte, `Étape déplacée`).
 - [x] 10.6 **Répétition** : grille N × M depuis la sélection (bords bornés à l’enceinte, copies hors enceinte écartées), derniers réglages mémorisés (`repeatGrid`, `repeatWithinBounds`, préférences) — 2 tests.
-- [x] 10.7 **Fond de plan (partiel)** : import PDF (première page rendue en image via pdfjs-dist, input accepte image ou PDF) et helper de rotation A→B à l’horizontale (`src/space/planPdf.ts`) — 1 test.
-- [ ] 10.7b **Calage** : appliquer la rotation automatique A→B au calage, stocker le fond hors brouillon et l’inclure en option dans l’export.
-- [x] 10.8 **Export du plan (partiel)** : export PNG de la planche (`svgToPngBlob`, bouton PNG) et note « échelle exacte à 100 % » (A3 paysage 420 × 297 mm).
-- [ ] 10.8b **Export** : couleurs réelles des éléments sur la planche et logo client dans le cartouche.
+- [x] 10.7 **Fond de plan** : import PDF (première page rendue via pdfjs-dist), calage avec rotation automatique A→B à l’horizontale (`calibrateBackgroundAligned`), image stockée hors brouillon (clé locale par projet, le brouillon et la synchro ne portent plus l’image), inclusion optionnelle du fond dans l’export (case à cocher, image dans le SVG/PNG/PDF) — 2 tests.
+- [x] 10.8 **Export du plan** : export PNG (`svgToPngBlob`), note « échelle exacte à 100 % » (A3 paysage 420 × 297 mm), couleurs réelles des éléments sur la planche (`planColor`) et logo client au cartouche (image chargée dans l’export, stockée dans `brand.logoDataUrl`).
 - [x] 10.9 **Plan 2D mobile** : Cotes / Flux / Zones regroupés dans un menu « Affichage » sous 640 px (CSS dédié).
 - [x] 10.10 **Performances** : seuls les obstacles proches (rayon 3 m) sont pris en compte pendant les glissés (`nearbyObstacles`) — 1 test.
 

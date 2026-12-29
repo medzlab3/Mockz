@@ -1,3 +1,4 @@
+import { rotationForCalibration } from './planPdf';
 import type { PlanBackground } from './types';
 
 export interface Bounds2D {
@@ -87,4 +88,29 @@ export function createPlanBackground(
     opacity: BG_OPACITY_DEFAULT,
     visible: true
   };
+}
+
+/**
+ * Calage avec rotation automatique : le segment A→B cliqué est rendu
+ * horizontal, puis l'image est mise à l'échelle de `realMeters`.
+ */
+export function calibrateBackgroundAligned(
+  bg: PlanBackground,
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+  realMeters: number
+): { bg: PlanBackground; ratio: number } | null {
+  const delta = rotationForCalibration(a, b);
+  const rot = bg.rotation + delta;
+  const c = Math.cos(delta);
+  const s = Math.sin(delta);
+  const dx = bg.x - a.x;
+  const dz = bg.z - a.z;
+  const rotated = {
+    ...bg,
+    x: round2(a.x + dx * c - dz * s),
+    z: round2(a.z + dx * s + dz * c),
+    rotation: rot
+  };
+  return calibrateBackground(rotated, a, b, realMeters);
 }

@@ -651,6 +651,8 @@ export interface SpaceZone {
   z: number;
   width: number;
   depth: number;
+  /** Rotation de la zone autour de son centre (radians). */
+  rotation?: number;
 }
 
 export type SafetyKind = 'extinguisher' | 'firstaid' | 'exit';
@@ -669,6 +671,8 @@ export interface BrandPalette {
   colors: [string, string, string, string];
   /** Teinte automatiquement les éléments ajoutés (mobilier, déco, scène…). */
   applyToNew: boolean;
+  /** Logo client (data URL) imprimé dans le cartouche du plan exporté. */
+  logoDataUrl?: string | null;
 }
 
 /** État d'un calque : visible dans la scène et le plan, ou verrouillé. */
@@ -695,6 +699,8 @@ export interface PlanBackground {
   /** Opacité de 0,05 à 1. */
   opacity: number;
   visible: boolean;
+  /** Inclure le fond de plan dans l'export (PDF / SVG / PNG). */
+  includeInExport?: boolean;
 }
 
 // ── Valeurs par défaut ──────────────────────────────────────

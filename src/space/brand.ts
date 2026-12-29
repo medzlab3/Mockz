@@ -11,6 +11,7 @@ export const DEFAULT_BRAND: BrandPalette = {
 
 /** Contrôle et borne une charte de marque relue d'un projet enregistré. */
 export function sanitizeBrand(raw: unknown): BrandPalette {
+  // logoDataUrl conservé ci-dessous s'il est présent
   const out: BrandPalette = { colors: [...DEFAULT_BRAND.colors] as BrandPalette['colors'], applyToNew: false };
   if (!raw || typeof raw !== 'object') return out;
   const b = raw as { colors?: unknown; applyToNew?: unknown };

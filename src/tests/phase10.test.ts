@@ -27,6 +27,8 @@ import {
 } from '../space/planSafety';
 import { isPdfFile, rotationForCalibration } from '../space/planPdf';
 import { nearbyObstacles } from '../space/snap';
+import { snapZoneToRoom } from '../space/planData';
+import { calibrateBackgroundAligned } from '../space/planBackground';
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -147,6 +149,39 @@ describe('sécurité : ratio et fiche exportable (10.4)', () => {
     expect(csv).toContain('"Issues de secours";"warn";"Une issue à vérifier"');
     expect(csv).toContain('"Ratio debout (m²/personne)";"1.2"');
     expect(csv).toContain('réglementation locale');
+  });
+});
+
+describe('zones (10.2) et calage aligné (10.7b)', () => {
+  it('aimante les bords d’une zone sur les murs et le centre', () => {
+    const room = { minX: -5, maxX: 5, minZ: -4, maxZ: 4 };
+    const zone = { width: 2, depth: 2 };
+    expect(snapZoneToRoom(zone, room, -3.92, 0.05)).toEqual({ x: -4, z: 0 });
+    expect(snapZoneToRoom(zone, room, 4.06, -3.9)).toEqual({ x: 4, z: -3 });
+    expect(snapZoneToRoom(zone, room, 3.92, 1.6)).toEqual({ x: 4, z: 1.6 });
+    expect(snapZoneToRoom(zone, room, -1.05, 1.6)).toEqual({ x: -1.05, z: 1.6 });
+    expect(snapZoneToRoom(zone, room, 2, 1.5)).toEqual({ x: 2, z: 1.5 });
+  });
+
+  it('cale le fond de plan avec rotation automatique A→B horizontale', () => {
+    const bg = {
+      dataUrl: 'data:image/png;base64,AA',
+      x: 0,
+      z: 0,
+      width: 4,
+      height: 4,
+      rotation: 0,
+      opacity: 0.5,
+      visible: true
+    };
+    const aligned = calibrateBackgroundAligned(bg, { x: 0, z: 0 }, { x: 0, z: 3 }, 3);
+    expect(aligned).not.toBeNull();
+    expect(aligned?.bg.rotation).toBeCloseTo(-Math.PI / 2);
+    expect(aligned?.ratio).toBeCloseTo(1);
+    const flat = calibrateBackgroundAligned(bg, { x: 0, z: 0 }, { x: 4, z: 0 }, 8);
+    expect(flat?.bg.rotation).toBe(0);
+    expect(flat?.ratio).toBeCloseTo(2);
+    expect(flat?.bg.width).toBeCloseTo(8);
   });
 });
 

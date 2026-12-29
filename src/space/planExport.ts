@@ -1,4 +1,5 @@
-import type { SpaceProject } from './types';
+import type {
+  FurnitureItem, SpaceProject } from './types';
 import {
   getDoorPlacement,
   getDoorWorld,
@@ -84,6 +85,18 @@ export interface PlanSheet {
   scaleLabel: string;
   legend: Array<{ label: string; count: number }>;
   zoneLegend: Array<{ name: string; area: number; color: string }>;
+  /** Fond de plan inclus dans l'export (coordonnées papier en mm). */
+  background?: {
+    dataUrl: string;
+    cx: number;
+    cy: number;
+    w: number;
+    h: number;
+    rotDeg: number;
+    opacity: number;
+  } | null;
+  /** Logo client (data URL) pour le cartouche. */
+  logoDataUrl?: string | null;
 }
 
 const PAPER = '#ffffff';
@@ -210,6 +223,10 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
     y: scy + (z - ccz) * mmPerM
   });
 
+  const planColor = (it: FurnitureItem, fallback: string) => {
+    const c = (it as { color?: string }).color;
+    return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : fallback;
+  };
   const prims: SheetPrim[] = [];
   const ctx: Ctx = { rv, map, mmPerM, prims, push: (p) => prims.push(p) };
 
@@ -252,7 +269,7 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
 
   // Zones nommées, au-dessus du sol et sous le mobilier.
   for (const zone of zones) {
-    polyPrim(ctx, rectCorners(zone.x, zone.z, zone.width, zone.depth, 0), {
+    polyPrim(ctx, rectCorners(zone.x, zone.z, zone.width, zone.depth, zone.rotation ?? 0), {
       closed: true,
       fill: zone.color,
       fillOpacity: 0.22,
@@ -414,7 +431,7 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
         kind: 'circle',
         c: map(item.x, item.z),
         r: r * mmPerM,
-        fill: isRoundCarpet ? '#d9c9a8' : FURN_FILL,
+        fill: isRoundCarpet ? '#d9c9a8' : planColor(item, FURN_FILL),
         stroke: FURN_STROKE,
         width: 0.3,
         layer: 'FURNITURE'
@@ -424,7 +441,7 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
         const a = (i / 20) * Math.PI * 2;
         return { x: item.x + Math.cos(a) * (w / 2), z: item.z + Math.sin(a) * (d / 2) };
       });
-      polyPrim(ctx, pts, { closed: true, fill: FURN_FILL, stroke: FURN_STROKE, width: 0.3, layer: 'FURNITURE' });
+      polyPrim(ctx, pts, { closed: true, fill: planColor(item, FURN_FILL), stroke: FURN_STROKE, width: 0.3, layer: 'FURNITURE' });
     } else if (isFigure) {
       ctx.push({
         kind: 'circle',
@@ -438,7 +455,7 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
     } else {
       polyPrim(ctx, rectCorners(item.x, item.z, w, d, item.rotation), {
         closed: true,
-        fill: FURN_FILL,
+        fill: planColor(item, FURN_FILL),
         stroke: FURN_STROKE,
         width: 0.3,
         layer: 'FURNITURE'
@@ -703,6 +720,22 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
   });
   textPrim(ctx, { x: 408, y: 291 }, `Mockz · ${formatDateFr(now)}`, 1.9, { anchor: 'end', fill: MUTED, layer: 'SHEET' });
 
+  const bgIncluded =
+    project.planBackground && project.planBackground.includeInExport && project.planBackground.dataUrl
+      ? (() => {
+          const bg = project.planBackground!;
+          const c = map(bg.x, bg.z);
+          return {
+            dataUrl: bg.dataUrl,
+            cx: c.x,
+            cy: c.y,
+            w: bg.width * mmPerM,
+            h: bg.height * mmPerM,
+            rotDeg: (bg.rotation * 180) / Math.PI,
+            opacity: bg.opacity
+          };
+        })()
+      : null;
   return {
     width: SHEET_W,
     height: SHEET_H,
@@ -712,7 +745,9 @@ export function buildPlanSheet(project: SpaceProject, opts?: { now?: Date }): Pl
     title: project.name || 'Projet',
     scaleLabel: `1:${scaleDenom}`,
     legend: sortedKinds.map(([label, count]) => ({ label, count })),
-    zoneLegend: zones.map((z) => ({ name: z.name, area: z.width * z.depth, color: z.color }))
+    zoneLegend: zones.map((z) => ({ name: z.name, area: z.width * z.depth, color: z.color })),
+    background: bgIncluded,
+    logoDataUrl: project.brand?.logoDataUrl ?? null
   };
 }
 
@@ -789,9 +824,20 @@ export function sheetToSvg(sheet: PlanSheet): string {
   const planPrims = sheet.prims.filter((p) => !SHEET_LAYERS.has(p.layer));
   const sidePrims = sheet.prims.filter((p) => SHEET_LAYERS.has(p.layer));
   parts.push('<g clip-path="url(#plan-clip)">');
+  if (sheet.background) {
+    const b = sheet.background;
+    parts.push(
+      `<image href="${b.dataUrl}" x="${num(-b.w / 2)}" y="${num(-b.h / 2)}" width="${num(b.w)}" height="${num(b.h)}" opacity="${num(b.opacity)}" transform="translate(${num(b.cx)} ${num(b.cy)}) rotate(${num(b.rotDeg)})" preserveAspectRatio="none"/>`
+    );
+  }
   planPrims.forEach(renderPrim);
   parts.push('</g>');
   sidePrims.forEach(renderPrim);
+  if (sheet.logoDataUrl) {
+    parts.push(
+      `<image href="${sheet.logoDataUrl}" x="376" y="4" width="32" height="12" preserveAspectRatio="xMidYMid meet"/>`
+    );
+  }
   parts.push('</g>');
   parts.push('</svg>');
   return parts.join('\n');
