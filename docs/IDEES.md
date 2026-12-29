@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 8 terminée (offre gratuite finement limitée — 3 projets, exports image Full HD avec filigrane discret, vidéo 1080p —, déblocage Pro ou par pack via code d’activation vérifié hors ligne, six packs de contenus à l’achat, tableau de bord des liens clients avec visites, dernière ouverture et temps passé ; correction de la silhouette allégée des figurants en LOD, qui était 40 fois trop grande).
+Dernière mise à jour : phase 9 terminée (palette enrichie et contextuelle, alignement sur le dernier sélectionné et répartition à air égal, aimant aux objets avec repère au sol, bibliothèque — ajout du même type, récents purgeables, favoris réordonnables, suggestions cliquables —, groupes nommés / verrouillables / dissolubles, sélection par rectangle avec Alt et coins, fantôme de glisser et dépôt recentré). Mise en vente désactivée pour l’instant : `BILLING_ENABLED = false` dans `src/utils/plan.ts`, tout est ouvert et l’entrée « Offre et packs » est masquée. Reste noté : 9.3b (aimant partagé dans le Plan 2D) et 9.5b (déplacement d’un groupe en 2D).
 
 ---
 
@@ -89,14 +89,16 @@ Dernière mise à jour : phase 8 terminée (offre gratuite finement limitée —
 - [x] 8.3 **Tableau de bord des liens clients** : chaque ouverture d’un lien publié crée une visite (date, appareil, durée cumulée tenue à jour toutes les 15 s et à la fermeture) enregistrée dans le partage ; résumé des visites dans les retours de la modale Partager ; modale « Liens clients » du tableau de bord listant les liens publiés avec visites, dernière ouverture, temps total et moyen, commentaires et état du BAT (`src/space/shareStats.ts`, `ClientLinksModal`, `updateShareVisits`) — 3 tests `shareStats.test.ts`.
 - [x] 8.4 **Correction LOD** : la silhouette allégée des figurants mesurait 36 à 42 fois la taille humaine (cylindres `h * 36` au lieu de `h * 0.36`) ; échelle rétablie et hauteur bornée par test.
 
-### Phase 9 : finitions de la palette, de la bibliothèque et de l'alignement (idées notées en cours de route)
-- [ ] 9.1 **Palette** : commandes contextuelles « Tout désélectionner », « Étape suivante / précédente », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F) ; garder la palette ouverte avec Maj + Entrée ; récents en tête ; compteur de résultats dans le champ ; surlignage du terme trouvé.
-- [ ] 9.2 **Alignement** : option « Aligner sur le dernier sélectionné » (objet de référence) ; répartition avec intervalles d'air égaux (bords) en plus des centres ; toast de confirmation ; barre compacte sur mobile.
-- [ ] 9.3 **Aimant** : repère visuel discret au sol quand l'accrochage agit ; accrochage aux bords des autres objets (aligner deux meubles) ; aimant partagé avec le Plan 2D.
-- [ ] 9.4 **Bibliothèque** : « Derniers ajouts » en tête ; bouton « ajouter un autre du même type » sur la carte de sélection ; bouton « effacer » et suggestion cliquable dans l'état vide ; réordonner les favoris, purger un récent, favoris par famille.
-- [ ] 9.5 **Groupes** : nommer un groupe (étiquette visible), le déplacer en 2D, le supprimer en gardant ses éléments ; verrouiller un groupe nommé.
-- [ ] 9.6 **Sélection par rectangle** : soustraction avec Alt ; prendre en compte les éléments dont le centre est hors rectangle mais la surface dedans.
-- [ ] 9.7 **Glisser-déposer** : aperçu fantôme sous le curseur pendant le glissé ; dépôt hors enceinte recentré proprement.
+### Phase 9 : finitions de la palette, de la bibliothèque et de l'alignement
+- [x] 9.1 **Palette** : commandes contextuelles « Tout désélectionner », « Retirer la sélection » (Suppr), « Cadrer la sélection » (F), « Étape suivante / précédente » ; Maj + Entrée exécute sans fermer la palette ; commandes récentes en tête (six mémorisées) ; compteur de résultats dans le champ ; surlignage des termes trouvés, insensible à la casse et aux accents (`src/space/palette.ts`, `CommandPalette`, commandes de `SpaceStudio`) — 2 tests.
+- [x] 9.2 **Alignement** : bouton de référence « Ensemble / Dernier sélectionné » ; répartition au choix « Centres / Air égal (bords) » ; message de confirmation en `role=status` ; barre compacte conservée en grille (`src/space/align.ts`, `ElementsPanel`) — 2 tests.
+- [x] 9.3 **Aimant** : accrochage aux centres, bords et contacts des autres objets (`snapToNeighbors`), combinaison avec la grille / les murs, et repère visuel fin au sol pendant le glissé (traits projetés à l’écran, `.mz-snap-guide`) — 2 tests.
+- [ ] 9.3b **Aimant dans le Plan 2D** : partager le même accrochage aux objets que la scène 3D.
+- [x] 9.4 **Bibliothèque** : « Ajouter un autre {élément} » sur la sélection ; récents en tête avec bouton « Effacer » et croix par récent ; suggestions cliquables dans l’état vide ; famille Favoris triée selon l’ordre des favoris, avec flèches ↑ ↓ pour les réordonner (`src/space/libraryOrder.ts`) — 2 tests.
+- [x] 9.5 **Groupes** : nom de groupe éditable (stocké dans `project.groupMeta`), verrouillage (déplacement et retrait bloqués), dissolution qui conserve les éléments en place ; nom et verrou testés (`src/space/groups.ts`) — 2 tests.
+- [ ] 9.5b **Déplacement d’un groupe en 2D** : poignée de déplacement groupée dans le Plan 2D.
+- [x] 9.6 **Sélection par rectangle** : soustraction avec Alt, et prise en compte des éléments dont un coin de l’emprise entre dans le rectangle même si le centre reste dehors (`src/space/marquee.ts`, `SpaceCanvas`, `SpaceStudio`) — 2 tests.
+- [x] 9.7 **Glisser-déposer** : fantôme sous le curseur pendant le glissé depuis la bibliothèque ; dépôt hors enceinte ramené proprement à l’intérieur (`clampToVenue`), cercle compris — 2 tests.
 
 ### Phase 10 : Plan 2D, cotes et sécurité (suite)
 - [ ] 10.1 **Mini-palette d'ajout dans le Plan 2D** (le glisser depuis la bibliothèque est impossible en plein écran).

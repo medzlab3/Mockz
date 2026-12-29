@@ -612,6 +612,8 @@ export interface SpaceProject {
   views: SavedView[];
   ambience: Ambience;
   assets: AssetMeta[];
+  /** Nom et verrouillage des groupes d'éléments (clé = groupId). */
+  groupMeta?: Record<string, { name?: string; locked?: boolean }>;
   furniture: FurnitureItem[];
   freePanels: FreePanelItem[];
   /** Zones nommées du plan 2D (accueil, bar, scène, réserve…). */

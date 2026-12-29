@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { normalizeSearch } from '../furnitureSearch';
+import {
+  highlightParts,
+  orderCommandsWithRecents,
+  pushRecentCommand,
+  readRecentCommands,
+  resultCountLabel
+} from '../palette';
 
 export interface Command {
   id: string;
@@ -21,6 +28,7 @@ interface CommandPaletteProps {
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, onClose }) => {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [recents, setRecents] = useState<string[]>(() => readRecentCommands());
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +42,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
 
   const filtered = useMemo(() => {
     const tokens = normalizeSearch(query).split(' ').filter(Boolean);
-    if (tokens.length === 0) return commands;
+    if (tokens.length === 0) return orderCommandsWithRecents(commands, recents);
     return commands.filter((c) => {
       const hay = normalizeSearch([c.label, c.group, c.hint ?? '', c.keywords ?? ''].join(' '));
       return tokens.every(
@@ -43,7 +51,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
           (t.length > 3 && t.endsWith('s') && hay.includes(t.slice(0, -1)))
       );
     });
-  }, [commands, query]);
+  }, [commands, query, recents]);
 
   useEffect(() => {
     setActive(0);
@@ -70,9 +78,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
 
   if (!open) return null;
 
-  const runIndex = (index: number) => {
+  const runIndex = (index: number, keepOpen = false) => {
     const cmd = filtered[index];
     if (!cmd) return;
+    setRecents(pushRecentCommand(cmd.id));
+    if (keepOpen) {
+      setQuery('');
+      setActive(0);
+      inputRef.current?.focus();
+      window.setTimeout(() => cmd.run(), 0);
+      return;
+    }
     onClose();
     // Laisse la palette se refermer avant d'exécuter (utile si l'action ouvre une autre modale).
     window.setTimeout(() => cmd.run(), 0);
@@ -87,7 +103,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
       setActive((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      runIndex(active);
+      runIndex(active, e.shiftKey);
     }
   };
 
@@ -124,6 +140,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
             placeholder="Tapez une commande : étape, vue, ajouter plante…"
             className="mz-palette-input"
           />
+          <span className="ml-auto mr-2 shrink-0 text-[10px] font-semibold text-dark-400">
+            {resultCountLabel(filtered.length)}
+          </span>
           <kbd className="mz-palette-kbd">Échap</kbd>
         </div>
         <div
@@ -151,7 +170,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
                     onClick={() => runIndex(i)}
                     className="mz-palette-item"
                   >
-                    <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {highlightParts(c.label, query).map((part, idx) =>
+                        part.hit ? (
+                          <mark key={idx} className="bg-transparent font-bold text-gold-400">
+                            {part.text}
+                          </mark>
+                        ) : (
+                          <React.Fragment key={idx}>{part.text}</React.Fragment>
+                        )
+                      )}
+                    </span>
                     {c.hint && <span className="mz-palette-item-hint">{c.hint}</span>}
                   </button>
                 </React.Fragment>

@@ -28,7 +28,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { UsageStatsModal } from './UsageStatsModal';
 import { PlanModal } from './PlanModal';
 import { ClientLinksModal } from './ClientLinksModal';
-import { canCreateProject, FREE_LIMITS, readEntitlements } from '../utils/plan';
+import { BILLING_ENABLED, canCreateProject, FREE_LIMITS, effectiveEntitlements } from '../utils/plan';
 import { isReconnect, offlineMessage, useOnlineStatus } from '../utils/offline';
 import { SpaceProject } from '../space/types';
 import { resolveVenue } from '../space/geometry/room';
@@ -425,7 +425,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
   }, [form]);
 
   const openCreate = () => {
-    if (!canCreateProject(rows.length, readEntitlements())) {
+    if (!canCreateProject(rows.length, effectiveEntitlements())) {
       showToast(
         `Offre gratuite : ${FREE_LIMITS.maxProjects} projets maximum — débloquez Mockz Pro pour en créer plus.`,
         true
@@ -462,7 +462,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
     const client = form.clientName.trim();
 
     if (form.mode === 'create') {
-      if (!canCreateProject(rows.length, readEntitlements())) {
+      if (!canCreateProject(rows.length, effectiveEntitlements())) {
         showToast(
           `Limite gratuite atteinte (${FREE_LIMITS.maxProjects} projets) — débloquez Mockz Pro pour continuer.`,
           true
@@ -620,15 +620,17 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
         >
           <Link2 aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          onClick={() => setPlanOpen(true)}
-          className="mz-icon-btn"
-          title="Offre et packs"
-          aria-label="Offre et packs"
-        >
-          <Crown aria-hidden="true" />
-        </button>
+        {BILLING_ENABLED && (
+          <button
+            type="button"
+            onClick={() => setPlanOpen(true)}
+            className="mz-icon-btn"
+            title="Offre et packs"
+            aria-label="Offre et packs"
+          >
+            <Crown aria-hidden="true" />
+          </button>
+        )}
         <ThemeToggle className="mz-icon-btn" />
       </header>
 

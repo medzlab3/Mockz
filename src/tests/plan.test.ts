@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   activateUnlockCode,
+  BILLING_ENABLED,
   canCreateProject,
   defaultEntitlements,
+  effectiveEntitlements,
   FREE_LIMITS,
   makeUnlockCode,
   maxImageLongSide,
@@ -78,5 +80,14 @@ describe('offre gratuite et déblocages (8.1, 8.2)', () => {
     expect(projectQuotaLabel(2, free)).toContain('2 / 3');
     expect(projectQuotaLabel(9, pro)).toContain('illimité');
     saveEntitlements(pro, memoryStorage());
+  });
+
+  it('laisse tout ouvert tant que la mise en vente est désactivée', () => {
+    expect(BILLING_ENABLED).toBe(false);
+    const eff = effectiveEntitlements(memoryStorage());
+    expect(eff.pro).toBe(true);
+    expect(canCreateProject(99, eff)).toBe(true);
+    expect(watermarkFor(eff)).toBeNull();
+    expect(qualityUnlocked(3840, eff)).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { useModalFocus } from '../../utils/useModalFocus';
-import { qualityUnlocked, readEntitlements } from '../../utils/plan';
+import { effectiveEntitlements, qualityUnlocked } from '../../utils/plan';
 
 type RatioId = 'paysage' | 'carre' | 'portrait' | 'story';
 type QualityId = 'hd' | 'uhd' | 'max';
@@ -29,11 +29,11 @@ interface ImageExportModalProps {
 export const ImageExportModal: React.FC<ImageExportModalProps> = ({ open, onClose, onExport }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [ratio, setRatio] = useState<RatioId>('paysage');
-  const [quality, setQuality] = useState<QualityId>(() => (readEntitlements().pro ? 'uhd' : 'hd'));
+  const [quality, setQuality] = useState<QualityId>(() => (effectiveEntitlements().pro ? 'uhd' : 'hd'));
   const [busy, setBusy] = useState(false);
   useModalFocus(dialogRef, open, { onEscape: () => { if (!busy) onClose(); } });
 
-  const ent = useMemo(() => readEntitlements(), [open]);
+  const ent = useMemo(() => effectiveEntitlements(), [open]);
   const dims = useMemo(() => {
     const r = RATIOS.find((x) => x.id === ratio) ?? RATIOS[0];
     const wanted = QUALITIES.find((x) => x.id === quality) ?? QUALITIES[0];

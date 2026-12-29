@@ -90,20 +90,12 @@ test.describe('Mockz — parcours et régression visuelle', () => {
     await freeze(page);
     await expect(dialog).toHaveScreenshot('modale-partager.png');
   });
-  test('offre : code d’activation pack, verrouillage et quota', async ({ page }) => {
+  test('tout est ouvert : aucun verrou payant, palette contextuelle', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Offre et packs' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Offre et packs' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Offre gratuite')).toBeVisible();
-    await dialog.getByLabel('Code d’activation').fill('MZ-FOOD-VKDT');
-    await dialog.getByRole('button', { name: 'Activer' }).click();
-    await expect(dialog.getByRole('status')).toContainText('Pack débloqué');
-    await dialog.getByRole('button', { name: 'Fermer' }).last().click();
-
+    await expect(page.getByRole('button', { name: 'Offre et packs' })).toHaveCount(0);
     await page.getByRole('button', { name: /Nouveau projet/ }).first().click();
     const form = page.locator('.mz-modal-card');
-    await form.getByPlaceholder('Ex. Stand Salon').fill('E2E Pack');
+    await form.getByPlaceholder('Ex. Stand Salon').fill('E2E Ouvert');
     await form.getByRole('button', { name: /Créer et ouvrir/ }).click();
     await expect(page).toHaveURL(/app=space/);
     await page.getByRole('button', { name: /Étape 3 sur 4, Aménager/ }).click();
@@ -111,14 +103,13 @@ test.describe('Mockz — parcours et régression visuelle', () => {
       await page.getByRole('button', { name: /Ajouter un élément/ }).click();
     }
     await page.getByRole('searchbox').fill('bar');
-    // Le pack Restauration & bar est débloqué : le comptoir bar s'ajoute.
+    await expect(page.locator('.mz-lib-tile.is-locked')).toHaveCount(0);
     await page.locator('.mz-lib-tile', { hasText: 'Comptoir bar' }).first().click();
     await page.waitForTimeout(500);
-    // Un élément d'un autre pack reste verrouillé et affiche le badge Pack.
-    if ((await page.getByRole('searchbox').count()) === 0) {
-      await page.getByRole('button', { name: /Ajouter un élément/ }).click();
-    }
-    await page.getByRole('searchbox').fill('truss');
-    await expect(page.locator('.mz-lib-tile.is-locked').first()).toContainText('Pack');
+    await page.keyboard.press('Meta+k');
+    await expect(page.getByRole('combobox')).toBeVisible();
+    await page.getByRole('combobox').fill('désélectionner');
+    await expect(page.getByText('Tout désélectionner')).toBeVisible();
+    await page.keyboard.press('Escape');
   });
 });

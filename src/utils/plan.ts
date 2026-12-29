@@ -15,6 +15,13 @@ export interface Entitlements {
 
 export const PLAN_KEY = 'mockz_plan_v1';
 
+/**
+ * Mise en vente désactivée pour l'instant : tout est ouvert (équivalent Pro,
+ * sans filigrane ni quota) et l'entrée « Offre et packs » est masquée.
+ * Passer à true pour réactiver les limites, les packs et les codes.
+ */
+export const BILLING_ENABLED = false;
+
 export const FREE_LIMITS = {
   /** Projets (Espace + Print) en version gratuite. */
   maxProjects: 3,
@@ -95,6 +102,15 @@ function defaultStorage(): StorageLike | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Droits effectivement appliqués dans l'interface : tant que la mise en vente
+ * est désactivée, tout est débloqué (Pro) pour ne jamais bloquer l'atelier.
+ */
+export function effectiveEntitlements(storage?: StorageLike | null): Entitlements {
+  if (!BILLING_ENABLED) return { pro: true, packs: [] };
+  return readEntitlements(storage);
 }
 
 export function defaultEntitlements(): Entitlements {

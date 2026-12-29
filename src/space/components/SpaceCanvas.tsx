@@ -21,7 +21,7 @@ import {
 import { resolveVenue, ResolvedVenue } from '../geometry/room';
 import { getSceneBounds } from '../geometry/annexes';
 import { clampPlacement } from '../geometry/placement';
-import { snapPlacement } from '../snap';
+import { snapPlacementWithGuide } from '../snap';
 import { LIB_DRAG_MIME } from '../libraryPrefs';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { createSceneDronePlan, DronePlan, getDronePoseAt } from '../geometry/drone';
@@ -161,7 +161,8 @@ interface SpaceCanvasProps {
   /** Sélection par rectangle (Maj/Ctrl + glisser) : entités touchées. */
   onSelectEntities?: (
     entities: Array<{ type: 'furniture' | 'freePanel'; id: string }>,
-    additive?: boolean
+    additive?: boolean,
+    subtract?: boolean
   ) => void;
   /** Dépôt d'un élément de la bibliothèque sur la scène (kind, position client). */
   onDropLibrary?: (kind: string, clientX: number, clientY: number) => void;
@@ -1646,6 +1647,55 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const grabD = item.depth;
         controls.enabled = false;
         tweenRef.current = null;
+        // Repères visuels d'aimantation : deux traits fins au sol, projetés à l'écran.
+        const guideLayer = containerRef.current;
+        let guideXEl: HTMLDivElement | null = null;
+        let guideZEl: HTMLDivElement | null = null;
+        const drawGuide = (gx: number | null, gz: number | null, rv: ReturnType<typeof resolveVenue>) => {
+          const cam = cameraRef.current;
+          if (!guideLayer || !cam) return;
+          const rect = guideLayer.getBoundingClientRect();
+          const halfW = rv.shape === 'circle' ? rv.radius : rv.width / 2;
+          const halfD = rv.shape === 'circle' ? rv.radius : rv.depth / 2;
+          const project = (wx: number, wz: number) => {
+            const v = new THREE.Vector3(wx, 0.02, wz).project(cam);
+            return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+          };
+          const ensure = (el: HTMLDivElement | null, visible: boolean) => {
+            if (!el) {
+              el = document.createElement('div');
+              el.className = 'mz-snap-guide';
+              guideLayer.appendChild(el);
+            }
+            el.style.display = visible ? 'block' : 'none';
+            return el;
+          };
+          guideXEl = ensure(guideXEl, gx !== null);
+          if (gxEl_ok(guideXEl, gx)) {
+            const a = project(gx as number, -halfD);
+            const b = project(gx as number, halfD);
+            positionGuide(guideXEl, a, b, rect);
+          }
+          guideZEl = ensure(guideZEl, gz !== null);
+          if (gxEl_ok(guideZEl, gz)) {
+            const a = project(-halfW, gz as number);
+            const b = project(halfW, gz as number);
+            positionGuide(guideZEl, a, b, rect);
+          }
+        };
+        const gxEl_ok = (el: HTMLDivElement, v: number | null) => v !== null && !!el;
+        const positionGuide = (
+          el: HTMLDivElement,
+          a: { x: number; y: number },
+          b: { x: number; y: number },
+          rect: DOMRect
+        ) => {
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          el.style.left = `${a.x - rect.left}px`;
+          el.style.top = `${a.y - rect.top}px`;
+          el.style.width = `${len}px`;
+          el.style.transform = `rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`;
+        };
         const onMove = (ev: PointerEvent) => {
           const fp = floorPointAtRef.current(ev.clientX, ev.clientY);
           if (!fp) return;
@@ -1653,9 +1703,18 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           let tx = fp.x - offX;
           let tz = fp.z - offZ;
           if (snapEnabledRef.current) {
-            const snapped = snapPlacement(rv, tx, tz, grabW, grabD, true);
+            const others = [
+              ...furnitureRef.current
+                .filter((f) => !f.hidden && f.id !== ent.id && !moveIds.includes(f.id))
+                .map((f) => ({ id: f.id, x: f.x, z: f.z, width: f.width, depth: f.depth })),
+              ...freePanelsRef.current
+                .filter((p) => !p.hidden && p.id !== ent.id && !moveIds.includes(p.id))
+                .map((p) => ({ id: p.id, x: p.x, z: p.z, width: p.width, depth: p.depth }))
+            ];
+            const snapped = snapPlacementWithGuide(rv, tx, tz, grabW, grabD, true, others);
             tx = snapped.x;
             tz = snapped.z;
+            drawGuide(snapped.guideX, snapped.guideZ, rv);
           }
           const dx = tx - item.x;
           const dz = tz - item.z;
@@ -1680,6 +1739,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
           controls.enabled = true;
+          guideXEl?.remove();
+          guideZEl?.remove();
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
@@ -1691,7 +1752,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       const handleMarqueeDown = (e: PointerEvent) => {
         if (!onSelectEntitiesRef.current) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (!(e.shiftKey || e.ctrlKey || e.metaKey)) return;
+        if (!(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) return;
         if (tourRef.current?.isActive() || commentModeRef.current) return;
         e.stopPropagation();
         e.preventDefault();
@@ -1738,19 +1799,27 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             return px >= x1 && px <= x2 && py >= y1 && py <= y2;
           };
           const hits: Array<{ type: 'furniture' | 'freePanel'; id: string }> = [];
+          // Un élément entre dans la sélection si son centre OU un coin de son emprise est dans le rectangle.
+          const footprintHit = (x: number, z: number, w: number, d: number, y: number) =>
+            inside(x, y, z) ||
+            inside(x - w / 2, y, z - d / 2) ||
+            inside(x + w / 2, y, z - d / 2) ||
+            inside(x - w / 2, y, z + d / 2) ||
+            inside(x + w / 2, y, z + d / 2);
           for (const f of furnitureRef.current) {
             if (f.hidden) continue;
-            if (inside(f.x, Math.max(0.2, f.height * 0.5), f.z)) {
+            if (footprintHit(f.x, f.z, f.width, f.depth, Math.max(0.2, f.height * 0.5))) {
               hits.push({ type: 'furniture', id: f.id });
             }
           }
           for (const p of freePanelsRef.current) {
             if (p.hidden) continue;
-            if (inside(p.x, (p.elevation ?? 0) + p.height * 0.5, p.z)) {
+            if (footprintHit(p.x, p.z, p.width, p.depth, (p.elevation ?? 0) + p.height * 0.5)) {
               hits.push({ type: 'freePanel', id: p.id });
             }
           }
-          onSelectEntitiesRef.current?.(hits, true);
+          const subtract = ev.altKey;
+          onSelectEntitiesRef.current?.(hits, !subtract, subtract);
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);

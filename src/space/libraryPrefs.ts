@@ -36,6 +36,25 @@ export function toggleFavoriteKind(kind: string): string[] {
   return next;
 }
 
+/** Remplace la liste des favoris (réordonnancement). */
+export function saveFavoriteKinds(kinds: string[]): string[] {
+  writeList(FAV_KEY, kinds);
+  return kinds;
+}
+
+/** Retire un type des récents. */
+export function removeRecentKind(kind: string): string[] {
+  const next = getRecentKinds().filter((k) => k !== kind);
+  writeList(RECENT_KEY, next);
+  return next;
+}
+
+/** Vide la liste des récents. */
+export function clearRecentKinds(): string[] {
+  writeList(RECENT_KEY, []);
+  return [];
+}
+
 export function getRecentKinds(): string[] {
   return readList(RECENT_KEY);
 }

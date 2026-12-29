@@ -140,6 +140,7 @@ import { entranceCarpetPlacement, freeSpot } from '../geometry/placement';
 import {
   alignBoxesX,
   alignBoxesZ,
+  distributeBoxesGaps,
   distributeBoxes,
   type AlignBox,
   type AlignMode
@@ -166,19 +167,35 @@ import { NumberField, fmtNumber } from './NumberField';
 import { ColorField } from './ColorField';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
-import { readEntitlements } from '../../utils/plan';
+import { effectiveEntitlements } from '../../utils/plan';
 import { isKindUnlocked, packForKind } from '../contentPacks';
 import { AssetPickerModal } from './AssetPickerModal';
 import { Plan2DModal } from './Plan2DModal';
 import { matchesFreePanel, searchFurnitureKinds } from '../furnitureSearch';
 import {
+  clearRecentKinds,
   getFavoriteKinds,
   getRecentKinds,
   LIB_DRAG_MIME,
   LIBRARY_FAMILIES,
   pushRecentKind,
+  removeRecentKind,
+  saveFavoriteKinds,
   toggleFavoriteKind
 } from '../libraryPrefs';
+import {
+  LIBRARY_SUGGESTIONS,
+  moveItem,
+  orderKindsByFavorites,
+  orderKindsWithRecents
+} from '../libraryOrder';
+import {
+  dissolveGroup,
+  groupName,
+  isGroupLocked,
+  renameGroup,
+  setGroupLocked
+} from '../groups';
 import { CHECKER_STYLE } from './uiStyles';
 import { makeId } from '../utils/format';
 import { LAYERS, getLayerState, layerCounts, toggleLayerFlag } from '../layers';
@@ -503,8 +520,28 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [libQuery, setLibQuery] = useState('');
   const [libFamily, setLibFamily] = useState<string>('all');
   const [favorites, setFavorites] = useState<string[]>(() => getFavoriteKinds());
+  const [dragGhost, setDragGhost] = useState<{ label: string; x: number; y: number } | null>(null);
+
+  // Fantôme sous le curseur pendant le glisser d'un élément de la bibliothèque.
+  useEffect(() => {
+    if (!dragGhost) return;
+    const onMove = (e: DragEvent) => {
+      setDragGhost((g) => (g ? { ...g, x: e.clientX, y: e.clientY } : g));
+    };
+    const onEnd = () => setDragGhost(null);
+    window.addEventListener('dragover', onMove);
+    window.addEventListener('dragend', onEnd);
+    return () => {
+      window.removeEventListener('dragover', onMove);
+      window.removeEventListener('dragend', onEnd);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragGhost !== null]);
   const [recents, setRecents] = useState<string[]>(() => getRecentKinds());
   const [packNotice, setPackNotice] = useState<string | null>(null);
+  const [alignRefLast, setAlignRefLast] = useState(false);
+  const [distGaps, setDistGaps] = useState(false);
+  const [alignNotice, setAlignNotice] = useState<string | null>(null);
   const toggleSection = (
     id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | 'layers' | 'brand' | 'reuse' | 'versions'
   ) => setOpenSection((prev) => (prev === id ? null : id));
@@ -806,7 +843,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const addFurniture = (kind: FurnitureKind) => {
-    if (!isKindUnlocked(kind, readEntitlements())) {
+    if (!isKindUnlocked(kind, effectiveEntitlements())) {
       const pack = packForKind(kind);
       setPackNotice(
         `« ${FURNITURE_SPECS[kind].label} » fait partie du pack « ${pack?.name ?? 'premium'} » — débloquez-le dans Offre & packs (tableau de bord).`
@@ -1022,18 +1059,46 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     const Icon = KIND_ICONS[kind];
     const fav = favorites.includes(kind);
     const pack = packForKind(kind);
-    const locked = pack ? !isKindUnlocked(kind, readEntitlements()) : false;
+    const locked = pack ? !isKindUnlocked(kind, effectiveEntitlements()) : false;
     return (
       <div
         key={kind}
-        className="mz-lib-cell"
+        className="mz-lib-cell relative"
         draggable={!locked}
         onDragStart={(e) => {
           e.dataTransfer.setData(LIB_DRAG_MIME, kind);
           e.dataTransfer.setData('text/plain', spec.label);
           e.dataTransfer.effectAllowed = 'copy';
+          setDragGhost({ label: spec.label, x: e.clientX, y: e.clientY });
         }}
+        onDragEnd={() => setDragGhost(null)}
       >
+        {libFamily === 'fav' && (
+          <span className="absolute left-1 top-1 z-10 flex gap-0.5">
+            <button
+              type="button"
+              aria-label={`Monter ${spec.label} dans les favoris`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setFavorites(saveFavoriteKinds(moveItem(favorites, kind, -1)));
+              }}
+              className="flex h-4 w-4 items-center justify-center rounded bg-dark-950/80 text-[9px] text-dark-300 hover:text-gold-400"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              aria-label={`Descendre ${spec.label} dans les favoris`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setFavorites(saveFavoriteKinds(moveItem(favorites, kind, 1)));
+              }}
+              className="flex h-4 w-4 items-center justify-center rounded bg-dark-950/80 text-[9px] text-dark-300 hover:text-gold-400"
+            >
+              ↓
+            </button>
+          </span>
+        )}
         <button
           type="button"
           title={locked ? `${spec.label} — pack ${pack?.name ?? 'premium'}` : spec.hint}
@@ -1096,7 +1161,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 
   const libQueryActive = libQuery.trim().length > 0;
   const libFiltering = libQueryActive || libFamily !== 'all';
-  const libHits = (libQueryActive ? searchFurnitureKinds(libQuery) : FURNITURE_ORDER).filter(
+  const libHits = (
+    libQueryActive
+      ? searchFurnitureKinds(libQuery)
+      : libFamily === 'fav'
+        ? orderKindsByFavorites(FURNITURE_ORDER, favorites)
+        : orderKindsWithRecents(FURNITURE_ORDER, recents)
+  ).filter(
     (kind) => {
       if (libFamily === 'all') return true;
       if (libFamily === 'fav') return favorites.includes(kind);
@@ -1259,21 +1330,41 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const alignSelection = (axis: 'x' | 'z', mode: AlignMode) => {
+    const lastId = selectionList[selectionList.length - 1]?.id ?? null;
+    const referenceId = alignRefLast ? lastId : null;
     const updates =
       axis === 'x'
-        ? alignBoxesX(selectedAlignBoxes, mode)
-        : alignBoxesZ(selectedAlignBoxes, mode);
+        ? alignBoxesX(selectedAlignBoxes, mode, referenceId)
+        : alignBoxesZ(selectedAlignBoxes, mode, referenceId);
     applyAxisPositions(updates, axis);
+    setAlignNotice(
+      alignRefLast
+        ? 'Sélection alignée sur le dernier élément sélectionné.'
+        : 'Sélection alignée sur l’ensemble.'
+    );
   };
 
   const distributeSelection = (axis: 'x' | 'z') => {
-    applyAxisPositions(distributeBoxes(selectedAlignBoxes, axis), axis);
+    const updates = distGaps
+      ? distributeBoxesGaps(selectedAlignBoxes, axis)
+      : distributeBoxes(selectedAlignBoxes, axis);
+    applyAxisPositions(updates, axis);
+    setAlignNotice(
+      distGaps
+        ? 'Répartition avec des intervalles d’air égaux entre les bords.'
+        : 'Répartition régulière des centres.'
+    );
   };
 
   const selectedIdsSet = new Set(selectionList.map((s) => s.id));
   const selectionHasGroup =
     furniture.some((f) => selectedIdsSet.has(f.id) && !!f.groupId) ||
     freePanels.some((p) => selectedIdsSet.has(p.id) && !!p.groupId);
+  const selectedGroupId =
+    furniture.find((f) => selectedIdsSet.has(f.id) && f.groupId)?.groupId ??
+    freePanels.find((p) => selectedIdsSet.has(p.id) && p.groupId)?.groupId ??
+    null;
+  const selectedGroupLocked = selectedGroupId ? isGroupLocked(project, selectedGroupId) : false;
 
   const groupSelection = () => {
     if (selectionList.length < 2) return;
@@ -1324,6 +1415,14 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       />
 
       <div className="space-y-2 px-3.5 pt-3">
+        {dragGhost && (
+          <div
+            className="pointer-events-none fixed z-[70] rounded-lg border border-gold-400/50 bg-dark-950/90 px-2 py-1 text-[10px] font-bold text-gold-300 shadow-lg"
+            style={{ left: dragGhost.x + 12, top: dragGhost.y + 12 }}
+          >
+            {dragGhost.label}
+          </div>
+        )}
         {multiMixed && (
           <div
             role="status"
@@ -1333,6 +1432,15 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             différents : les réglages communs ne s’appliquent pas. Sélectionne des éléments du même
             type pour les modifier ensemble, ou appuie sur Suppr pour tout retirer.
           </div>
+        )}
+        {selectedFurniture && (
+          <button
+            type="button"
+            onClick={() => addFurniture(selectedFurniture.kind)}
+            className="w-full rounded-xl border border-dark-700/70 bg-dark-950/50 px-3 py-2 text-[10px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+          >
+            + Ajouter un autre {FURNITURE_SPECS[selectedFurniture.kind].label}
+          </button>
         )}
         {(multiFurnitureSameKind || multiFreeSameKind) && (
           <div
@@ -1352,6 +1460,32 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
               Aligner la sélection
             </p>
+            <div className="mt-1 flex gap-1" role="group" aria-label="Référence d’alignement">
+              <button
+                type="button"
+                aria-pressed={!alignRefLast}
+                onClick={() => setAlignRefLast(false)}
+                className={`min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                  !alignRefLast
+                    ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                    : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                }`}
+              >
+                Ensemble
+              </button>
+              <button
+                type="button"
+                aria-pressed={alignRefLast}
+                onClick={() => setAlignRefLast(true)}
+                className={`min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                  alignRefLast
+                    ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                    : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                }`}
+              >
+                Dernier sélectionné
+              </button>
+            </div>
             <div className="mt-1 grid grid-cols-3 gap-1">
               {(
                 [
@@ -1379,6 +1513,32 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 <p className="mt-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
                   Répartir également
                 </p>
+                <div className="mt-1 flex gap-1" role="group" aria-label="Mode de répartition">
+                  <button
+                    type="button"
+                    aria-pressed={!distGaps}
+                    onClick={() => setDistGaps(false)}
+                    className={`min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                      !distGaps
+                        ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                        : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                    }`}
+                  >
+                    Centres
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={distGaps}
+                    onClick={() => setDistGaps(true)}
+                    className={`min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                      distGaps
+                        ? 'border-gold-400/50 bg-gold-400/10 text-gold-400'
+                        : 'border-dark-700/70 bg-dark-950/50 text-dark-300 hover:border-dark-500 hover:text-dark-100'
+                    }`}
+                  >
+                    Air égal (bords)
+                  </button>
+                </div>
                 <div className="mt-1 grid grid-cols-2 gap-1">
                   <button
                     type="button"
@@ -1425,6 +1585,48 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 Dégrouper
               </button>
             </div>
+            {selectedGroupId && (
+              <div className="mt-2 rounded-lg border border-dark-800 bg-dark-950/40 p-2">
+                <label className="block">
+                  <span className="text-[10px] font-semibold text-dark-400">Nom du groupe</span>
+                  <input
+                    type="text"
+                    value={project.groupMeta?.[selectedGroupId]?.name ?? ''}
+                    placeholder={groupName(project, selectedGroupId) === 'Groupe sans nom' ? 'Groupe sans nom' : groupName(project, selectedGroupId)}
+                    onChange={(e) =>
+                      mutateProject((prev) => renameGroup(prev, selectedGroupId, e.target.value))
+                    }
+                    aria-label="Nom du groupe"
+                    className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2 py-1.5 text-[11px] text-dark-50 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
+                  />
+                </label>
+                <label className="mt-2 flex items-center gap-2 text-[10px] text-dark-300">
+                  <input
+                    type="checkbox"
+                    checked={selectedGroupLocked}
+                    onChange={(e) =>
+                      mutateProject((prev) =>
+                        setGroupLocked(prev, selectedGroupId, e.target.checked)
+                      )
+                    }
+                    className="h-3.5 w-3.5 accent-gold-400"
+                  />
+                  <span>Verrouiller le groupe (déplacement et retrait bloqués)</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => mutateProject((prev) => dissolveGroup(prev, selectedGroupId))}
+                  className="mt-2 w-full rounded-lg border border-dark-700/70 px-2 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-red-400/50 hover:text-red-300"
+                >
+                  Supprimer le groupe (garder les éléments)
+                </button>
+              </div>
+            )}
+            {alignNotice && (
+              <p role="status" className="mt-2 text-[10px] font-semibold text-gold-300">
+                {alignNotice}
+              </p>
+            )}
           </div>
         )}
         {/* Bibliothèque */}
@@ -1499,9 +1701,23 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           {libFiltering ? (
             libResultCount === 0 ? (
               <div className="rounded-xl border border-dashed border-dark-700/60 px-3 py-3 text-center text-[10px] leading-relaxed text-dark-400">
-                {libQueryActive
-                  ? `Aucun élément pour « ${libQuery.trim()} ». Essayez « plante », « kakémono », « sol », « fleurs »…`
-                  : libFamily === 'fav'
+                {libQueryActive ? (
+                  <span className="block">
+                    Aucun élément pour « {libQuery.trim()} ». Essayez plutôt :
+                    <span className="mt-1.5 flex flex-wrap justify-center gap-1">
+                      {LIBRARY_SUGGESTIONS.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setLibQuery(s)}
+                          className="rounded-full border border-dark-700/70 px-2 py-0.5 text-[10px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </span>
+                  </span>
+                ) : libFamily === 'fav'
                     ? 'Aucun favori pour l’instant : touchez l’étoile d’un élément pour le retrouver ici.'
                     : 'Aucun élément dans cette famille.'}
               </div>
@@ -1526,6 +1742,14 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
                       Récents
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setRecents(clearRecentKinds())}
+                      title="Effacer la liste des derniers ajouts"
+                      className="text-[10px] font-semibold text-dark-400 transition-colors hover:text-red-300"
+                    >
+                      Effacer
+                    </button>
                     {FURNITURE_SPECS[recents[0] as FurnitureKind] && (
                       <button
                         type="button"
@@ -1540,7 +1764,20 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   <div className="mz-lib-grid">
                     {recents
                       .filter((k) => FURNITURE_SPECS[k as FurnitureKind])
-                      .map((k) => renderKindCard(k as FurnitureKind))}
+                      .map((k) => (
+                        <div key={`recent-${k}`} className="relative">
+                          {renderKindCard(k as FurnitureKind)}
+                          <button
+                            type="button"
+                            aria-label={`Retirer ${FURNITURE_SPECS[k as FurnitureKind].label} des récents`}
+                            title="Retirer des récents"
+                            onClick={() => setRecents(removeRecentKind(k))}
+                            className="absolute -right-1 -top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-dark-700 bg-dark-900 text-[9px] text-dark-300 hover:border-red-400/60 hover:text-red-300"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
                   </div>
                 </>
               )}

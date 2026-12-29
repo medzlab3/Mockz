@@ -13,7 +13,7 @@ import { ViewKind } from '../geometry/views';
 import { DRONE_TOTAL_SECONDS } from '../geometry/drone';
 import { IMMERSION_TOTAL_SECONDS } from '../geometry/immersion';
 import { useModalFocus } from '../../utils/useModalFocus';
-import { readEntitlements } from '../../utils/plan';
+import { effectiveEntitlements } from '../../utils/plan';
 import {
   VIDEO_FORMAT_LABELS,
   VIDEO_ORIENTATION_LABELS,
@@ -415,7 +415,7 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
             </div>
             <div className="mzv-durations" role="group" aria-label="Résolution de la vidéo">
               {(['720', '1080', '1440'] as VideoResolution[]).map((r) => {
-                const locked = r === '1440' && !readEntitlements().pro;
+                const locked = r === '1440' && !effectiveEntitlements().pro;
                 return (
                   <button
                     key={r}

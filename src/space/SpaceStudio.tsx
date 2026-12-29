@@ -51,7 +51,9 @@ import { CommandPalette, Command } from './components/CommandPalette';
 import { createFurnitureItem, createFreePanelItem, FURNITURE_ORDER, FURNITURE_SPECS } from './furniture';
 import { KIND_SEARCH_KEYWORDS } from './furnitureSearch';
 import { pushRecentKind } from './libraryPrefs';
-import { snapPlacement } from './snap';
+import { clampToVenue, snapPlacement } from './snap';
+import { applyMarqueeSelection, marqueeModeFor } from './marquee';
+import { lockedGroupIds } from './groups';
 import { brandNewFurniture } from './brand';
 import { layerLocksFurniture, layerLocksPanel, withLayerFlags, withPanelLayerFlags } from './layers';
 import { useModalFocus } from '../utils/useModalFocus';
@@ -61,7 +63,7 @@ import { FlightSettings } from './components/FlightSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { QualityMode, readQuality, saveQuality } from './performance';
 import { isKindUnlocked, packForKind } from './contentPacks';
-import { readEntitlements, watermarkFor } from '../utils/plan';
+import { effectiveEntitlements, watermarkFor } from '../utils/plan';
 import { addDiscreetWatermark } from '../utils/watermark';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
 import {
@@ -115,6 +117,7 @@ export const SpaceStudio: React.FC = () => {
   const canvasRef = useRef<SpaceCanvasHandle>(null);
   const [viewKind, setViewKind] = useState<StudioView>('perspective');
   const [step, setStep] = useState<StudioStep>('espace');
+  const deleteSelectedRef = useRef<() => void>(() => {});
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
   const [tourState, setTourState] = useState<TourLiveState | null>(null);
@@ -355,7 +358,7 @@ export const SpaceStudio: React.FC = () => {
     async ({ width, height }: { width: number; height: number }) => {
       let dataUrl = canvasRef.current?.exportImage('png', { width, height });
       if (!dataUrl) return false;
-      const mark = watermarkFor(readEntitlements());
+      const mark = watermarkFor(effectiveEntitlements());
       if (mark) dataUrl = await addDiscreetWatermark(dataUrl, mark);
       const slug = (project.name || 'vue')
         .normalize('NFD')
@@ -415,7 +418,7 @@ export const SpaceStudio: React.FC = () => {
   // ── Palette de commandes (⌘/Ctrl + K) ─────────────────────
   const addFurnitureFromPalette = useCallback(
     (kind: FurnitureKind) => {
-      if (!isKindUnlocked(kind, readEntitlements())) {
+      if (!isKindUnlocked(kind, effectiveEntitlements())) {
         const pack = packForKind(kind);
         showToast(
           `${FURNITURE_SPECS[kind].label} : pack « ${pack?.name ?? 'premium'} » — débloquez-le dans Offre & packs.`
@@ -455,18 +458,13 @@ export const SpaceStudio: React.FC = () => {
   /** Dépôt d'un élément de la bibliothèque sur la scène 3D, à la position du pointeur. */
   const handleDropLibrary = useCallback(
     (kind: string, clientX: number, clientY: number) => {
-      const floor = canvasRef.current?.getFloorPoint(clientX, clientY);
-      if (!floor) return;
+      const rv = resolveVenue(venue);
+      const floor = canvasRef.current?.getFloorPoint(clientX, clientY) ?? { x: 0, z: 0 };
+      const dropSpot = (w: number, d: number) => clampToVenue(rv, floor.x, floor.z, w, d);
       if (kind === 'freePanel') {
         const id = makeId('fpl');
-        const snapped = snapPlacement(
-          resolveVenue(project.venue),
-          floor.x,
-          floor.z,
-          1.2,
-          0.3,
-          magnet
-        );
+        const clamped = dropSpot(1.2, 0.3);
+        const snapped = snapPlacement(rv, clamped.x, clamped.z, 1.2, 0.3, magnet);
         const item = createFreePanelItem(id, snapped.x, snapped.z, 0);
         mutateProject((prev) => ({ ...prev, freePanels: [...(prev.freePanels ?? []), item] }));
         setSelectedElements([{ type: 'freePanel', id }]);
@@ -477,7 +475,7 @@ export const SpaceStudio: React.FC = () => {
       }
       const spec = FURNITURE_SPECS[kind as FurnitureKind];
       if (!spec) return;
-      if (!isKindUnlocked(kind as FurnitureKind, readEntitlements())) {
+      if (!isKindUnlocked(kind as FurnitureKind, effectiveEntitlements())) {
         const pack = packForKind(kind as FurnitureKind);
         showToast(
           `${spec.label} : pack « ${pack?.name ?? 'premium'} » — débloquez-le dans Offre & packs.`
@@ -485,10 +483,11 @@ export const SpaceStudio: React.FC = () => {
         return;
       }
       const id = makeId('fur');
+      const clampedDrop = dropSpot(spec.defaults.width, spec.defaults.depth);
       const snapped = snapPlacement(
-        resolveVenue(project.venue),
-        floor.x,
-        floor.z,
+        rv,
+        clampedDrop.x,
+        clampedDrop.z,
         spec.defaults.width,
         spec.defaults.depth,
         magnet
@@ -586,6 +585,19 @@ export const SpaceStudio: React.FC = () => {
     if (canRedo) {
       list.push({ id: 'act-redo', group: 'Actions', label: 'Rétablir', hint: '⇧⌘Z', run: redo });
     }
+    if (selectedElements.length > 0 || selectedPanelId) {
+      list.push({
+        id: 'act-clear-sel',
+        group: 'Actions',
+        label: 'Tout désélectionner',
+        hint: 'Échap',
+        keywords: 'deselectionner vider selection',
+        run: () => {
+          setSelectedElements([]);
+          setSelectedPanelId(null);
+        }
+      });
+    }
     if (selectedElements.length > 0) {
       list.push({
         id: 'act-dup',
@@ -600,6 +612,43 @@ export const SpaceStudio: React.FC = () => {
         label: 'Pivoter la sélection',
         hint: 'R',
         run: rotateSelectedElements
+      });
+      list.push({
+        id: 'act-remove',
+        group: 'Actions',
+        label: 'Retirer la sélection',
+        hint: 'Suppr',
+        keywords: 'supprimer retirer effacer',
+        run: () => deleteSelectedRef.current()
+      });
+      list.push({
+        id: 'act-frame',
+        group: 'Actions',
+        label: 'Cadrer la sélection',
+        hint: 'F',
+        keywords: 'zoom centrer orbite',
+        run: () => canvasRef.current?.focusSelection(true)
+      });
+    }
+    const stepIndex = STUDIO_STEPS.findIndex((s) => s.id === step);
+    const nextStep = STUDIO_STEPS[Math.min(STUDIO_STEPS.length - 1, stepIndex + 1)];
+    const prevStep = STUDIO_STEPS[Math.max(0, stepIndex - 1)];
+    if (nextStep && nextStep.id !== step) {
+      list.push({
+        id: 'nav-next-step',
+        group: 'Étapes',
+        label: `Étape suivante : ${nextStep.label}`,
+        keywords: 'navigation etape suivant',
+        run: () => setStep(nextStep.id)
+      });
+    }
+    if (prevStep && prevStep.id !== step) {
+      list.push({
+        id: 'nav-prev-step',
+        group: 'Étapes',
+        label: `Étape précédente : ${prevStep.label}`,
+        keywords: 'navigation etape precedent',
+        run: () => setStep(prevStep.id)
       });
     }
     list.push({
@@ -674,6 +723,8 @@ export const SpaceStudio: React.FC = () => {
     canUndo,
     canRedo,
     selectedElements,
+    selectedPanelId,
+    step,
     duplicateSelectedElements,
     rotateSelectedElements,
     addFurnitureFromPalette,
@@ -783,17 +834,17 @@ export const SpaceStudio: React.FC = () => {
     [expandGroup]
   );
 
-  /** Sélection par rectangle : union avec la sélection courante (Maj/Ctrl + glisser). */
+  /** Sélection par rectangle : remplacement, union (Maj/Ctrl) ou soustraction (Alt). */
   const handleSelectEntities = useCallback(
-    (ents: Array<{ type: 'furniture' | 'freePanel'; id: string }>, additive = false) => {
+    (
+      ents: Array<{ type: 'furniture' | 'freePanel'; id: string }>,
+      additive = false,
+      subtract = false
+    ) => {
       setSelectedPanelId(null);
-      setSelectedElements((prev) => {
-        const next: SelectedElement[] = additive ? [...prev] : [];
-        for (const el of ents) {
-          if (!next.some((x) => x.type === el.type && x.id === el.id)) next.push(el);
-        }
-        return next;
-      });
+      setSelectedElements((prev) =>
+        applyMarqueeSelection(prev, ents, marqueeModeFor(additive, subtract)) as SelectedElement[]
+      );
       setStep('amenager');
     },
     []
@@ -895,7 +946,8 @@ export const SpaceStudio: React.FC = () => {
         .filter((f) => layerLocksPanel(f, project.layers))
         .map((f) => f.id)
     ]);
-    const removable = selectedElements.filter((el) => !lockedIds.has(el.id));
+    const groupLocked = lockedGroupIds(project, selectedElements.map((el) => el.id));
+    const removable = selectedElements.filter((el) => !lockedIds.has(el.id) && !groupLocked.has(el.id));
     if (removable.length === 0) {
       showToast('Sélection verrouillée : déverrouillez-la pour la retirer');
       return;
@@ -913,6 +965,8 @@ export const SpaceStudio: React.FC = () => {
       count > 1 ? `${count} éléments retirés de l’espace` : 'Élément retiré de l’espace'
     );
   }, [selectedElements, project.furniture, project.freePanels, project.layers, mutateProject, showToast]);
+
+  deleteSelectedRef.current = deleteSelectedElements;
 
   const nudgeSelectedElements = useCallback(
     (dx: number, dz: number) => {
@@ -1725,6 +1779,7 @@ export const SpaceStudio: React.FC = () => {
                   ['⌘D', 'dupliquer la sélection'],
                   ['F', 'cadrer la sélection'],
                   ['Suppr', 'retirer la sélection'],
+                  ['Maj + Entrée', 'palette : enchaîner sans fermer'],
                   ['⌘Z', 'annuler'],
                   ['1 à 4', 'changer d’étape'],
                   ['⌘K', 'palette de commandes'],
