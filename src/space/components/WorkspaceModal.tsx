@@ -400,7 +400,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                 <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
                   Cette clé fonctionne comme un compte : saisissez-la dans « J’ai déjà une clé » sur
                   un autre appareil pour retrouver vos projets. Toute personne qui la possède peut
-                  ouvrir l’espace — gardez-la privée.
+                  ouvrir l’espace · gardez-la privée.
                 </p>
               </div>
 

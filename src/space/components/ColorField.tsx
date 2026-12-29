@@ -57,8 +57,8 @@ export const ColorField: React.FC<ColorFieldProps> = ({ label, value, onChange }
         })}
 
         <label
-          title={`${label} — ouvrir le sélecteur de couleur`}
-          aria-label={`${label} — pipette`}
+          title={`${label} · ouvrir le sélecteur de couleur`}
+          aria-label={`${label} · pipette`}
           className={`relative flex h-8 w-10 flex-shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border transition-colors focus-within:border-gold-400/70 ${
             !isPreset
               ? 'border-gold-400/60 bg-gold-400/10 text-gold-400'
@@ -74,7 +74,7 @@ export const ColorField: React.FC<ColorFieldProps> = ({ label, value, onChange }
             type="color"
             value={safe}
             onChange={(e) => onChange(e.target.value)}
-            aria-label={`${label} — sélecteur de couleur`}
+            aria-label={`${label} · sélecteur de couleur`}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />
         </label>

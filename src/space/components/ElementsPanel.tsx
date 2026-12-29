@@ -1610,7 +1610,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     <input
                       id={`pillar-face-text-${pillarFace}`}
                       type="text"
-                      aria-label={`Texte du marquage — face ${activePillarLabel.toLowerCase()}`}
+                      aria-label={`Texte du marquage · face ${activePillarLabel.toLowerCase()}`}
                       maxLength={6}
                       value={activePillarFace.text}
                       onChange={(e) =>
@@ -1639,7 +1639,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <span className="block text-[10px] font-semibold text-dark-200">
-                        Logo — face {activePillarLabel.toLowerCase()}
+                        Logo · face {activePillarLabel.toLowerCase()}
                       </span>
                       <span className="block text-[9px] text-dark-400">
                         {activePillarFace.assetId ? 'Logo appliqué' : 'Aucun logo choisi'}
@@ -2069,7 +2069,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 </div>
               )}
               <p className="mt-1.5 text-[10px] leading-relaxed text-dark-400">
-                Droit, zigzag accordéon, courbe, vague ou plié — règle le nombre d’ondulations
+                Droit, zigzag accordéon, courbe, vague ou plié · règle le nombre d’ondulations
                 et la force du relief ; la largeur et les points d’accroche restent identiques.
               </p>
             </div>

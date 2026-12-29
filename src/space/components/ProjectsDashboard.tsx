@@ -655,7 +655,7 @@ export const ProjectsDashboard: React.FC = () => {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-dark-100">
-                      Enregistrement local actif — aucun compte requis
+                      Enregistrement local actif · aucun compte requis
                     </p>
                     <p className="text-[10px] leading-relaxed text-dark-400">
                       Pour sauvegarder en ligne et retrouver vos projets sur un autre appareil,
@@ -916,7 +916,7 @@ export const ProjectsDashboard: React.FC = () => {
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Ex. Stand Orange — Salon de Lomé"
+                  placeholder="Ex. Stand Orange · Salon de Lomé"
                   maxLength={80}
                   autoFocus
                   aria-label="Nom du projet"

@@ -264,7 +264,7 @@ const DoorPlanPicker: React.FC<{
       preserveAspectRatio="none"
       onClick={handleClick}
       role="img"
-      aria-label="Plan de la pièce — cliquez pour déplacer l'entrée active"
+      aria-label="Plan de la pièce · cliquez pour déplacer l'entrée active"
       className="aspect-[200/140] w-full cursor-crosshair rounded-2xl border border-dark-700/60 bg-dark-950/70 transition-colors hover:border-gold-400/30"
     >
       {isCircle ? (
@@ -1192,7 +1192,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       <SidebarHeader
         eyebrow="Configuration"
         title="Espace & entrées"
-        description="Forme, entrées et finitions — mis à jour en direct."
+        description="Forme, entrées et finitions · mis à jour en direct."
         action={
           <button
             type="button"

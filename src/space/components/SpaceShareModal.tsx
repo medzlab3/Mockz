@@ -320,7 +320,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
                 setNameDraft(e.target.value);
                 if (e.target.value.trim()) onRenameProject(e.target.value);
               }}
-              placeholder="Ex. Stand Votre Marque — Salon 2027"
+              placeholder="Ex. Stand Votre Marque · Salon 2027"
               className="mt-1.5 w-full rounded-xl border border-dark-700/70 bg-dark-950/70 px-3 py-2 text-xs font-semibold text-dark-50 outline-none transition-colors placeholder:font-normal placeholder:text-dark-500 focus:border-gold-400/60"
             />
           </label>
@@ -407,7 +407,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
                   <p className="text-xs font-bold text-dark-50">Publier une version figée</p>
                   <p className="mt-1 text-[11px] leading-relaxed text-dark-400">
                     Le client recevra un lien privé pour explorer l’espace en 3D, suivre le
-                    parcours POV, laisser des commentaires et valider son bon à tirer — sans
+                    parcours POV, laisser des commentaires et valider son bon à tirer · sans
                     jamais voir votre brouillon en cours d’édition.
                   </p>
                 </div>

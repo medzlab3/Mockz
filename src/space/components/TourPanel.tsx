@@ -303,7 +303,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             role="img"
-            aria-label="Plan du parcours — cliquez pour ajouter un point, glissez pour déplacer"
+            aria-label="Plan du parcours · cliquez pour ajouter un point, glissez pour déplacer"
             className="block w-full touch-none select-none border-y border-dark-800/80 bg-dark-950/70"
             style={{ aspectRatio: `${view.w} / ${view.h}`, cursor: drag ? 'grabbing' : 'crosshair' }}
           >
@@ -864,7 +864,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
             {selectedWp.target.kind === 'point' && (
               <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                 <NumberField
-                  label="Point visé — X"
+                  label="Point visé · X"
                   value={selectedWp.target.x}
                   onChange={(v) =>
                     setSelectedTarget({
@@ -879,7 +879,7 @@ export const TourPanel: React.FC<TourPanelProps> = ({
                   decimals={2}
                 />
                 <NumberField
-                  label="Point visé — Z"
+                  label="Point visé · Z"
                   value={selectedWp.target.z}
                   onChange={(v) =>
                     setSelectedTarget({

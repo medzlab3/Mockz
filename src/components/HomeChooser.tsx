@@ -225,7 +225,7 @@ export const HomeChooser: React.FC = () => {
 
         {/* Footer */}
         <footer className="flex flex-col items-start justify-between gap-1 border-t border-dark-800/80 pt-4 text-[11px] text-dark-500 sm:flex-row sm:items-center">
-          <span>Mockz — studio 3D temps réel, sans installation.</span>
+          <span>Mockz · studio 3D temps réel, sans installation.</span>
           <span className="text-dark-500">© 2026 · une création medz.design</span>
         </footer>
       </div>

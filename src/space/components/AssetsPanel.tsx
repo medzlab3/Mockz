@@ -93,7 +93,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
         eyebrow="Bibliothèque"
         title="Visuels"
         meta={project.assets.length > 0 ? `${project.assets.length}` : undefined}
-        description="PNG transparent, JPG, WebP, SVG ou PDF multi-pages — conservés sur cet appareil."
+        description="PNG transparent, JPG, WebP, SVG ou PDF multi-pages · conservés sur cet appareil."
       />
 
       <div className="space-y-3 p-4">
@@ -135,7 +135,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
 
         {selectedPanelId && (
           <div className="rounded-xl border border-dark-800 bg-dark-950/50 px-3 py-2 text-[10px] leading-relaxed text-dark-400">
-            <span className="font-semibold text-gold-400">Panneau sélectionné</span> — « Appliquer »
+            <span className="font-semibold text-gold-400">Panneau sélectionné</span> · « Appliquer »
             l'assigne directement (un PDF remplit les panneaux suivants dans l'ordre).
           </div>
         )}
@@ -144,7 +144,7 @@ export const AssetsPanel: React.FC<AssetsPanelProps> = ({
           title="Bibliothèque"
           summary={
             project.assets.length === 0
-              ? 'Vide — importez un visuel'
+              ? 'Vide · importez un visuel'
               : `${project.assets.length} visuel${project.assets.length > 1 ? 's' : ''}`
           }
           defaultOpen

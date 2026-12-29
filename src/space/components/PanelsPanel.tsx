@@ -473,7 +473,7 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
         eyebrow="Habillage"
         title="Panneaux"
         meta={totalPanels > 0 ? `${totalPanels}` : undefined}
-        description="Visuels double-face, tailles et matériaux — cliquez un panneau en 3D ou ci-dessous."
+        description="Visuels double-face, tailles et matériaux · cliquez un panneau en 3D ou ci-dessous."
         action={
           totalPanels > 0 ? (
             <button
