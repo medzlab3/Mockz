@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   Check,
   Cloud,
@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   X
 } from 'lucide-react';
+import { useModalFocus } from '../../utils/useModalFocus';
 import {
   createCloudWorkspace,
   formatWorkspaceKey,
@@ -45,6 +46,9 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
   const [keyInput, setKeyInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, open);
+
   const [copied, setCopied] = useState(false);
   const [justCreated, setJustCreated] = useState(false);
 
@@ -173,6 +177,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Espace de travail cloud"

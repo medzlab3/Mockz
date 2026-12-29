@@ -1,10 +1,11 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useState, useRef } from 'react';
 import { Check, CheckCircle2, ClipboardCheck, FileCheck2, Send, X } from 'lucide-react';
 import { SpaceBatApproval, SpaceSnapshot } from '../types';
 import { resolveVenue } from '../geometry/room';
 import { getWallLabel } from './uiStyles';
 import { totalSnapshotPanels } from '../cloud/snapshot';
 import { formatDateTime } from '../utils/format';
+import { useModalFocus } from '../../utils/useModalFocus';
 
 interface SpaceBatModalProps {
   open: boolean;
@@ -37,6 +38,9 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, open);
+
   const nameId = useId();
   const notesId = useId();
   const acceptId = useId();
@@ -97,6 +101,7 @@ export const SpaceBatModal: React.FC<SpaceBatModalProps> = ({
   return (
     <div
       className="bat-backdrop"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Bon à tirer"

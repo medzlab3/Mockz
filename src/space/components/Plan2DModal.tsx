@@ -15,6 +15,7 @@ import {
 import { getRoomBounds, resolveVenue } from '../geometry/room';
 import { getAnnexBounds, getSceneBounds, resolveAnnex } from '../geometry/annexes';
 import { makeId } from '../utils/format';
+import { useModalFocus } from '../../utils/useModalFocus';
 
 const W = 1000;
 const H = 760;
@@ -132,6 +133,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   activeSpaceId = 'main',
   onActiveSpaceChange
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, true, { onEscape: onClose });
   const initial = useMemo(
     () => ({
       furn: (project.furniture ?? []).map((item) => ({ ...item })),
@@ -1391,6 +1394,7 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       className="p2d-backdrop"
       role="dialog"
       aria-modal="true"

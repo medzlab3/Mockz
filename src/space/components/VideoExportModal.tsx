@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -12,6 +12,7 @@ import {
 import { ViewKind } from '../geometry/views';
 import { DRONE_TOTAL_SECONDS } from '../geometry/drone';
 import { IMMERSION_TOTAL_SECONDS } from '../geometry/immersion';
+import { useModalFocus } from '../../utils/useModalFocus';
 import {
   VIDEO_FORMAT_LABELS,
   VIDEO_ORIENTATION_LABELS,
@@ -80,6 +81,9 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   const [resolution, setResolution] = useState<VideoResolution>('1080');
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, open);
+
   const [error, setError] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const mp4Supported = useMemo(() => isVideoFormatSupported('mp4'), []);
@@ -213,6 +217,7 @@ export const VideoExportModal: React.FC<VideoExportModalProps> = ({
   return (
     <div
       className="mz-share-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Exporter une vidéo"

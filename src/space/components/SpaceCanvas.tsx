@@ -720,7 +720,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         activeViewRef.current = 'free';
         tweenRef.current = null;
         controls.enabled = false;
-        model.setPanelNumbersVisible(false);
+        model.setEditorOverlaysVisible(false);
         // Les ombres sont statiques pendant l'export : on réutilise la shadow map
         const prevShadowAuto = renderer.shadowMap.autoUpdate;
         renderer.shadowMap.autoUpdate = false;
@@ -736,7 +736,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         const ctx2d = outCanvas.getContext('2d');
         if (!ctx2d) {
           document.body.removeChild(outCanvas);
-          model.setPanelNumbersVisible(true);
+          model.setEditorOverlaysVisible(true);
           controls.enabled = true;
           renderer.shadowMap.autoUpdate = prevShadowAuto;
           throw new Error('Impossible de préparer le canvas vidéo.');
@@ -767,7 +767,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
             videoBitsPerSecond: videoBitrate(format, resolution)
           });
         } catch {
-          model.setPanelNumbersVisible(true);
+          model.setEditorOverlaysVisible(true);
           controls.enabled = true;
           stream.getTracks().forEach((t) => t.stop());
           document.body.removeChild(outCanvas);
@@ -1022,7 +1022,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         controls.enabled = true;
         controls.update();
         activeViewRef.current = prevActive;
-        model.setPanelNumbersVisible(true);
+        model.setEditorOverlaysVisible(true);
         renderer.shadowMap.autoUpdate = prevShadowAuto;
         onProgress?.(1);
         const blob = new Blob(chunks, {
@@ -1156,11 +1156,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           const model = modelRef.current;
           if (!renderer || !scene || !camera) return null;
           // Les numéros de panneaux sont une aide d'édition : jamais dans l'export
-          model?.setPanelNumbersVisible(false);
+          model?.setEditorOverlaysVisible(false);
           model?.updateTextPairVisibility(camera);
           renderer.render(scene, camera);
           const url = renderer.domElement.toDataURL(`image/${format}`, 0.95);
-          model?.setPanelNumbersVisible(true);
+          model?.setEditorOverlaysVisible(true);
           return url;
         },
         getCameraPose: () => {

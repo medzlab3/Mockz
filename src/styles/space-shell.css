@@ -413,6 +413,9 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   border: 1px solid rgba(244, 234, 218, .07);
   color: var(--mz-faint);
   font-size: 10px;
+  max-width: calc(100% - 320px);
+  overflow: hidden;
+  white-space: nowrap;
   backdrop-filter: blur(10px);
 }
 .mz-hint b { font-weight: 600; color: var(--mz-muted); }
@@ -503,7 +506,7 @@ button.mz-cloud:hover { color: var(--mz-gold); }
 .mz-toast {
   position: fixed;
   left: 50%;
-  top: 84px;
+  top: 14px;
   z-index: 60;
   transform: translateX(-50%);
   display: flex;
@@ -2099,4 +2102,18 @@ button.mz-cloud:hover { color: var(--mz-gold); }
   .p2d-field-row { grid-template-columns: 1fr 1fr; }
   .p2d-field-row .p2d-num:last-child:nth-child(3) { grid-column: span 2; }
   .p2d-angle-row .p2d-dim { margin-left: 0; width: 100%; }
+}
+
+
+/* ── Montée en gamme : saisie tactile et sélection de texte ───────── */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+p, li, blockquote, .mz-selectable {
+  -webkit-user-select: text;
+  user-select: text;
 }

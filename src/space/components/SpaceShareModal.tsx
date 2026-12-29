@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -27,6 +27,7 @@ import { buildClientShareUrl } from '../cloud/snapshot';
 import { commentTargetLabel } from './SpaceCommentsDrawer';
 import { formatDateTime, makeId } from '../utils/format';
 import { PanelRun } from '../types';
+import { useModalFocus } from '../../utils/useModalFocus';
 
 interface SpaceShareModalProps {
   open: boolean;
@@ -73,6 +74,9 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
   const [copied, setCopied] = useState(false);
 
   const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, open);
+
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [comments, setComments] = useState<SpaceComment[]>([]);
   const [bat, setBat] = useState<SpaceBatApproval | null>(null);
@@ -267,6 +271,7 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
   return (
     <div
       className="mz-share-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Partager l’espace"

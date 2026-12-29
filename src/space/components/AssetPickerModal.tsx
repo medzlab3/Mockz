@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Image as ImageIcon, Upload, X } from 'lucide-react';
 import { AssetMeta } from '../types';
 import { CHECKER_STYLE } from './uiStyles';
+import { useModalFocus } from '../../utils/useModalFocus';
 
 interface AssetPickerModalProps {
   open: boolean;
@@ -22,6 +23,8 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, open, { onEscape: onClose });
 
   if (!open) return null;
 
@@ -42,7 +45,13 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-dark-700/80 bg-dark-900 shadow-2xl shadow-black">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title-assetpicker"
+        className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-dark-700/80 bg-dark-900 shadow-2xl shadow-black"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-dark-800/70 p-4">
           <div className="flex items-center gap-2.5">
@@ -50,7 +59,7 @@ export const AssetPickerModal: React.FC<AssetPickerModalProps> = ({
               <ImageIcon className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-dark-50">Choisir un visuel</h3>
+              <h3 id="modal-title-assetpicker" className="text-sm font-bold text-dark-50">Choisir un visuel</h3>
               <p className="text-[10px] text-dark-400">
                 Le PNG transparent est conservé tel quel.
               </p>
