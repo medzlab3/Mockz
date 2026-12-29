@@ -635,6 +635,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
           </div>
         )}
 
+        {rows.length > 0 && (
         <div className="ud-toolbar">
           <div className="ud-filters" role="group" aria-label="Filtrer les projets">
             {(
@@ -687,6 +688,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
             />
           </div>
         </div>
+        )}
 
         {filtered.length > 0 ? (
           <div className="ud-grid">

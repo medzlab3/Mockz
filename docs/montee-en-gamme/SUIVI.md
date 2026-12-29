@@ -39,8 +39,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [ ] P2b ordre des vues au glisser-déposer
 - [x] P3 nouveau projet Print vierge, exemple toujours disponible
 - [x] P4 raccourcis dupliquer, pivoter, étapes, aide `?`
-- [ ] P5 miniatures 3D, tableau de bord mobile, filtres à zéro projet
-- [ ] P6 Plan 2D : portes dessinées ; panneaux muraux restants
+- [ ] P5 filtres masqués à zéro projet et écran mobile resserré ; miniatures réelles restantes
+- [x] P6 Plan 2D : portes dessinées ; panneaux muraux restants
 - [x] P7 « Commentaires » partout (Print)
 
 ### Lot C : système visuel
@@ -55,21 +55,21 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] D1 transitions de caméra en arc qui surplombent les murs (vidéo et vues à l'écran)
 - [ ] D2 pose des objets ajoutés
 - [ ] D3 ouverture des panneaux et modales
-- [ ] D4 `prefers-reduced-motion` dans la 3D
+- [x] D4 `prefers-reduced-motion` dans la 3D
 
 ### Lot E : 3D et exports
 - [x] E1 export image HD : 16:9, 1:1, 4:5, 9:16 ; Full HD, 2K, 4K ; suréchantillonné 2× jusqu'à 2K
 - [x] E3 export vidéo MP4 image par image (WebCodecs + `mp4-muxer`), repli MediaRecorder
 - [x] E4 plans vidéo sans traversée de mur
-- [ ] E5 rendu plus beau par défaut (lumières, ombres de contact, matériaux)
-- [ ] E6 rendu à la demande (0 image au repos)
+- [x] E5 rendu plus beau par défaut (lumières, ombres de contact, matériaux)
+- [x] E6 rendu à la demande (0 image au repos)
 
 ### Lot F : vue client
-- [ ] C1 vues libellées, cibles 44 px
+- [x] C1 vues libellées, cibles 44 px
 - [ ] C2 cadrage adapté au portrait
-- [ ] C3 nom du client, aide adaptée souris ou tactile
+- [x] C3 nom du client, aide adaptée souris ou tactile
 - [x] C4 client Print : nom du projet et du client
-- [ ] C5 accueil de première visite
+- [x] C5 accueil de première visite
 
 ## Commits
 

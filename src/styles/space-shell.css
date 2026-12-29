@@ -2170,3 +2170,10 @@ p, li, blockquote, .mz-selectable {
   padding-left: 12px !important;
   padding-right: 12px !important;
 }
+
+/* Tableau de bord sur téléphone : les projets remontent au premier écran */
+@media (max-width: 640px) {
+  .ud-hero { gap: 12px; }
+  .ud-hero p { display: none; }
+  .ud-hero .ud-new-btn { width: 100%; justify-content: center; }
+}
