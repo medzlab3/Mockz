@@ -32,17 +32,22 @@ import { DRONE_TOTAL_SECONDS, droneFlightSettings } from './geometry/drone';
 import { IMMERSION_TOTAL_SECONDS, immersionFlightSettings } from './geometry/immersion';
 import { resolveVenue } from './geometry/room';
 import { prepareTourPlayerData } from './geometry/tourMath';
-import { clampPlacement } from './geometry/placement';
+import { clampPlacement, entranceCarpetPlacement, freeSpot } from './geometry/placement';
 import {
   SceneEntity,
   SpaceComment,
   SpaceCommentPin,
   SpaceShareRef,
-  SavedView
+  SavedView,
+  Ambience,
+  FurnitureKind
 } from './types';
 import { SpaceShareModal } from './components/SpaceShareModal';
 import { VideoExportModal, VideoPlan } from './components/VideoExportModal';
 import { ImageExportModal } from './components/ImageExportModal';
+import { CommandPalette, Command } from './components/CommandPalette';
+import { createFurnitureItem, createFreePanelItem, FURNITURE_ORDER, FURNITURE_SPECS } from './furniture';
+import { KIND_SEARCH_KEYWORDS } from './furnitureSearch';
 import { useModalFocus } from '../utils/useModalFocus';
 import { makeId } from './utils/format';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
@@ -111,6 +116,7 @@ export const SpaceStudio: React.FC = () => {
   const [videoOpen, setVideoOpen] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [flightPanelOpen, setFlightPanelOpen] = useState(false);
   const [followSelection, setFollowSelection] = useState(true);
   const [activeSpaceId, setActiveSpaceId] = useState<string>('main');
@@ -371,6 +377,212 @@ export const SpaceStudio: React.FC = () => {
     }));
   }, [selectedElements, mutateProject]);
 
+  // ── Palette de commandes (⌘/Ctrl + K) ─────────────────────
+  const addFurnitureFromPalette = useCallback(
+    (kind: FurnitureKind) => {
+      const id = makeId('fur');
+      const spec = FURNITURE_SPECS[kind];
+      let x: number;
+      let z: number;
+      let rotation = 0;
+      if (kind === 'carpet') {
+        const spot = entranceCarpetPlacement(
+          project.venue,
+          spec.defaults.depth,
+          spec.defaults.width
+        );
+        x = spot.x;
+        z = spot.z;
+        rotation = spot.rotation;
+      } else {
+        const spot = freeSpot(project, spec.defaults.width, spec.defaults.depth);
+        x = spot.x;
+        z = spot.z;
+      }
+      const item = createFurnitureItem(kind, id, x, z, rotation);
+      mutateProject((prev) => ({ ...prev, furniture: [...(prev.furniture ?? []), item] }));
+      setSelectedElements([{ type: 'furniture', id }]);
+      setSelectedPanelId(null);
+      setStep('amenager');
+      showToast(`${spec.label} ajouté`);
+    },
+    [project, mutateProject, showToast]
+  );
+
+  const addFreePanelFromPalette = useCallback(() => {
+    const id = makeId('fpl');
+    const spot = freeSpot(project, 1.2, 0.3);
+    const item = createFreePanelItem(id, spot.x, spot.z, 0);
+    mutateProject((prev) => ({ ...prev, freePanels: [...(prev.freePanels ?? []), item] }));
+    setSelectedElements([{ type: 'freePanel', id }]);
+    setSelectedPanelId(null);
+    setStep('amenager');
+    showToast('Panneau libre ajouté');
+  }, [project, mutateProject, showToast]);
+
+  const paletteCommands = useMemo<Command[]>(() => {
+    const list: Command[] = [];
+    const stepHints: Record<StudioStep, string> = {
+      espace: '1',
+      habiller: '2',
+      amenager: '3',
+      presenter: '4'
+    };
+    STUDIO_STEPS.forEach((s) => {
+      list.push({
+        id: `step-${s.id}`,
+        group: 'Étapes',
+        label: `Aller à ${s.label}`,
+        hint: stepHints[s.id],
+        keywords: `etape ${s.label}`,
+        run: () => setStep(s.id)
+      });
+    });
+    const paletteViews: Array<[ViewKind, string, string]> = [
+      ['perspective', 'Perspective', 'vue 3d isometrique'],
+      ['face', 'Face', 'front facade'],
+      ['entrance', 'Entrée', 'door porte'],
+      ['back', 'Dos', 'arriere'],
+      ['top', 'Haut', 'plan dessus'],
+      ['drone', 'Drone', 'vol aérien'],
+      ['immersion', 'Immersion', 'visite interieur']
+    ];
+    paletteViews.forEach(([kind, label, kw]) => {
+      list.push({
+        id: `view-${kind}`,
+        group: 'Vues',
+        label: `Vue ${label}`,
+        keywords: kw,
+        run: () => handleSetView(kind)
+      });
+    });
+    project.views.forEach((view) => {
+      list.push({
+        id: `saved-${view.id}`,
+        group: 'Vues enregistrées',
+        label: `Vue enregistrée « ${view.name} »`,
+        run: () => handleApplySavedView(view)
+      });
+    });
+    (
+      [
+        ['studio', 'Studio'],
+        ['gallery', 'Galerie'],
+        ['night', 'Nuit']
+      ] as Array<[Ambience, string]>
+    ).forEach(([id, label]) => {
+      list.push({
+        id: `amb-${id}`,
+        group: 'Ambiances',
+        label: `Ambiance ${label}`,
+        keywords: 'ambiance lumiere decor',
+        run: () => {
+          updateProject({ ambience: id });
+          showToast(`Ambiance ${label}`);
+        }
+      });
+    });
+    if (canUndo) {
+      list.push({ id: 'act-undo', group: 'Actions', label: 'Annuler', hint: '⌘Z', run: undo });
+    }
+    if (canRedo) {
+      list.push({ id: 'act-redo', group: 'Actions', label: 'Rétablir', hint: '⇧⌘Z', run: redo });
+    }
+    if (selectedElements.length > 0) {
+      list.push({
+        id: 'act-dup',
+        group: 'Actions',
+        label: 'Dupliquer la sélection',
+        hint: '⌘D',
+        run: duplicateSelectedElements
+      });
+      list.push({
+        id: 'act-rot',
+        group: 'Actions',
+        label: 'Pivoter la sélection',
+        hint: 'R',
+        run: rotateSelectedElements
+      });
+    }
+    list.push({
+      id: 'act-saveview',
+      group: 'Actions',
+      label: 'Enregistrer la vue actuelle',
+      keywords: 'vue camera snapshot',
+      run: handleSaveView
+    });
+    list.push({
+      id: 'act-image',
+      group: 'Actions',
+      label: 'Exporter une image…',
+      keywords: 'png export capture',
+      run: () => setImageOpen(true)
+    });
+    list.push({
+      id: 'act-video',
+      group: 'Actions',
+      label: 'Exporter une vidéo…',
+      keywords: 'mp4 webm export',
+      run: () => setVideoOpen(true)
+    });
+    list.push({
+      id: 'act-share',
+      group: 'Actions',
+      label: 'Partager…',
+      keywords: 'lien client publier',
+      run: () => setShareOpen(true)
+    });
+    list.push({
+      id: 'act-assets',
+      group: 'Actions',
+      label: 'Bibliothèque de visuels',
+      keywords: 'assets images logos',
+      run: () => setLibraryOpen(true)
+    });
+    list.push({
+      id: 'act-help',
+      group: 'Actions',
+      label: 'Aide et raccourcis clavier',
+      hint: '?',
+      run: () => setHelpOpen(true)
+    });
+    FURNITURE_ORDER.forEach((kind) => {
+      const spec = FURNITURE_SPECS[kind];
+      list.push({
+        id: `add-${kind}`,
+        group: 'Ajouter un élément',
+        label: `Ajouter : ${spec.label}`,
+        hint: spec.label,
+        keywords: `${spec.hint} ${KIND_SEARCH_KEYWORDS[kind] ?? ''}`,
+        run: () => addFurnitureFromPalette(kind)
+      });
+    });
+    list.push({
+      id: 'add-free-panel',
+      group: 'Ajouter un élément',
+      label: 'Ajouter : Panneau libre',
+      keywords: 'panneau libre cloison stand separateur',
+      run: addFreePanelFromPalette
+    });
+    return list;
+  }, [
+    project.views,
+    updateProject,
+    handleSetView,
+    handleApplySavedView,
+    handleSaveView,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    selectedElements,
+    duplicateSelectedElements,
+    rotateSelectedElements,
+    addFurnitureFromPalette,
+    addFreePanelFromPalette,
+    showToast
+  ]);
+
   const helpRef = useRef<HTMLDivElement>(null);
   useModalFocus(helpRef, helpOpen, { onEscape: () => setHelpOpen(false) });
 
@@ -388,6 +600,11 @@ export const SpaceStudio: React.FC = () => {
         return;
       }
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
       if (e.key === '?' && !mod) {
         e.preventDefault();
         setHelpOpen(true);
@@ -1320,6 +1537,7 @@ export const SpaceStudio: React.FC = () => {
                   ['Suppr', 'retirer la sélection'],
                   ['⌘Z', 'annuler'],
                   ['1 à 4', 'changer d’étape'],
+                  ['⌘K', 'palette de commandes'],
                   ['Échap', 'quitter la vue ou la sélection'],
                   ['?', 'afficher cette aide']
                 ].map(([key, label]) => (
@@ -1357,6 +1575,12 @@ export const SpaceStudio: React.FC = () => {
           </div>
         </div>
       )}
+
+      <CommandPalette
+        open={paletteOpen}
+        commands={paletteCommands}
+        onClose={() => setPaletteOpen(false)}
+      />
 
       <SpaceShareModal
         open={shareOpen}

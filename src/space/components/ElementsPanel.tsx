@@ -72,8 +72,14 @@ import {
   PILLAR_FACE_LABELS,
   pillarFaceBrands
 } from '../furniture';
-import { resolveVenue } from '../geometry/room';
-import { entranceCarpetPlacement } from '../geometry/placement';
+import { entranceCarpetPlacement, freeSpot } from '../geometry/placement';
+import {
+  alignBoxesX,
+  alignBoxesZ,
+  distributeBoxes,
+  type AlignBox,
+  type AlignMode
+} from '../align';
 import {
   PANEL_SHAPE_COUNT_LABELS,
   PANEL_SHAPE_COUNT_MAX,
@@ -200,45 +206,6 @@ function round2(v: number): number {
 
 function normDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;
-}
-
-function freeSpot(
-  project: SpaceProject,
-  width: number,
-  depth: number
-): { x: number; z: number } {
-  const rv = resolveVenue(project.venue);
-  const index = (project.furniture?.length ?? 0) + (project.freePanels?.length ?? 0);
-  const patterns: Array<[number, number]> = [
-    [0, 0],
-    [1.6, 0],
-    [-1.6, 0],
-    [0, 1.6],
-    [0, -1.6],
-    [1.6, 1.6],
-    [-1.6, -1.6],
-    [1.6, -1.6],
-    [-1.6, 1.6]
-  ];
-  const base = patterns[index % patterns.length];
-  const extra = Math.floor(index / patterns.length) * 0.7;
-  let x = base[0] + extra;
-  let z = base[1] - extra;
-  const margin = Math.max(0.3, Math.max(width, depth) / 2 + 0.1);
-  if (rv.shape === 'circle') {
-    const maxR = Math.max(0.3, rv.radius - margin);
-    const d = Math.hypot(x, z);
-    if (d > maxR) {
-      x = (x / d) * maxR;
-      z = (z / d) * maxR;
-    }
-  } else {
-    const mx = Math.max(0.2, rv.width / 2 - margin);
-    const mz = Math.max(0.2, rv.depth / 2 - margin);
-    x = Math.max(-mx, Math.min(mx, x));
-    z = Math.max(-mz, Math.min(mz, z));
-  }
-  return { x: round2(x), z: round2(z) };
 }
 
 const Segmented: React.FC<{
@@ -792,6 +759,40 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       ? `Lettrage « ${selectedFurniture.brandText || 'MARQUE'} »`
                       : FURNITURE_SPECS[selectedFurniture.kind].label;
 
+  const selectedAlignBoxes: AlignBox[] = [
+    ...furniture
+      .filter((f) => selectionList.some((s) => s.type === 'furniture' && s.id === f.id))
+      .map((f) => ({ id: f.id, x: f.x, z: f.z, width: f.width, depth: f.depth })),
+    ...freePanels
+      .filter((p) => selectionList.some((s) => s.type === 'freePanel' && s.id === p.id))
+      .map((p) => ({ id: p.id, x: p.x, z: p.z, width: p.width, depth: p.depth }))
+  ];
+
+  const applyAxisPositions = (updates: Record<string, number>, axis: 'x' | 'z') => {
+    if (Object.keys(updates).length === 0) return;
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) =>
+        updates[f.id] !== undefined ? { ...f, [axis]: updates[f.id] } : f
+      ),
+      freePanels: (prev.freePanels ?? []).map((f) =>
+        updates[f.id] !== undefined ? { ...f, [axis]: updates[f.id] } : f
+      )
+    }));
+  };
+
+  const alignSelection = (axis: 'x' | 'z', mode: AlignMode) => {
+    const updates =
+      axis === 'x'
+        ? alignBoxesX(selectedAlignBoxes, mode)
+        : alignBoxesZ(selectedAlignBoxes, mode);
+    applyAxisPositions(updates, axis);
+  };
+
+  const distributeSelection = (axis: 'x' | 'z') => {
+    applyAxisPositions(distributeBoxes(selectedAlignBoxes, axis), axis);
+  };
+
   return (
     <div className="pb-6">
       <SidebarHeader
@@ -830,6 +831,64 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           >
             <b className="text-gold-400">{multiSelectionCount} éléments du même type</b> : les
             réglages ci-dessous s’appliquent à toute la sélection.
+          </div>
+        )}
+        {selectedAlignBoxes.length >= 2 && (
+          <div
+            role="group"
+            aria-label="Aligner et répartir la sélection"
+            className="rounded-xl border border-dark-800 bg-dark-950/50 px-3 py-2.5"
+          >
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
+              Aligner la sélection
+            </p>
+            <div className="mt-1 grid grid-cols-3 gap-1">
+              {(
+                [
+                  ['x', 'start', 'Gauche', 'Aligner sur le bord gauche de la sélection (X min)'],
+                  ['x', 'center', 'Centre', 'Centrer la sélection sur X'],
+                  ['x', 'end', 'Droite', 'Aligner sur le bord droit de la sélection (X max)'],
+                  ['z', 'start', 'Avant', 'Aligner sur le bord avant de la sélection (Z min)'],
+                  ['z', 'center', 'Milieu', 'Centrer la sélection sur Z'],
+                  ['z', 'end', 'Arrière', 'Aligner sur le bord arrière de la sélection (Z max)']
+                ] as Array<['x' | 'z', AlignMode, string, string]>
+              ).map(([axis, mode, label, title]) => (
+                <button
+                  key={`${axis}-${mode}`}
+                  type="button"
+                  title={title}
+                  onClick={() => alignSelection(axis, mode)}
+                  className="min-w-0 whitespace-nowrap rounded-lg border border-dark-700/70 bg-dark-950/50 px-1.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {selectedAlignBoxes.length >= 3 && (
+              <>
+                <p className="mt-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
+                  Répartir également
+                </p>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    title="Répartir les éléments à intervalles égaux le long de X"
+                    onClick={() => distributeSelection('x')}
+                    className="min-w-0 whitespace-nowrap rounded-lg border border-dark-700/70 bg-dark-950/50 px-1.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+                  >
+                    En largeur (X)
+                  </button>
+                  <button
+                    type="button"
+                    title="Répartir les éléments à intervalles égaux le long de Z"
+                    onClick={() => distributeSelection('z')}
+                    className="min-w-0 whitespace-nowrap rounded-lg border border-dark-700/70 bg-dark-950/50 px-1.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+                  >
+                    En profondeur (Z)
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
         {/* Bibliothèque */}

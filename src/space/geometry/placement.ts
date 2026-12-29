@@ -1,5 +1,5 @@
 import { ResolvedVenue, getCirclePoint, getDoorPlacement, getWallFrame, resolveVenue } from './room';
-import { VenueSpec } from '../types';
+import { SpaceProject, VenueSpec } from '../types';
 
 // ─────────────────────────────────────────────────────────────
 //  Placement libre : dans l'enceinte ET en dehors
@@ -81,4 +81,47 @@ export function entranceCarpetPlacement(
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
+}
+
+/**
+ * Point de pose libre pour un nouvel élément : quelques positions types autour
+ * du centre, décalées à chaque ajout, bornées à l'intérieur de l'enceinte.
+ */
+export function freeSpot(
+  project: Pick<SpaceProject, 'venue' | 'furniture' | 'freePanels'>,
+  width: number,
+  depth: number
+): { x: number; z: number } {
+  const rv = resolveVenue(project.venue);
+  const index = (project.furniture?.length ?? 0) + (project.freePanels?.length ?? 0);
+  const patterns: Array<[number, number]> = [
+    [0, 0],
+    [1.6, 0],
+    [-1.6, 0],
+    [0, 1.6],
+    [0, -1.6],
+    [1.6, 1.6],
+    [-1.6, -1.6],
+    [1.6, -1.6],
+    [-1.6, 1.6]
+  ];
+  const base = patterns[index % patterns.length];
+  const extra = Math.floor(index / patterns.length) * 0.7;
+  let x = base[0] + extra;
+  let z = base[1] - extra;
+  const margin = Math.max(0.3, Math.max(width, depth) / 2 + 0.1);
+  if (rv.shape === 'circle') {
+    const maxR = Math.max(0.3, rv.radius - margin);
+    const d = Math.hypot(x, z);
+    if (d > maxR) {
+      x = (x / d) * maxR;
+      z = (z / d) * maxR;
+    }
+  } else {
+    const mx = Math.max(0.2, rv.width / 2 - margin);
+    const mz = Math.max(0.2, rv.depth / 2 - margin);
+    x = Math.max(-mx, Math.min(mx, x));
+    z = Math.max(-mz, Math.min(mz, z));
+  }
+  return { x: round2(x), z: round2(z) };
 }

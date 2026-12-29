@@ -11,7 +11,7 @@
 npm install                 # dépendances
 npm run dev                 # serveur Vite sur http://localhost:5173
 npx tsc --noEmit            # vérification TypeScript
-npx vitest run              # tests unitaires purs (190 tests / 22 fichiers)
+npx vitest run              # tests unitaires purs (195 tests / 23 fichiers)
 npm run build               # build production (dist/)
 ```
 
@@ -162,7 +162,7 @@ state/useWorkspaceSync.ts                envoi cloud automatique différé dans 
 print/state/printProjects.ts             méta + index multi-projets Print, lecture/écriture des clés historiques
 print/state/printFiles.ts                bundles .json Mockz Print (pages + visuels)
 print/components/PrintProjectsDashboard.tsx  Mes projets Print (cartes, CRUD, import/export, compte cloud partagé)
-tests/ (Vitest)                          22 fichiers / 190 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, recherche du catalogue, miniatures, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
+tests/ (Vitest)                          23 fichiers / 195 tests : panneaux, piliers, formes, placement, polygones, côtés de polygone, modèles L/U/T, SVG ajouré, annexes/portes complètes, éléments scénographiques, catalogue étendu, recherche du catalogue, alignement/répartition, miniatures, pose des objets, snapshot/publication, projets/bundles/clés, projets Print
 ```
 
 Points techniques à ne pas régresser :
@@ -208,3 +208,4 @@ Points techniques à ne pas régresser :
 - Nommage neutre : marque par défaut « MARQUE » pour le lettrage, l'arche et le logo lumineux, démo « Votre événement », exemples et placeholders sans nom de client, exemple d'invitation Print neutre, test `signageFurniture.test.ts` ; documents client retirés du dépôt.
 - Catalogue étendu (36 tuiles) : banc, estrade, écran LED, enceinte sono, grande plante, bouquet de fleurs, arbre, palmier, parasol, route, pavés, gazon ; kakémono sur pied / roll-up / en X / mural ; figurant enfant aux proportions réelles et figurant ado, tailles réelles appliquées à chaque silhouette.
 - Recherche dans la bibliothèque d'éléments : filtre instantané des 36 tuiles par libellé, description ou synonyme, sans accents ni majuscules, pluriel et multi-mots tolérés, compteur de résultats et état vide ; recherche isolée dans `src/space/furnitureSearch.ts` (6 tests) ; réserve d'idées dans `docs/IDEES.md`.
+- Palette de commandes (⌘/Ctrl + K) : étapes, vues, vues enregistrées, ambiances, actions et ajout direct des 36 éléments (même pose que la bibliothèque) ; alignement et répartition de la sélection (Gauche / Centre / Droite, Avant / Milieu / Arrière, répartir en X et Z) via `src/space/align.ts` (5 tests) ; feuille de route ordonnée en 8 phases dans `docs/IDEES.md`.
