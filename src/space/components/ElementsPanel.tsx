@@ -6,6 +6,8 @@ import {
   Columns3,
   Copy,
   DoorOpen,
+  Eye,
+  EyeOff,
   Fence,
   Flag,
   Flower,
@@ -19,6 +21,8 @@ import {
   LayoutGrid,
   LeafyGreen,
   Lightbulb,
+  Lock,
+  LockOpen,
   Monitor,
   PanelsTopLeft,
   RectangleHorizontal,
@@ -31,6 +35,7 @@ import {
   Speaker,
   Sprout,
   SquareDashed,
+  Star,
   Store,
   Table2,
   Tent,
@@ -105,6 +110,14 @@ import { SidebarHeader } from './SidebarHeader';
 import { AssetPickerModal } from './AssetPickerModal';
 import { Plan2DModal } from './Plan2DModal';
 import { matchesFreePanel, searchFurnitureKinds } from '../furnitureSearch';
+import {
+  getFavoriteKinds,
+  getRecentKinds,
+  LIB_DRAG_MIME,
+  LIBRARY_FAMILIES,
+  pushRecentKind,
+  toggleFavoriteKind
+} from '../libraryPrefs';
 import { CHECKER_STYLE } from './uiStyles';
 import { makeId } from '../utils/format';
 
@@ -293,6 +306,9 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | null
   >('library');
   const [libQuery, setLibQuery] = useState('');
+  const [libFamily, setLibFamily] = useState<string>('all');
+  const [favorites, setFavorites] = useState<string[]>(() => getFavoriteKinds());
+  const [recents, setRecents] = useState<string[]>(() => getRecentKinds());
   const toggleSection = (
     id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look'
   ) => setOpenSection((prev) => (prev === id ? null : id));
@@ -434,6 +450,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       ...prev,
       furniture: [...(prev.furniture ?? []), item]
     }));
+    setRecents(pushRecentKind(kind));
     onSelectElement({ type: 'furniture', id });
   };
 
@@ -467,6 +484,25 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     mutateProject((prev) => ({
       ...prev,
       freePanels: (prev.freePanels ?? []).map((f) => (ids.has(f.id) ? { ...f, ...patch } : f))
+    }));
+  };
+
+  /** Verrouiller / masquer un élément précis (liste), sans effet de groupe. */
+  const toggleFurnitureFlag = (id: string, key: 'locked' | 'hidden') => {
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) =>
+        f.id === id ? { ...f, [key]: !f[key] } : f
+      )
+    }));
+  };
+
+  const toggleFreeFlag = (id: string, key: 'locked' | 'hidden') => {
+    mutateProject((prev) => ({
+      ...prev,
+      freePanels: (prev.freePanels ?? []).map((f) =>
+        f.id === id ? { ...f, [key]: !f[key] } : f
+      )
     }));
   };
 
@@ -599,39 +635,84 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const renderKindCard = (kind: FurnitureKind) => {
     const spec = FURNITURE_SPECS[kind];
     const Icon = KIND_ICONS[kind];
+    const fav = favorites.includes(kind);
     return (
-      <button
+      <div
         key={kind}
-        type="button"
-        title={spec.hint}
-        onClick={() => addFurniture(kind)}
-        className="mz-lib-tile group"
+        className="mz-lib-cell"
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(LIB_DRAG_MIME, kind);
+          e.dataTransfer.setData('text/plain', spec.label);
+          e.dataTransfer.effectAllowed = 'copy';
+        }}
       >
-        <span className="mz-lib-art" aria-hidden="true">
-          <Icon />
-        </span>
-        <span className="mz-lib-label">{spec.label}</span>
-      </button>
+        <button
+          type="button"
+          title={spec.hint}
+          onClick={() => addFurniture(kind)}
+          className="mz-lib-tile group"
+        >
+          <span className="mz-lib-art" aria-hidden="true">
+            <Icon />
+          </span>
+          <span className="mz-lib-label">{spec.label}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={
+            fav ? `Retirer ${spec.label} des favoris` : `Ajouter ${spec.label} aux favoris`
+          }
+          aria-pressed={fav}
+          title={fav ? 'Retirer des favoris' : 'Mettre en favori'}
+          onClick={(e) => {
+            e.stopPropagation();
+            setFavorites(toggleFavoriteKind(kind));
+          }}
+          className="mz-lib-star"
+        >
+          <Star aria-hidden="true" fill={fav ? 'currentColor' : 'none'} />
+        </button>
+      </div>
     );
   };
 
   const renderFreePanelCard = () => (
-    <button
-      type="button"
-      title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
-      onClick={addFreePanel}
-      className="mz-lib-tile group"
+    <div
+      key="freePanel"
+      className="mz-lib-cell"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(LIB_DRAG_MIME, 'freePanel');
+        e.dataTransfer.setData('text/plain', 'Panneau libre');
+        e.dataTransfer.effectAllowed = 'copy';
+      }}
     >
-      <span className="mz-lib-art" aria-hidden="true">
-        <PanelsTopLeft />
-      </span>
-      <span className="mz-lib-label">Panneau libre</span>
-    </button>
+      <button
+        type="button"
+        title="Panneau double-face libre, déplaçable et pivotable pour construire un stand"
+        onClick={addFreePanel}
+        className="mz-lib-tile group"
+      >
+        <span className="mz-lib-art" aria-hidden="true">
+          <PanelsTopLeft />
+        </span>
+        <span className="mz-lib-label">Panneau libre</span>
+      </button>
+    </div>
   );
 
-  const libSearching = libQuery.trim().length > 0;
-  const libHits = searchFurnitureKinds(libQuery);
-  const freePanelHit = matchesFreePanel(libQuery);
+  const libQueryActive = libQuery.trim().length > 0;
+  const libFiltering = libQueryActive || libFamily !== 'all';
+  const libHits = (libQueryActive ? searchFurnitureKinds(libQuery) : FURNITURE_ORDER).filter(
+    (kind) => {
+      if (libFamily === 'all') return true;
+      if (libFamily === 'fav') return favorites.includes(kind);
+      return FURNITURE_SPECS[kind].group === libFamily;
+    }
+  );
+  const freePanelHit =
+    matchesFreePanel(libQuery) && (libFamily === 'all' || libFamily === 'stand');
   const libResultCount = libHits.length + (freePanelHit ? 1 : 0);
 
   const limits = selectedFurniture ? furnitureLimits(selectedFurniture.kind) : null;
@@ -793,6 +874,39 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     applyAxisPositions(distributeBoxes(selectedAlignBoxes, axis), axis);
   };
 
+  const selectedIdsSet = new Set(selectionList.map((s) => s.id));
+  const selectionHasGroup =
+    furniture.some((f) => selectedIdsSet.has(f.id) && !!f.groupId) ||
+    freePanels.some((p) => selectedIdsSet.has(p.id) && !!p.groupId);
+
+  const groupSelection = () => {
+    if (selectionList.length < 2) return;
+    const gid = makeId('grp');
+    const ids = new Set(selectionList.map((s) => s.id));
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) =>
+        ids.has(f.id) ? { ...f, groupId: gid } : f
+      ),
+      freePanels: (prev.freePanels ?? []).map((f) =>
+        ids.has(f.id) ? { ...f, groupId: gid } : f
+      )
+    }));
+  };
+
+  const ungroupSelection = () => {
+    const ids = new Set(selectionList.map((s) => s.id));
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: (prev.furniture ?? []).map((f) =>
+        ids.has(f.id) ? { ...f, groupId: null } : f
+      ),
+      freePanels: (prev.freePanels ?? []).map((f) =>
+        ids.has(f.id) ? { ...f, groupId: null } : f
+      )
+    }));
+  };
+
   return (
     <div className="pb-6">
       <SidebarHeader
@@ -889,14 +1003,46 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 </div>
               </>
             )}
+            <p className="mt-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
+              Groupe
+            </p>
+            <div className="mt-1 grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                title="Réunir la sélection : les éléments se sélectionnent et se déplacent ensemble"
+                onClick={groupSelection}
+                className="min-w-0 whitespace-nowrap rounded-lg border border-dark-700/70 bg-dark-950/50 px-1.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100"
+              >
+                Grouper
+              </button>
+              <button
+                type="button"
+                disabled={!selectionHasGroup}
+                title={
+                  selectionHasGroup
+                    ? 'Séparer les éléments groupés'
+                    : 'Aucun élément groupé dans la sélection'
+                }
+                onClick={ungroupSelection}
+                className="min-w-0 whitespace-nowrap rounded-lg border border-dark-700/70 bg-dark-950/50 px-1.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-dark-500 hover:text-dark-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Dégrouper
+              </button>
+            </div>
           </div>
         )}
         {/* Bibliothèque */}
         <Collapsible
           title="Ajouter un élément"
           summary={
-            libSearching
-              ? `${libResultCount} résultat${libResultCount > 1 ? 's' : ''} · « ${libQuery.trim().slice(0, 28)} »`
+            libFiltering
+              ? `${libResultCount} résultat${libResultCount > 1 ? 's' : ''}${
+                  libQueryActive
+                    ? ` · « ${libQuery.trim().slice(0, 28)} »`
+                    : ` · ${
+                        LIBRARY_FAMILIES.find((f) => f.id === libFamily)?.label ?? ''
+                      }`
+                }`
               : `${FURNITURE_ORDER.length + 1} éléments · mobilier, déco, scène, circulation, stand`
           }
           open={openSection === 'library'}
@@ -931,11 +1077,28 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             )}
           </div>
 
-          {libSearching ? (
+          <div className="mz-lib-chips" role="group" aria-label="Filtrer par famille">
+            {LIBRARY_FAMILIES.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="mz-lib-chip"
+                aria-pressed={libFamily === f.id}
+                onClick={() => setLibFamily(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {libFiltering ? (
             libResultCount === 0 ? (
               <div className="rounded-xl border border-dashed border-dark-700/60 px-3 py-3 text-center text-[10px] leading-relaxed text-dark-400">
-                Aucun élément pour « {libQuery.trim()} ». Essayez « plante », « kakémono », « sol »,
-                « fleurs »…
+                {libQueryActive
+                  ? `Aucun élément pour « ${libQuery.trim()} ». Essayez « plante », « kakémono », « sol », « fleurs »…`
+                  : libFamily === 'fav'
+                    ? 'Aucun favori pour l’instant : touchez l’étoile d’un élément pour le retrouver ici.'
+                    : 'Aucun élément dans cette famille.'}
               </div>
             ) : (
               <>
@@ -945,13 +1108,37 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 </div>
                 <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
                   {libResultCount} élément{libResultCount > 1 ? 's' : ''} sur{' '}
-                  {FURNITURE_ORDER.length + 1}. Effacez la recherche pour revoir toutes les
-                  familles.
+                  {FURNITURE_ORDER.length + 1}. Effacez la recherche ou revenez à « Tout » pour
+                  revoir toutes les familles.
                 </p>
               </>
             )
           ) : (
             <>
+              {recents.length > 0 && (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">
+                      Récents
+                    </p>
+                    {FURNITURE_SPECS[recents[0] as FurnitureKind] && (
+                      <button
+                        type="button"
+                        onClick={() => addFurniture(recents[0] as FurnitureKind)}
+                        title={`Ajouter à nouveau : glisser ou cliquer`}
+                        className="min-w-0 truncate text-[10px] font-semibold text-gold-400 transition-colors hover:text-gold-300"
+                      >
+                        ↺ Ajouter {FURNITURE_SPECS[recents[0] as FurnitureKind].label}
+                      </button>
+                    )}
+                  </div>
+                  <div className="mz-lib-grid">
+                    {recents
+                      .filter((k) => FURNITURE_SPECS[k as FurnitureKind])
+                      .map((k) => renderKindCard(k as FurnitureKind))}
+                  </div>
+                </>
+              )}
               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-dark-400">Mobilier</p>
               <div className="mz-lib-grid">
                 {FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === 'mobilier').map(renderKindCard)}
@@ -1029,7 +1216,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       active
                         ? 'border-gold-400/40 bg-gold-400/[0.08]'
                         : 'border-dark-800 bg-dark-950/50 hover:border-dark-700'
-                    }`}
+                    } ${fp.hidden ? 'opacity-55' : ''}`}
                   >
                     <button
                       type="button"
@@ -1043,6 +1230,36 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       <span className="ml-auto flex-shrink-0 font-mono text-[10px] text-dark-400">
                         {fmtNumber(fp.x, 2)} · {fmtNumber(fp.z, 2)}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        fp.hidden
+                          ? 'Afficher le panneau libre dans la vue 3D'
+                          : 'Masquer le panneau libre dans la vue 3D'
+                      }
+                      aria-pressed={!!fp.hidden}
+                      title={fp.hidden ? 'Afficher dans la vue 3D' : 'Masquer dans la vue 3D'}
+                      onClick={() => toggleFreeFlag(fp.id, 'hidden')}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                    >
+                      {fp.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        fp.locked
+                          ? 'Déverrouiller le panneau libre'
+                          : 'Verrouiller le panneau libre'
+                      }
+                      aria-pressed={!!fp.locked}
+                      title={fp.locked ? 'Déverrouiller' : 'Verrouiller le déplacement'}
+                      onClick={() => toggleFreeFlag(fp.id, 'locked')}
+                      className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-dark-800 hover:text-dark-100 ${
+                        fp.locked ? 'text-gold-400' : 'text-dark-400'
+                      }`}
+                    >
+                      {fp.locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
                     </button>
                     <button
                       type="button"
@@ -1068,7 +1285,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       active
                         ? 'border-gold-400/40 bg-gold-400/[0.08]'
                         : 'border-dark-800 bg-dark-950/50 hover:border-dark-700'
-                    }`}
+                    } ${item.hidden ? 'opacity-55' : ''}`}
                   >
                     <button
                       type="button"
@@ -1091,6 +1308,36 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       <span className="ml-auto flex-shrink-0 font-mono text-[10px] text-dark-400">
                         {fmtNumber(item.x, 2)} · {fmtNumber(item.z, 2)}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        item.hidden
+                          ? `Afficher ${spec.label} dans la vue 3D`
+                          : `Masquer ${spec.label} dans la vue 3D`
+                      }
+                      aria-pressed={!!item.hidden}
+                      title={item.hidden ? 'Afficher dans la vue 3D' : 'Masquer dans la vue 3D'}
+                      onClick={() => toggleFurnitureFlag(item.id, 'hidden')}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                    >
+                      {item.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        item.locked
+                          ? `Déverrouiller ${spec.label}`
+                          : `Verrouiller ${spec.label}`
+                      }
+                      aria-pressed={!!item.locked}
+                      title={item.locked ? 'Déverrouiller' : 'Verrouiller le déplacement'}
+                      onClick={() => toggleFurnitureFlag(item.id, 'locked')}
+                      className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-dark-800 hover:text-dark-100 ${
+                        item.locked ? 'text-gold-400' : 'text-dark-400'
+                      }`}
+                    >
+                      {item.locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
                     </button>
                     <button
                       type="button"

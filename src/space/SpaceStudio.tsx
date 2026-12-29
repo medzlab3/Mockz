@@ -8,6 +8,7 @@ import {
   Images,
   Keyboard,
   Loader2,
+  Magnet,
   Redo2,
   Share2,
   SlidersHorizontal,
@@ -48,6 +49,8 @@ import { ImageExportModal } from './components/ImageExportModal';
 import { CommandPalette, Command } from './components/CommandPalette';
 import { createFurnitureItem, createFreePanelItem, FURNITURE_ORDER, FURNITURE_SPECS } from './furniture';
 import { KIND_SEARCH_KEYWORDS } from './furnitureSearch';
+import { pushRecentKind } from './libraryPrefs';
+import { snapPlacement } from './snap';
 import { useModalFocus } from '../utils/useModalFocus';
 import { makeId } from './utils/format';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
@@ -117,6 +120,13 @@ export const SpaceStudio: React.FC = () => {
   const [imageOpen, setImageOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [magnet, setMagnet] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('mockz-space-magnet') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [flightPanelOpen, setFlightPanelOpen] = useState(false);
   const [followSelection, setFollowSelection] = useState(true);
   const [activeSpaceId, setActiveSpaceId] = useState<string>('main');
@@ -401,12 +411,58 @@ export const SpaceStudio: React.FC = () => {
       }
       const item = createFurnitureItem(kind, id, x, z, rotation);
       mutateProject((prev) => ({ ...prev, furniture: [...(prev.furniture ?? []), item] }));
+      pushRecentKind(kind);
       setSelectedElements([{ type: 'furniture', id }]);
       setSelectedPanelId(null);
       setStep('amenager');
       showToast(`${spec.label} ajouté`);
     },
     [project, mutateProject, showToast]
+  );
+
+  /** Dépôt d'un élément de la bibliothèque sur la scène 3D, à la position du pointeur. */
+  const handleDropLibrary = useCallback(
+    (kind: string, clientX: number, clientY: number) => {
+      const floor = canvasRef.current?.getFloorPoint(clientX, clientY);
+      if (!floor) return;
+      if (kind === 'freePanel') {
+        const id = makeId('fpl');
+        const snapped = snapPlacement(
+          resolveVenue(project.venue),
+          floor.x,
+          floor.z,
+          1.2,
+          0.3,
+          magnet
+        );
+        const item = createFreePanelItem(id, snapped.x, snapped.z, 0);
+        mutateProject((prev) => ({ ...prev, freePanels: [...(prev.freePanels ?? []), item] }));
+        setSelectedElements([{ type: 'freePanel', id }]);
+        setSelectedPanelId(null);
+        setStep('amenager');
+        showToast('Panneau libre déposé');
+        return;
+      }
+      const spec = FURNITURE_SPECS[kind as FurnitureKind];
+      if (!spec) return;
+      const id = makeId('fur');
+      const snapped = snapPlacement(
+        resolveVenue(project.venue),
+        floor.x,
+        floor.z,
+        spec.defaults.width,
+        spec.defaults.depth,
+        magnet
+      );
+      const item = createFurnitureItem(kind as FurnitureKind, id, snapped.x, snapped.z, 0);
+      mutateProject((prev) => ({ ...prev, furniture: [...(prev.furniture ?? []), item] }));
+      pushRecentKind(kind);
+      setSelectedElements([{ type: 'furniture', id }]);
+      setSelectedPanelId(null);
+      setStep('amenager');
+      showToast(`${spec.label} déposé`);
+    },
+    [project.venue, magnet, mutateProject, showToast]
   );
 
   const addFreePanelFromPalette = useCallback(() => {
@@ -651,13 +707,55 @@ export const SpaceStudio: React.FC = () => {
     setActiveSavedId(null);
   }, []);
 
-  const handleSelectElement = useCallback((el: SelectedElement | null) => {
-    setSelectedElements(el ? [el] : []);
-    if (el) {
+  /** Membres du même groupe qu'un élément (sélection et déplacement ensemble). */
+  const expandGroup = useCallback(
+    (el: SelectedElement): SelectedElement[] => {
+      const src =
+        el.type === 'furniture' ? project.furniture ?? [] : project.freePanels ?? [];
+      const hit = (src as Array<{ id: string; groupId?: string | null }>).find(
+        (x) => x.id === el.id
+      );
+      const gid = hit?.groupId ?? null;
+      if (!gid) return [el];
+      const members: SelectedElement[] = [
+        ...(project.furniture ?? [])
+          .filter((f) => f.groupId === gid)
+          .map((f) => ({ type: 'furniture' as const, id: f.id })),
+        ...(project.freePanels ?? [])
+          .filter((f) => f.groupId === gid)
+          .map((f) => ({ type: 'freePanel' as const, id: f.id }))
+      ];
+      return members.length > 0 ? members : [el];
+    },
+    [project.furniture, project.freePanels]
+  );
+
+  const handleSelectElement = useCallback(
+    (el: SelectedElement | null) => {
+      setSelectedElements(el ? expandGroup(el) : []);
+      if (el) {
+        setSelectedPanelId(null);
+        setStep('amenager');
+      }
+    },
+    [expandGroup]
+  );
+
+  /** Sélection par rectangle : union avec la sélection courante (Maj/Ctrl + glisser). */
+  const handleSelectEntities = useCallback(
+    (ents: Array<{ type: 'furniture' | 'freePanel'; id: string }>, additive = false) => {
       setSelectedPanelId(null);
+      setSelectedElements((prev) => {
+        const next: SelectedElement[] = additive ? [...prev] : [];
+        for (const el of ents) {
+          if (!next.some((x) => x.type === el.type && x.id === el.id)) next.push(el);
+        }
+        return next;
+      });
       setStep('amenager');
-    }
-  }, []);
+    },
+    []
+  );
 
   const handleSelectEntity = useCallback(
     (ent: SceneEntity | null, additive = false) => {
@@ -682,17 +780,17 @@ export const SpaceStudio: React.FC = () => {
       }
       setSelectedPanelId(null);
       setSelectedElements((prev) => {
-        const exists = prev.some((el) => el.type === ent.type && el.id === ent.id);
         if (additive) {
+          const exists = prev.some((el) => el.type === ent.type && el.id === ent.id);
           return exists
             ? prev.filter((el) => !(el.type === ent.type && el.id === ent.id))
             : [...prev, { type: ent.type, id: ent.id }];
         }
-        return [{ type: ent.type, id: ent.id }];
+        return expandGroup({ type: ent.type, id: ent.id });
       });
       setStep('amenager');
     },
-    []
+    [expandGroup]
   );
 
   const handleMoveEntity = useCallback(
@@ -746,23 +844,29 @@ export const SpaceStudio: React.FC = () => {
 
   const deleteSelectedElements = useCallback(() => {
     if (selectedElements.length === 0) return;
-    const fIds = new Set(
-      selectedElements.filter((el) => el.type === 'furniture').map((el) => el.id)
-    );
-    const pIds = new Set(
-      selectedElements.filter((el) => el.type === 'freePanel').map((el) => el.id)
-    );
+    // Les éléments verrouillés ne partent pas (à déverrouiller d'abord).
+    const lockedIds = new Set<string>([
+      ...(project.furniture ?? []).filter((f) => f.locked).map((f) => f.id),
+      ...(project.freePanels ?? []).filter((f) => f.locked).map((f) => f.id)
+    ]);
+    const removable = selectedElements.filter((el) => !lockedIds.has(el.id));
+    if (removable.length === 0) {
+      showToast('Sélection verrouillée : déverrouillez-la pour la retirer');
+      return;
+    }
+    const fIds = new Set(removable.filter((el) => el.type === 'furniture').map((el) => el.id));
+    const pIds = new Set(removable.filter((el) => el.type === 'freePanel').map((el) => el.id));
     mutateProject((prev) => ({
       ...prev,
       furniture: (prev.furniture ?? []).filter((f) => !fIds.has(f.id)),
       freePanels: (prev.freePanels ?? []).filter((p) => !pIds.has(p.id))
     }));
-    const count = selectedElements.length;
+    const count = removable.length;
     setSelectedElements([]);
     showToast(
       count > 1 ? `${count} éléments retirés de l’espace` : 'Élément retiré de l’espace'
     );
-  }, [selectedElements, mutateProject, showToast]);
+  }, [selectedElements, project.furniture, project.freePanels, mutateProject, showToast]);
 
   const nudgeSelectedElements = useCallback(
     (dx: number, dz: number) => {
@@ -773,12 +877,12 @@ export const SpaceStudio: React.FC = () => {
       mutateProject((prev) => ({
         ...prev,
         furniture: (prev.furniture ?? []).map((f) => {
-          if (!ids.has(f.id)) return f;
+          if (!ids.has(f.id) || f.locked) return f;
           const bounded = clampPlacement(resolved, f.x + dx, f.z + dz);
           return { ...f, x: Math.round(bounded.x * 100) / 100, z: Math.round(bounded.z * 100) / 100 };
         }),
         freePanels: (prev.freePanels ?? []).map((f) => {
-          if (!ids.has(f.id)) return f;
+          if (!ids.has(f.id) || f.locked) return f;
           const bounded = clampPlacement(resolved, f.x + dx, f.z + dz);
           return { ...f, x: Math.round(bounded.x * 100) / 100, z: Math.round(bounded.z * 100) / 100 };
         })
@@ -1101,6 +1205,25 @@ export const SpaceStudio: React.FC = () => {
             >
               <Redo2 aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !magnet;
+                setMagnet(next);
+                try {
+                  localStorage.setItem('mockz-space-magnet', next ? '1' : '0');
+                } catch {
+                  /* stockage indisponible */
+                }
+                showToast(next ? 'Aimant activé : grille 25 cm, murs, centre' : 'Aimant désactivé');
+              }}
+              className="mz-icon-btn"
+              aria-pressed={magnet}
+              title={`Aimant ${magnet ? 'activé' : 'désactivé'} : grille 25 cm, murs, centre de l’espace`}
+              aria-label="Aimantation du placement"
+            >
+              <Magnet aria-hidden="true" />
+            </button>
           </div>
 
           {cloudSync.profile ? (
@@ -1229,6 +1352,9 @@ export const SpaceStudio: React.FC = () => {
             onMoveEntity={handleMoveEntity}
             onMoveEntities={handleMoveEntities}
             onEntityDragStart={handleEntityDragStart}
+            snapEnabled={magnet}
+            onSelectEntities={handleSelectEntities}
+            onDropLibrary={handleDropLibrary}
             onDropFilesOnPanel={handleDropFilesOnPanel}
             onUserOrbit={() => {
               setViewKind('free');
@@ -1531,6 +1657,7 @@ export const SpaceStudio: React.FC = () => {
                 {[
                   ['Flèches', 'déplacer l’élément sélectionné de 10 cm'],
                   ['Maj + flèches', 'déplacer de 50 cm'],
+                  ['Maj + glisser', 'sélectionner par rectangle'],
                   ['R', 'pivoter la sélection d’un quart de tour'],
                   ['⌘D', 'dupliquer la sélection'],
                   ['F', 'cadrer la sélection'],

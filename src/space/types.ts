@@ -252,6 +252,12 @@ export interface FurnitureItem {
    * Le dessus et le dessous gardent la couleur principale.
    */
   faceBrands?: PillarFaceBrand[];
+  /** Dernier étage : plan 2D, commentaires, etc. */
+  locked?: boolean;
+  /** Masqué dans la scène 3D (reste éditable dans la liste et le plan 2D). */
+  hidden?: boolean;
+  /** Groupe : les éléments d'un même groupe se sélectionnent et se déplacent ensemble. */
+  groupId?: string | null;
   /** Tapis : rectangle ou rond (frange et bordure adaptées). */
   carpetShape?: CarpetShape;
   /** Barrière à cordes : nombre de piliers (2..8), corde tendue entre chacun. */
@@ -294,6 +300,12 @@ export interface FreePanelItem {
   visual: PanelVisual | null;
   outerVisual?: PanelVisual | null;
   label?: string;
+  /** Verrouillé : ne se déplace plus au glisser ni aux flèches. */
+  locked?: boolean;
+  /** Masqué dans la scène 3D. */
+  hidden?: boolean;
+  /** Groupe : sélection et déplacement ensemble. */
+  groupId?: string | null;
 }
 
 /** Entité sélectionnable dans la scène. */

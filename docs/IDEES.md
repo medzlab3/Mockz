@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : lot J (palette de commandes ⌘K, alignement et répartition de la sélection).
+Dernière mise à jour : lot K (fin de la phase 1 : aimantation 3D, glisser-déposer, recherche enrichie, verrouiller/masquer/grouper, sélection par rectangle).
 
 ---
 
@@ -13,11 +13,11 @@ Dernière mise à jour : lot J (palette de commandes ⌘K, alignement et répart
 - [x] 1.1 **Palette de commandes ⌘/Ctrl + K** : étapes, vues, vues enregistrées, ambiances, actions (annuler, rétablir, dupliquer, pivoter, enregistrer la vue, exporter image/vidéo, partager, bibliothèque, aide) et ajout direct des 36 éléments par nom ou synonyme.
 - [x] 1.2 **Raccourcis clavier** : ⌘Z / ⇧⌘Z / ⌘Y, ⌘D, R, F, flèches (10 cm, Maj 50 cm), 1 à 4, ?, Échap, ⌘K ; aide clavier mise à jour.
 - [x] 1.3 **Aligner et répartir la sélection** (2 éléments et plus) : Gauche / Centre / Droite en X, Avant / Milieu / Arrière en Z, répartition régulière en largeur (X) et profondeur (Z) dès 3 éléments.
-- [ ] 1.4 **Aimantation 3D** : grille 0,25 m, accrochage aux murs, aux coins, aux autres objets et au centre de l'espace.
-- [ ] 1.5 **Glisser-déposer depuis la bibliothèque** vers la scène ou le Plan 2D.
-- [ ] 1.6 **Recherche enrichie** : filtres par famille, récents, favoris ★, « dupliquer le dernier ajouté ».
-- [ ] 1.7 **Verrouiller / masquer, grouper / dégrouper** les éléments.
-- [ ] 1.8 **Sélection par rectangle en 3D** et « sélectionner tout le même type ».
+- [x] 1.4 **Aimantation 3D** : grille de 25 cm, murs de l'enceinte (bord à moins de 14 cm), centre de l'espace, bord intérieur d'un cercle ; bouton aimant dans la barre (état mémorisé), appliqué au glissé et au dépôt depuis la bibliothèque (`src/space/snap.ts`, 5 tests).
+- [x] 1.5 **Glisser-déposer depuis la bibliothèque vers la scène 3D** (élément posé sous le pointeur, aimanté si l'aimant est actif) ; le Plan 2D étant modal, son ajout direct est noté en idée (section 9).
+- [x] 1.6 **Recherche enrichie** : puces de familles (Tout / Mobilier / Scène / Déco / Sol / Stand / ★ Favoris) combinables avec la recherche, étoile de favori sur chaque tuile (mémorisée), rangée « Récents » et bouton « ↺ Ajouter <dernier> » (`src/space/libraryPrefs.ts`).
+- [x] 1.7 **Verrouiller / masquer, grouper / dégrouper** : boutons œil et cadenas par ligne dans « Éléments placés » (les éléments masqués sortent de la scène 3D, les verrouillés ne se déplacent plus et résistent à Suppr), groupes qui se sélectionnent et se déplacent ensemble (glisser un membre entraîne tout le groupe).
+- [x] 1.8 **Sélection par rectangle en 3D** (Maj/Ctrl + glisser, rectangle dessiné, union avec la sélection ; un simple Maj + clic reste additif). « Sélectionner tout le même type » reste noté en idée.
 
 ### Phase 2 : Plan 2D et implantation
 - [ ] 2.1 **Cotes et mesures** : longueurs de murs, distances de passage, largeur des allées, surface libre, densité (m² par personne, capacité).
@@ -94,6 +94,13 @@ Dernière mise à jour : lot J (palette de commandes ⌘K, alignement et répart
 - **Aimant 3D** : repère visuel discret quand l'accrochage est actif.
 - **Bibliothèque** : « Derniers ajouts » en tête ; bouton « ajouter un autre du même type » sur la carte de sélection.
 - **Recherche** : bouton « effacer » dans l'état vide et suggestion cliquable.
+- **Aimant** : repère visuel au sol quand l'accrochage agit, accrochage aux bords des autres objets (aligner deux meubles), aimant partagé avec le Plan 2D.
+- **Plan 2D** : mini-palette d'ajout dans la modale (le glisser depuis la bibliothèque n'est pas possible tant que le plan est ouvert en plein écran).
+- **Récents / favoris** : réordonner les favoris, purger un récent, favoris par famille.
+- **Verrou / masquer** : cadenas et œil visibles sur l'élément en 3D, verrouiller tout un type ou une famille, masquer aussi dans le Plan 2D (option).
+- **Groupes** : nommer un groupe, le déplacer en 2D, le supprimer en gardant ses éléments.
+- **Rectangle** : soustraire avec Alt, prendre en compte les éléments dont le centre est hors rectangle mais la surface dedans.
+- **Glisser-déposer** : aperçu fantôme sous le curseur pendant le glissé ; dépôt hors enceinte borné proprement (déjà borné au clamp).
 
 ---
 

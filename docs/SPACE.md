@@ -172,7 +172,7 @@ Dans l'éditeur Espace, `useWorkspaceCloudSync(project)` envoie automatiquement 
 
 ```bash
 npx tsc --noEmit        # 0 erreur
-npx vitest run          # 23 fichiers, 195 tests
+npx vitest run          # 24 fichiers, 200 tests
 npm run build           # build production Vite
 ```
 
@@ -189,6 +189,7 @@ npm run build           # build production Vite
 - `tests/furnitureCatalog.test.ts` : catalogue étendu (12 nouveaux éléments, familles, bornes, kakémonos, silhouettes de figurant).
 - `tests/furnitureSearch.test.ts` : recherche du catalogue (accents, casse, pluriel, synonymes, multi-mots, panneau libre).
 - `tests/align.test.ts` : alignement X/Z (bord, centre, bord opposé), répartition régulière, arrondi au centimètre.
+- `tests/snap.test.ts` : aimantation 3D (grille 25 cm, centre, murs, cercle, désactivation).
 
 QA navigateur effectuée : tableaux de bord Espace et Print (vide, cartes, recherche, création, renommage, duplication, suppression, import, export), éditeurs (polygone + déco + paillote, header projet, statut cloud ; Print avec nom/client), aperçu client, et scénarios « autre appareil » (localStorage + IndexedDB vidés → connexion par clé → projets Espace **et** Print + visuels restaurés depuis Firestore).
 

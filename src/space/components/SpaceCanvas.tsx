@@ -21,6 +21,8 @@ import {
 import { resolveVenue, ResolvedVenue } from '../geometry/room';
 import { getSceneBounds } from '../geometry/annexes';
 import { clampPlacement } from '../geometry/placement';
+import { snapPlacement } from '../snap';
+import { LIB_DRAG_MIME } from '../libraryPrefs';
 import { getViewPreset, StudioView, ViewKind } from '../geometry/views';
 import { createSceneDronePlan, DronePlan, getDronePoseAt } from '../geometry/drone';
 import {
@@ -66,6 +68,8 @@ export interface SpaceCanvasHandle {
     position: [number, number, number];
     target: [number, number, number];
   } | null;
+  /** Point du sol (y = 0) sous un pixel client — utilisé pour le glisser-déposer depuis la bibliothèque. */
+  getFloorPoint: (clientX: number, clientY: number) => { x: number; z: number } | null;
   /** Vol animé vers une pose caméra (vue enregistrée). */
   applyCameraPose: (
     position: [number, number, number],
@@ -152,6 +156,15 @@ interface SpaceCanvasProps {
   ) => void;
   /** Début d'un glissement (pour n'empiler qu'une seule entrée d'historique). */
   onEntityDragStart?: () => void;
+  /** Aimantation du glissé : grille 25 cm, murs et centre de l'espace. */
+  snapEnabled?: boolean;
+  /** Sélection par rectangle (Maj/Ctrl + glisser) : entités touchées. */
+  onSelectEntities?: (
+    entities: Array<{ type: 'furniture' | 'freePanel'; id: string }>,
+    additive?: boolean
+  ) => void;
+  /** Dépôt d'un élément de la bibliothèque sur la scène (kind, position client). */
+  onDropLibrary?: (kind: string, clientX: number, clientY: number) => void;
 }
 
 export interface PanelAnchorHit {
@@ -227,7 +240,10 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       onSelectEntity,
       onMoveEntity,
       onMoveEntities,
-      onEntityDragStart
+      onEntityDragStart,
+      snapEnabled = true,
+      onSelectEntities,
+      onDropLibrary
     },
     ref
   ) => {
@@ -325,6 +341,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     followSelectionRef.current = followSelection;
     const onEntityDragStartRef = useRef(onEntityDragStart);
     onEntityDragStartRef.current = onEntityDragStart;
+    const snapEnabledRef = useRef(snapEnabled);
+    snapEnabledRef.current = snapEnabled;
+    const onSelectEntitiesRef = useRef(onSelectEntities);
+    onSelectEntitiesRef.current = onSelectEntities;
+    const onDropLibraryRef = useRef(onDropLibrary);
+    onDropLibraryRef.current = onDropLibrary;
     const recordingRef = useRef(false);
     const onTourStateRef = useRef(onTourState);
     onTourStateRef.current = onTourState;
@@ -1316,6 +1338,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       ref,
       () => ({
         setView: (kind, animate = true) => applyView(kind, animate),
+        getFloorPoint: (clientX, clientY) => floorPointAtRef.current(clientX, clientY),
         exportImage: (format = 'png', opts) => {
           const renderer = rendererRef.current;
           const scene = sceneRef.current;
@@ -1563,6 +1586,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           ent.type === 'furniture' ? furnitureRef.current : freePanelsRef.current;
         const item = list.find((x) => x.id === ent.id);
         if (!item) return;
+        if (item.locked) return;
         const floor = floorPointAtRef.current(e.clientX, e.clientY);
         if (!floor) return;
         e.stopPropagation();
@@ -1570,7 +1594,20 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         onEntityDragStartRef.current?.();
         const currentIds = selectedIdsRef.current;
         const entKeySel = currentIds.includes(ent.id);
-        const useGroup = entKeySel && currentIds.length > 1;
+        // Groupe : saisir un membre non sélectionné déplace tout le groupe.
+        const groupId = item.groupId ?? null;
+        let moveIds = currentIds;
+        if (!entKeySel && groupId) {
+          moveIds = [
+            ...furnitureRef.current
+              .filter((f) => f.groupId === groupId && !f.locked)
+              .map((f) => f.id),
+            ...freePanelsRef.current
+              .filter((f) => f.groupId === groupId && !f.locked)
+              .map((f) => f.id)
+          ];
+        }
+        const useGroup = moveIds.includes(ent.id) && moveIds.length > 1;
         if (!entKeySel) {
           onSelectEntityRef.current?.({ type: ent.type, id: ent.id });
         }
@@ -1581,11 +1618,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
           z: number;
         }> = [];
         if (useGroup) {
-          for (const id of currentIds) {
+          for (const id of moveIds) {
             const f = furnitureRef.current.find((x) => x.id === id);
-            if (f) starts.push({ type: 'furniture', id: f.id, x: f.x, z: f.z });
+            if (f && !f.locked) starts.push({ type: 'furniture', id: f.id, x: f.x, z: f.z });
             const fp = freePanelsRef.current.find((x) => x.id === id);
-            if (fp) starts.push({ type: 'freePanel', id: fp.id, x: fp.x, z: fp.z });
+            if (fp && !fp.locked) starts.push({ type: 'freePanel', id: fp.id, x: fp.x, z: fp.z });
           }
         }
         if (!starts.some((s) => s.id === ent.id)) {
@@ -1593,14 +1630,23 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         }
         const offX = floor.x - item.x;
         const offZ = floor.z - item.z;
+        const grabW = item.width;
+        const grabD = item.depth;
         controls.enabled = false;
         tweenRef.current = null;
         const onMove = (ev: PointerEvent) => {
           const fp = floorPointAtRef.current(ev.clientX, ev.clientY);
           if (!fp) return;
           const rv = resolveVenue(venueRef.current);
-          const dx = fp.x - offX - item.x;
-          const dz = fp.z - offZ - item.z;
+          let tx = fp.x - offX;
+          let tz = fp.z - offZ;
+          if (snapEnabledRef.current) {
+            const snapped = snapPlacement(rv, tx, tz, grabW, grabD, true);
+            tx = snapped.x;
+            tz = snapped.z;
+          }
+          const dx = tx - item.x;
+          const dz = tz - item.z;
           const moves = starts.map((s) => {
             const bounded = clampPlacement(rv, s.x + dx, s.z + dz);
             return {
@@ -1627,6 +1673,77 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         window.addEventListener('pointerup', onUp);
       };
       container.addEventListener('pointerdown', handleEntityDragDown, true);
+
+      // Sélection par rectangle : Maj/Ctrl + glisser. Un simple Maj + clic reste
+      // une sélection additive. Le rectangle est dessiné dans un calque fixe.
+      const handleMarqueeDown = (e: PointerEvent) => {
+        if (!onSelectEntitiesRef.current) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (!(e.shiftKey || e.ctrlKey || e.metaKey)) return;
+        if (tourRef.current?.isActive() || commentModeRef.current) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let box: HTMLDivElement | null = null;
+        const onMove = (ev: PointerEvent) => {
+          const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6;
+          if (!box && moved) {
+            box = document.createElement('div');
+            box.className = 'mz-marquee';
+            document.body.appendChild(box);
+          }
+          if (box) {
+            box.style.left = `${Math.min(startX, ev.clientX)}px`;
+            box.style.top = `${Math.min(startY, ev.clientY)}px`;
+            box.style.width = `${Math.abs(ev.clientX - startX)}px`;
+            box.style.height = `${Math.abs(ev.clientY - startY)}px`;
+          }
+        };
+        const onUp = (ev: PointerEvent) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6;
+          if (box) box.remove();
+          if (!moved) {
+            onSelectEntityRef.current?.(pickEntityAtRef.current(ev.clientX, ev.clientY), true);
+            return;
+          }
+          const cam = cameraRef.current;
+          const cont = containerRef.current;
+          if (!cam || !cont) return;
+          const rect = cont.getBoundingClientRect();
+          const x1 = Math.min(startX, ev.clientX);
+          const x2 = Math.max(startX, ev.clientX);
+          const y1 = Math.min(startY, ev.clientY);
+          const y2 = Math.max(startY, ev.clientY);
+          const v = new THREE.Vector3();
+          const inside = (wx: number, wy: number, wz: number) => {
+            v.set(wx, wy, wz).project(cam);
+            if (v.z < -1 || v.z > 1) return false;
+            const px = rect.left + ((v.x + 1) / 2) * rect.width;
+            const py = rect.top + ((1 - v.y) / 2) * rect.height;
+            return px >= x1 && px <= x2 && py >= y1 && py <= y2;
+          };
+          const hits: Array<{ type: 'furniture' | 'freePanel'; id: string }> = [];
+          for (const f of furnitureRef.current) {
+            if (f.hidden) continue;
+            if (inside(f.x, Math.max(0.2, f.height * 0.5), f.z)) {
+              hits.push({ type: 'furniture', id: f.id });
+            }
+          }
+          for (const p of freePanelsRef.current) {
+            if (p.hidden) continue;
+            if (inside(p.x, (p.elevation ?? 0) + p.height * 0.5, p.z)) {
+              hits.push({ type: 'freePanel', id: p.id });
+            }
+          }
+          onSelectEntitiesRef.current?.(hits, true);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+      container.addEventListener('pointerdown', handleMarqueeDown, true);
 
       // Toute prise de contact avec la scène interrompt le vol drone et rend
       // la main à la caméra libre, sans saut de point de vue.
@@ -1774,6 +1891,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         canvas.removeEventListener('pointerdown', handlePointerDown);
         canvas.removeEventListener('pointerup', handlePointerUp);
         container.removeEventListener('pointerdown', handleEntityDragDown, true);
+        container.removeEventListener('pointerdown', handleMarqueeDown, true);
         container.removeEventListener('pointerdown', interruptDrone, true);
         container.removeEventListener('wheel', interruptDrone, { capture: true });
         controls.dispose();
@@ -1814,8 +1932,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         selectedEntityIds: selectedIdsRef.current,
         assetData,
         showPanelNumbers,
-        furniture,
-        freePanels,
+        furniture: (furniture ?? []).filter((f) => !f.hidden),
+        freePanels: (freePanels ?? []).filter((f) => !f.hidden),
         annexes,
         activeSpaceId
       });
@@ -1991,8 +2109,14 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
 
     // ── Glisser-déposer d'images sur les panneaux ────────────
     const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+      const types = Array.from(e.dataTransfer?.types || []);
+      if (onDropLibraryRef.current && types.includes(LIB_DRAG_MIME)) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        return;
+      }
       if (!onDropRef.current) return;
-      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+      if (e.dataTransfer && types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         if (!dragOver) setDragOver(true);
@@ -2003,6 +2127,16 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       if (!related || !e.currentTarget.contains(related)) setDragOver(false);
     };
     const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+      const types = Array.from(e.dataTransfer?.types || []);
+      if (onDropLibraryRef.current && types.includes(LIB_DRAG_MIME)) {
+        e.preventDefault();
+        setDragOver(false);
+        const kind = e.dataTransfer?.getData(LIB_DRAG_MIME) || '';
+        if (kind && !tourRef.current?.isActive()) {
+          onDropLibraryRef.current(kind, e.clientX, e.clientY);
+        }
+        return;
+      }
       if (!onDropRef.current) return;
       e.preventDefault();
       setDragOver(false);
