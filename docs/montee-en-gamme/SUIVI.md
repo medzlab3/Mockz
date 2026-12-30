@@ -45,6 +45,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Audit mobile complet (390 / 360 / 320 px) et desktop, correctifs Print header et barre supérieure 320 px (lot AZ).
 
+- Plan 2D mobile (zoom 34 px) et refonte complète du thème clair (lot BA).
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -409,6 +411,13 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] AZ2 Audit 320 px et 360 px : tableau de bord, studio, Print ; corrigé le débordement de `.mz-top-actions` à 320 px (lien « Mes projets » masqué sous 360 px, espacements et padding resserrés → actions dans l’écran à 320 et 360 px)
 - [x] AZ3 Correctifs tactiles / Print mobile : `.ph-icon` stylé (boutons langue et thème Print passés de 14–15 px à 32 px, 34 px desktop), `.mzv-check` 28 px et `.mz-lib-chip` 11 px / padding 6 px sur mobile
 - [x] AZ4 Audit desktop 1440 px : studio sans débordement ; 68 fichiers / 447 tests, 4 scénarios Playwright, build ✓
+
+### Lot BA : Plan 2D mobile et refonte du thème clair
+- [x] BA1 Plan 2D mobile 390 px : modale plein écran, panneau latéral défilant (tous les champs et boutons atteignables), menu Affichage dans l’écran, exports PDF/PNG accessibles en bas, boutons de zoom portés à 34 px
+- [x] BA2 Thème clair : variables `--mz-text` / `--mz-ok`, cartes de projet et pastilles d’état claires, `mz-eyebrow` lisible, rail et étapes du studio, panneau Calques ouvert, overlays de scène (cotes, aide, barre de vues, caméra, fiche de vol, toast)
+- [x] BA3 Plan 2D clair : panneau latéral et champs clairs, fiche de plan sombre conservée avec jetons sombres locaux, notices et pastilles actives lisibles, accents or foncés sur fond clair
+- [x] BA4 Print et portail client clairs : en-tête Print clair, accents `ph-accent` / `ph-opt`, états émeraude / rouge / ambre / bleu lisibles, fond radial clair, accueil client clair
+- [x] BA5 Audit de contraste automatisé (ratio < 3) : 0 reste sur tableau de bord, studio + Calques, Plan 2D, Partager, modales Statistiques / Liens / Retours, Print et aperçu client ; 68 fichiers / 447 tests, 4 Playwright, build ✓
 
 ## Commits
 

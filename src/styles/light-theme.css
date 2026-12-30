@@ -135,3 +135,122 @@ html[data-theme="light"] .text-dark-950 { color: #1a140b !important; }
 html[data-theme="light"] .to-dark-900\/80 { background-color: rgba(248, 244, 236, 0.8) !important; }
 html[data-theme="light"] .to-dark-950 { background-color: #fdfbf6 !important; }
 html[data-theme="light"] .via-dark-600 { background-color: #d3c4ac !important; }
+
+/* ── Compléments d'audit : surfaces sombres et contrastes du thème clair ── */
+html[data-theme="light"] { --mz-text: #1a150e; --mz-ok: #3f6b33; }
+html[data-theme="light"] .space-shell ::selection { background: rgba(255, 195, 0, .35); color: #1a150e; }
+
+/* Tableau de bord */
+html[data-theme="light"] .ud-card,
+html[data-theme="light"] .ud-card:hover { background: #fffdf8; border-color: var(--mz-line); box-shadow: 0 10px 26px rgba(40, 30, 10, .06); }
+html[data-theme="light"] .ud-card:hover { border-color: rgba(138, 100, 0, .35); }
+html[data-theme="light"] .ud-preview { background: linear-gradient(145deg, #f4ecdc 0%, #e9e0d0 70%); }
+html[data-theme="light"] .ud-kind,
+html[data-theme="light"] .ud-status { background: rgba(255, 253, 247, .9); border-color: rgba(26, 20, 12, .14); color: #5c4f3d; }
+html[data-theme="light"] .ud-status.is-shared { color: #7a5800; border-color: rgba(138, 100, 0, .35); background: rgba(255, 195, 0, .22); }
+html[data-theme="light"] .ud-status.is-commented { color: #8a4e00; border-color: rgba(160, 100, 20, .35); background: rgba(240, 160, 70, .18); }
+html[data-theme="light"] .ud-status.is-bat { color: #325c2a; border-color: rgba(63, 107, 51, .35); background: rgba(155, 181, 143, .24); }
+html[data-theme="light"] .mz-eyebrow { color: #8a6a24; }
+
+/* Studio Espace et overlays de la scène */
+html[data-theme="light"] .mz-rail { background: linear-gradient(180deg, rgba(255, 253, 247, .78), rgba(247, 242, 232, .5)); }
+html[data-theme="light"] .mz-step:hover { background: rgba(26, 20, 12, .05); }
+html[data-theme="light"] .mz-step[aria-current="step"] { background: rgba(255, 195, 0, .18); box-shadow: inset 0 0 0 1px rgba(138, 100, 0, .32); }
+html[data-theme="light"] .mz-step-num { color: #8c7d69; }
+html[data-theme="light"] .mz-step[aria-current="step"] .mz-step-num { color: #7a5800; }
+html[data-theme="light"] .mz-collapsible { background: rgba(26, 20, 12, .025); }
+html[data-theme="light"] .mz-collapsible.is-open { background: #fffdf8; border-color: rgba(138, 100, 0, .4); }
+html[data-theme="light"] .mz-collapsible.is-open .mz-collapsible-head { background: rgba(255, 195, 0, .12); }
+html[data-theme="light"] .mz-dims { background: rgba(255, 253, 247, .92); color: #5c4f3d; border-color: var(--mz-line); box-shadow: 0 6px 16px rgba(40, 30, 10, .08); }
+html[data-theme="light"] .mz-dims .mz-dims-area { color: #7a5800; }
+html[data-theme="light"] .mz-hint { background: rgba(255, 253, 247, .88); border-color: rgba(26, 20, 12, .1); color: #6f6250; }
+html[data-theme="light"] .mz-hint b { color: #3a3024; }
+html[data-theme="light"] .mz-views { background: rgba(255, 253, 247, .96) !important; box-shadow: 0 8px 22px rgba(40, 30, 10, .12) !important; }
+html[data-theme="light"] .mz-views button[aria-pressed="true"] { background: rgba(255, 195, 0, .34) !important; color: #6b4e00 !important; }
+html[data-theme="light"] .mz-camtool { background: rgba(255, 253, 247, .94); color: #55493a; }
+html[data-theme="light"] .mz-camtool:hover { color: #1a150e; }
+html[data-theme="light"] .mz-camtool.is-on { background: rgba(255, 195, 0, .26); border-color: rgba(138, 100, 0, .42); color: #6b4e00; }
+html[data-theme="light"] .mz-flight-float { background: rgba(255, 253, 247, .97); border-color: rgba(138, 100, 0, .35); box-shadow: 0 18px 44px rgba(40, 30, 10, .18); }
+html[data-theme="light"] .mz-flight-float-head b { color: #1a150e; }
+html[data-theme="light"] .mz-flight-float-head small { color: #6f6250; }
+html[data-theme="light"] .mz-toast { background: #1a150e; color: #fffdf8; }
+html[data-theme="light"] .mz-toast-dot { color: #1c150e; }
+
+/* Plan 2D : fiche de plan sombre conservée, panneau latéral et contrôles clairs */
+html[data-theme="light"] .p2d-card { box-shadow: 0 30px 80px rgba(40, 30, 10, .28); }
+html[data-theme="light"] .p2d-canvas-wrap {
+  --mz-ink: #f3eadc; --mz-muted: #ad9d8a; --mz-faint: #8f7e6a; --mz-text: #f3eadc;
+  --mz-line: rgba(244, 234, 218, .12); --mz-line-strong: rgba(244, 234, 218, .22);
+  color: #f3eadc;
+}
+html[data-theme="light"] .p2d-side { background: var(--mz-panel); }
+html[data-theme="light"] .p2d-toolbar { background: transparent; }
+html[data-theme="light"] .p2d-section { background: rgba(26, 20, 12, .028); }
+html[data-theme="light"] .p2d-stats > div { background: rgba(26, 20, 12, .03); }
+html[data-theme="light"] .p2d-num input,
+html[data-theme="light"] .p2d-field select,
+html[data-theme="light"] .p2d-text-input,
+html[data-theme="light"] .p2d-grid-select select { background: #fffdf8; }
+html[data-theme="light"] .p2d-num input:focus,
+html[data-theme="light"] .p2d-field select:focus,
+html[data-theme="light"] .p2d-text-input:focus { border-color: rgba(138, 100, 0, .55); }
+html[data-theme="light"] .p2d-notice { background: rgba(255, 195, 0, .22); border-color: rgba(138, 100, 0, .35); color: #6b4e00; }
+html[data-theme="light"] .p2d-chip:hover { color: #7a5800; border-color: rgba(138, 100, 0, .42); }
+html[data-theme="light"] .p2d-check-row strong,
+html[data-theme="light"] .p2d-measure-list strong,
+html[data-theme="light"] .p2d-wall-chip strong,
+html[data-theme="light"] .p2d-stepper strong { color: var(--mz-ink); }
+
+/* Studio Print */
+html[data-theme="light"] .print-shell {
+  background: radial-gradient(110% 100% at 15% 0%, #fffdf8 0%, #f4eee4 52%, #efe7da 100%);
+}
+html[data-theme="light"] .print-head { background: rgba(255, 253, 247, .94); }
+html[data-theme="light"] .print-side { background: var(--mz-panel); border-color: var(--mz-line); }
+
+/* Portail client */
+html[data-theme="light"] .cs-welcome { background: rgba(255, 253, 247, .97); box-shadow: 0 20px 50px rgba(40, 30, 10, .16); }
+html[data-theme="light"] .cs-comment-banner { background: rgba(255, 253, 247, .95) !important; color: #1a150e; }
+html[data-theme="light"] .cs-hint { background: rgba(255, 253, 247, .92) !important; color: #55493a; }
+
+/* Tactile : agrandissements Plan 2D sur mobile */
+@media (max-width: 640px) {
+  .p2d-zoom button { min-width: 32px; min-height: 32px; }
+  .p2d-stepper button { width: 32px; height: 32px; }
+  .p2d-toggle { height: 34px; }
+}
+
+/* Accents or : or foncé lisible sur les fonds clairs (le plan 2D garde son or clair) */
+html[data-theme="light"] .text-gold-400,
+html[data-theme="light"] .text-gold-300,
+html[data-theme="light"] .text-gold-200 { color: #7a5800 !important; }
+html[data-theme="light"] .hover\:text-gold-400:hover,
+html[data-theme="light"] .hover\:text-gold-300:hover { color: #5c3f00 !important; }
+html[data-theme="light"] .p2d-canvas-wrap .text-gold-400,
+html[data-theme="light"] .p2d-canvas-wrap .text-gold-300 { color: #ffc300 !important; }
+html[data-theme="light"] .p2d-chip.is-on { color: #6b4e00; background: rgba(255, 195, 0, .3); border-color: rgba(138, 100, 0, .45); }
+html[data-theme="light"] .p2d-primary { color: #1c150e; }
+
+/* Print : accents et états lisibles sur fond clair */
+html[data-theme="light"] .ph-seg.is-accent,
+html[data-theme="light"] .ph-seg.is-accent:hover,
+html[data-theme="light"] .ph-btn.ph-accent,
+html[data-theme="light"] .ph-opt { color: #7a5800; border-color: rgba(138, 100, 0, .3); }
+html[data-theme="light"] .ph-opt { background: rgba(255, 195, 0, .2); }
+html[data-theme="light"] .ph-btn:hover { color: #7a5800; border-color: rgba(138, 100, 0, .4); }
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-400 { color: #2f6b4a !important; }
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400 { color: #a83226 !important; }
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-400 { color: #7a5200 !important; }
+html[data-theme="light"] .text-blue-300,
+html[data-theme="light"] .text-blue-400 { color: #315a86 !important; }
+html[data-theme="light"] .hover\:text-red-300:hover { color: #a83226 !important; }
+
+/* Pastilles de bibliothèque actives : or foncé sur fond clair */
+html[data-theme="light"] .mz-lib-chip.is-on {
+  color: #6b4e00 !important;
+  background: rgba(255, 195, 0, .28) !important;
+  border-color: rgba(138, 100, 0, .45) !important;
+}

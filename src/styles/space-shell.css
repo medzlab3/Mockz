@@ -2519,3 +2519,8 @@ p, li, blockquote, .mz-selectable {
   .mz-project-link { display: none; }
   .mz-primary { padding: 0 12px; }
 }
+
+/* Plan 2D sur téléphone : zoom confortable au doigt */
+@media (max-width: 640px) {
+  .p2d-zoom button { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }
+}
