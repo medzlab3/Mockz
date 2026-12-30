@@ -216,6 +216,7 @@ Dernière mise à jour : phase 12 terminée (⌘S enregistre une version, ⌘⇧
 - **Partage** (phase 6) : tableau de bord des retours multi-projets, relances automatiques, filigrane image, liens par étape.
 - **Retours** (phase 6) : export CSV, historique des votes et tendances, mentions de consentement et signature manuscrite.
 - **Vue client** (phase 6) : mode hors-ligne, traduction, messages personnalisables.
+- **Rendu IA réaliste (piste phase 16, explorée le 30/12/2026, non planifiée)** : brief JSON déterministe de la scène + cartes de contrôle rendues par la même caméra (profondeur normalisée, normales, clay/arêtes, segmentation par type) + rendu texturé comme référence ; génération par un modèle d'image avec clé de l'utilisateur (CORS ouvert côté OpenAI, Gemini, fal.ai) ; recomposition exacte des visuels, logos et lettrages par calque alpha Three.js ; libellé « rendu concept ». Zéro coût : mode Photo PBR déterministe d'abord, puis clé Cloudflare gratuite (`flux-2-klein-4b`) ou clé de l'utilisateur, ou ComfyUI local. Détail, chiffres et limites en annexe.
 ---
 
 ## Notes de mise en œuvre (pour référence)
@@ -234,3 +235,27 @@ Dernière mise à jour : phase 12 terminée (⌘S enregistre une version, ⌘⇧
 - Contrôles navigateur du lot T : calques (Déco masqué → plante absente du plan 2D et du SVG ; Mobilier verrouillé → glissé, flèche et suppression neutralisés), charte (#1e3a8a / #f5a623 → banc teinté, option « nouveaux » mémorisée), visuels (import 640 × 320, zoom 180 %, rotation 45°, cadrage +25 %, fond perdu 1,12, réinitialiser ; panneau mural zoom 150 % visible en 3D), modèles et presse-papiers entre deux projets (banc copié puis collé ; modèle réinséré), versions (aperçu JPEG 4,7 Ko, restauration 8 → 7 meubles, suppression) ; audit 1440 / 390 : 0 débordement, 0 texte coupé.
 - Print (phase 4) : `pageImages.ts` porte le modèle `PageImage` (4 max par page) et `normalizePageImages` ignore `imageUrl` quand la page a un modèle (l'`imageUrl` d'une page à modèle est l'image du gabarit ; les visuels utilisateur vivent dans `images`). `pageRenderer.ts` compose les pages en canvas (modèle rasterisé + visuels clippés, rotation, `ctx.filter`) ; `Book3D` bascule sur cette texture composée dès qu'une page a un modèle ou des visuels multiples. `printExporters.ts` produit le PDF du livret (150 dpi, MediaBox = format + 2 × (fond perdu + marge de traits de 6 mm), mention RVB dans la marge) et le plan de montage (planches SVG rastérisées) via `pdfPages.ts`. `spellcheck.ts` est purement textuel ; `ProofreadBar` affiche alertes et phrases types. `batHistory.ts` stocke par projet (`mockz_bat_history_<id>`) la liste des validations (révision, `pagesHash`) ; `cloudSync`, `printProjects` et `printFiles` transportent `batHistory`.
 - Contrôles navigateur de la phase 4 : modèles de pages (7 gabarits, aperçu 559 × 794, « Chapitre maison » enregistré, couverture « Édition 2027 » page 1, sommaire page 2 régénéré après titre et réorganisation), Design page 4 (2 images en grille, zoom 140 %, luminosité 120 %, contraste 110 %, recadrage intelligent 56 % / 56 %, cadrages −19 % / −9 %, 3D double page P. 4 · 5), +4 / −4 pages sans perte, exports (4 vues PNG, livret PDF 8 pages 170 × 232 mm, plan de montage 2 feuilles), correcteur et BAT (versions 1 et 2, empreintes 9029de89 → a4d3c56d, alerte BAT dépassé), audits modales 1440 / 390 : cadres dans l'écran, 0 débordement.
+
+---
+
+## Annexe — Piste « rendu IA réaliste » (exploration du 30/12/2026, non planifiée)
+
+**Idée** : ajouter dans Mockz Espace un rendu photoréaliste de la scène (image « concept ») obtenu par un modèle d'image conditionné par la scène exacte, pas seulement par un prompt.
+
+**Principe retenu** — la fidélité (dispositions, types, perspective) vient de la géométrie, pas du texte :
+1. `buildRenderBrief(project, vue)` : fonction pure, schéma versionné — caméra (pose, cible, FOV, cadrage), pièce (forme, surface, hauteur, sol, murs, entrées), panneaux (matière, hauteur, piliers, visuels), mobilier (kind, libellé, dimensions, position, rotation, couleurs, options), figurants, lumières et ambiance, style demandé. Sert de prompt (traduit en langage naturel), d'archive reproductible et de brief téléchargeable.
+2. `exportRenderMaps()` sur `SpaceCanvas` : mêmes caméra et cadrage que `exportImage` — profondeur normalisée, normales, clay/arêtes (AO), segmentation par type avec légende, et beauty HD. Matériaux override et render targets Three.js.
+3. Génération : envoyer beauty + depth + clay (± segmentation) comme images de référence, demander 2 à 4 candidats, seed fixe, mode « fidèle » (structure verrouillée) ou « inspiration » (libre).
+4. Recomposition : calque alpha « graphics only » (visuels des panneaux, logos, lettres lumineuses, enseignes) rendu par Three.js avec la même caméra, composé sur l'image générée — la marque reste exacte au pixel.
+
+**Contraintes vérifiées le 30/12/2026** :
+- CORS navigateur avec clé utilisateur : OK pour OpenAI Images, Gemini (generativelanguage) et fal.ai ; refusé pour l'API REST Cloudflare Workers AI (405, aucun en-tête CORS) → prévoir un mini Worker relais gratuit ou l'AI Gateway.
+- Cloudflare Workers AI : `flux-2-klein-4b` (Apache-2.0, génération + édition) facturé 104,2 neurons par MP en sortie + 21,48 par MP d'image d'entrée ; les 10 000 neurons/jour gratuits donnent ≈ 60 à 80 rendus/jour. `flux-2-klein-9b` = 1 363,6 neurons/MP ; `flux-2-dev` facturé par tuile et par étape.
+- Aucun palier gratuit d'API pour les modèles image de Google (Nano Banana 2.1 ≈ 0,034 $/image, Pro ≈ 0,134 $) ni d'OpenAI (GPT Image 2 : ≈ 0,006 $ en low, ≈ 0,043 $ en medium).
+- Pollinations sans clé : `gen.pollinations.ai/image/...?model=flux` renvoie un JPEG 768 px (testé), mais en texte→image seulement.
+- Local : Z-Image Turbo 6B (Q4 ≈ 6,5 Go, ≈ 8 Go de mémoire, tourne sur M1 Pro 16 Go) et FLUX.2 klein 4B (Apache-2.0, 4 pas, ≈ 8–13 Go) via ComfyUI + ControlNet union (depth/canny) → 0 €, hors ligne.
+- Marché : Veras (Chaos) 15,90–27,50 €/mois, SketchUp AI Render 10 crédits/image, mnml.ai — tous repartent d'une capture d'écran ; Mockz possède la scène et les visuels.
+
+**Limites à ne pas promettre** : un seul coup, fidélité au style du meuble près, cohérence parfaite entre deux vues, texte dans l'image, temps réel, 4K gratuit. Libellé « rendu concept ».
+
+**Découpage proposé** : lot 1 brief + cartes ; lot 2 moteur à clé utilisateur + recomposition + historique local + onglet dans Exporter image / Présenter ; lot 3 styles, multi-vues, moteur local ComfyUI ; en parallèle, « mode Photo » PBR déterministe (HDRI, SSAO, ombres douces, ACES, bloom, flou de profondeur) qui améliore aussi les exports actuels.
