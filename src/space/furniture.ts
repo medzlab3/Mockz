@@ -447,7 +447,11 @@ export const FIGURE_VARIANTS: Record<
   photographer: { label: 'Photographe', width: 0.62, depth: 0.56, height: 1.74 },
   stroller: { label: 'Poussette', width: 0.64, depth: 0.95, height: 0.98 },
   couple: { label: 'Couple', width: 1.16, depth: 0.55, height: 1.78 },
-  group: { label: 'Groupe (3)', width: 1.9, depth: 0.6, height: 1.78 }
+  group: { label: 'Groupe (3)', width: 1.9, depth: 0.6, height: 1.78 },
+  group4: { label: 'Groupe (4)', width: 2.55, depth: 0.65, height: 1.78 },
+  group5: { label: 'Groupe (5)', width: 3.15, depth: 0.65, height: 1.78 },
+  group6: { label: 'Groupe (6)', width: 3.75, depth: 0.65, height: 1.78 },
+  wheelchairCompanion: { label: 'Fauteuil + accompagnant', width: 1.5, depth: 0.95, height: 1.78 }
 };
 
 /** Variantes de figurants dessinées par le constructeur de rôles (phase 5). */
@@ -474,6 +478,10 @@ export function isRoleFigureVariant(variant: FigureVariant): boolean {
 export function figureHeadcount(variant: FigureVariant | undefined): number {
   if (variant === 'couple') return 2;
   if (variant === 'group') return 3;
+  if (variant === 'group4') return 4;
+  if (variant === 'group5') return 5;
+  if (variant === 'group6') return 6;
+  if (variant === 'wheelchairCompanion') return 2;
   if (variant === 'stroller') return 0;
   return 1;
 }

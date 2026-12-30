@@ -1475,7 +1475,9 @@ export class RoomModel {
         g.rotation.y = 0;
         const lod = makeFigureLod(g, lite);
         lod.position.set(item.x, 0, item.z);
-        lod.rotation.y = item.rotation;
+        lod.rotation.y = item.lookAt
+          ? Math.atan2(item.lookAt.x - item.x, item.lookAt.z - item.z)
+          : item.rotation;
         lod.userData.entity = { type: 'furniture', id: item.id };
         group.add(lod);
         this.entityGroups.set(item.id, lod as unknown as THREE.Group);

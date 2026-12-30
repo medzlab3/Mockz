@@ -241,7 +241,11 @@ export type FigureVariant =
   | 'photographer'
   | 'stroller'
   | 'couple'
-  | 'group';
+  | 'group'
+  | 'group4'
+  | 'group5'
+  | 'group6'
+  | 'wheelchairCompanion';
 export type PailloteShape = 'round' | 'square' | 'rect';
 export type BrandMode = 'none' | 'letter' | 'logo';
 
@@ -316,6 +320,30 @@ export interface FurnitureItem {
   /** Arche SVG : visuel vectoriel importé qui définit la forme extrudée. */
   archeSvgAssetId?: string | null;
   label?: string;
+  /** Couleurs par partie : pot / feuillage, plateau / piètement, toile / armature. */
+  partColors?: {
+    pot?: string;
+    leaves?: string;
+    top?: string;
+    base?: string;
+    fabric?: string;
+    frame?: string;
+  };
+  /** Figurant : pose debout ou assise (approximation visuelle). */
+  figurePose?: 'stand' | 'sit';
+  /** Orientation vers un point du plan (regard vers la scène, un comptoir…). */
+  lookAt?: { x: number; z: number } | null;
+  /** Éclairage : intensité 0 à 2 et halo au sol. */
+  lightIntensity?: number;
+  lightHalo?: boolean;
+  /** Platelage : sens des lames. */
+  deckDirection?: 'x' | 'z';
+  /** Dalles : décalage des rangées (0 à 1). */
+  slabOffset?: number;
+  /** Gravier : densité des galets. */
+  gravelDensity?: 'low' | 'medium' | 'high';
+  /** Bordure : extrémités arrondies. */
+  curbRound?: boolean;
 }
 
 export type ArcheStyle = 'orientale' | 'romane' | 'gothique' | 'portique' | 'svg';

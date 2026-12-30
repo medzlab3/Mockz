@@ -238,6 +238,23 @@ import { makeVersionPreview } from '../versionPreview';
 import { getRoomBounds, resolveVenue } from '../geometry/room';
 import { VisualAdjust } from './VisualAdjust';
 import type { PanelVisual } from '../types';
+import {
+  CATALOG_SUBFAMILIES,
+  countKindsBySubfamily,
+  isometricThumbDataUrl,
+  sortCatalogKinds,
+  subfamilyForKind,
+  type CatalogSort
+} from '../catalogFamilies';
+import { getSizePresets, sizeOutOfRangeWarning } from '../dimensionPresets';
+import { PART_COLORS, partColorSlots, sanitizePartColors } from '../partColors';
+import { chairsAroundTable, stoolsAlongCounter } from '../seating';
+import {
+  LIGHT_INTENSITY_MAX,
+  LIGHT_INTENSITY_MIN,
+  isLightKind,
+  normalizeLightIntensity
+} from '../lightingOptions';
 import { copyVisualFraming } from '../visualTransform';
 import { cutoutFrameFromDataUrl } from '../autoCutout';
 import {
@@ -553,6 +570,8 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   >('library');
   const [libQuery, setLibQuery] = useState('');
   const [libFamily, setLibFamily] = useState<string>('all');
+  const [libSubfamily, setLibSubfamily] = useState<string>('all');
+  const [libSort, setLibSort] = useState<CatalogSort>('default');
   const [favorites, setFavorites] = useState<string[]>(() => getFavoriteKinds());
   const [dragGhost, setDragGhost] = useState<{ label: string; x: number; y: number } | null>(null);
 
@@ -1255,7 +1274,6 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 
   const renderKindCard = (kind: FurnitureKind) => {
     const spec = FURNITURE_SPECS[kind];
-    const Icon = KIND_ICONS[kind];
     const fav = favorites.includes(kind);
     const pack = packForKind(kind);
     const locked = pack ? !isKindUnlocked(kind, effectiveEntitlements()) : false;
@@ -1305,7 +1323,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           className={`mz-lib-tile group relative${locked ? ' is-locked opacity-70' : ''}`}
         >
           <span className="mz-lib-art" aria-hidden="true">
-            <Icon />
+            <img
+              src={isometricThumbDataUrl(spec, 56)}
+              alt=""
+              draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            />
           </span>
           <span className="mz-lib-label">{spec.label}</span>
           {locked && (
@@ -1366,13 +1389,25 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       : libFamily === 'fav'
         ? orderKindsByFavorites(FURNITURE_ORDER, favorites)
         : orderKindsWithRecents(FURNITURE_ORDER, recents)
-  ).filter(
-    (kind) => {
-      if (libFamily === 'all') return true;
-      if (libFamily === 'fav') return favorites.includes(kind);
-      return FURNITURE_SPECS[kind].group === libFamily;
-    }
-  );
+  ).filter((kind) => {
+    if (libSubfamily !== 'all' && subfamilyForKind(kind)?.id !== libSubfamily) return false;
+    if (libFamily === 'all') return true;
+    if (libFamily === 'fav') return favorites.includes(kind);
+    return FURNITURE_SPECS[kind].group === libFamily;
+  });
+  const sortedLibHits = sortCatalogKinds(libHits, FURNITURE_SPECS, libSort, recents);
+  const familyScoped = FURNITURE_ORDER.filter((k) => {
+    if (libFamily === 'all') return true;
+    if (libFamily === 'fav') return favorites.includes(k);
+    return FURNITURE_SPECS[k].group === libFamily;
+  });
+  const subfamilyCounts = countKindsBySubfamily(familyScoped);
+  const familyCount = (id: string) =>
+    id === 'all'
+      ? FURNITURE_ORDER.length
+      : id === 'fav'
+        ? favorites.length
+        : FURNITURE_ORDER.filter((k) => FURNITURE_SPECS[k].group === id).length;
   const freePanelHit =
     matchesFreePanel(libQuery) && (libFamily === 'all' || libFamily === 'stand');
   const libResultCount = libHits.length + (freePanelHit ? 1 : 0);
@@ -1398,6 +1433,21 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       'sign',
       'arche',
       'star',
+      'decking',
+      'slabs',
+      'gravel',
+      'curb',
+      'neon',
+      'streetLamp',
+      'logoProjector',
+      'projectionScreen',
+      'backdrop',
+      'photobooth',
+      'arcade',
+      'frames',
+      'highTable',
+      'gazebo',
+      'marquee',
       'stage',
       'counter',
       'grass',
@@ -1901,10 +1951,45 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 aria-pressed={libFamily === f.id}
                 onClick={() => setLibFamily(f.id)}
               >
-                {f.label}
+                {f.label} ({familyCount(f.id)})
               </button>
             ))}
           </div>
+          <div className="mz-lib-chips" role="group" aria-label="Filtrer par sous-famille">
+            <button
+              type="button"
+              className="mz-lib-chip"
+              aria-pressed={libSubfamily === 'all'}
+              onClick={() => setLibSubfamily('all')}
+            >
+              Toutes ({familyScoped.length})
+            </button>
+            {CATALOG_SUBFAMILIES.filter((sf) => (subfamilyCounts[sf.id] ?? 0) > 0).map((sf) => (
+              <button
+                key={sf.id}
+                type="button"
+                className="mz-lib-chip"
+                aria-pressed={libSubfamily === sf.id}
+                onClick={() => setLibSubfamily(sf.id)}
+              >
+                {sf.label} ({subfamilyCounts[sf.id]})
+              </button>
+            ))}
+          </div>
+          <label className="mb-2 flex items-center gap-2 text-[10px] text-dark-400">
+            <span className="font-semibold">Tri</span>
+            <select
+              aria-label="Trier la bibliothèque"
+              value={libSort}
+              onChange={(e) => setLibSort(e.target.value as CatalogSort)}
+              className="rounded-lg border border-dark-700/70 bg-dark-950/70 px-2 py-1 text-[10px] font-semibold text-dark-100 outline-none focus:border-gold-400/60"
+            >
+              <option value="default">Par défaut</option>
+              <option value="date">Ajouts récents</option>
+              <option value="size-desc">Plus grands d’abord</option>
+              <option value="size-asc">Plus petits d’abord</option>
+            </select>
+          </label>
 
           {packNotice && (
             <div
@@ -1941,7 +2026,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             ) : (
               <>
                 <div className="mz-lib-grid">
-                  {libHits.map(renderKindCard)}
+                  {sortedLibHits.map(renderKindCard)}
                   {freePanelHit && renderFreePanelCard()}
                 </div>
                 <p className="mt-2 text-[10px] leading-relaxed text-dark-400">
@@ -2661,7 +2746,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               selectedFurniture.kind === 'star' ||
               selectedFurniture.kind === 'carpet' ||
               (selectedFurniture.kind === 'arche' &&
-                (selectedFurniture.archeTop ?? 'text') === 'logo')) && (
+                (selectedFurniture.archeTop ?? 'text') === 'logo') ||
+              selectedFurniture.kind === 'backdrop' ||
+              selectedFurniture.kind === 'projectionScreen' ||
+              selectedFurniture.kind === 'photobooth' ||
+              selectedFurniture.kind === 'arcade' ||
+              selectedFurniture.kind === 'frames') && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">
                   {selectedFurniture.kind === 'star'
@@ -2784,6 +2874,35 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
+            {['table', 'counter', 'barCounter', 'cornerCounter'].includes(selectedFurniture.kind) && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">
+                  {selectedFurniture.kind === 'table' ? 'Assises autour de la table' : 'Tabourets le long du comptoir'}
+                </span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {(selectedFurniture.kind === 'table' ? [4, 6, 8] : [2, 4, 6]).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        const extra =
+                          selectedFurniture.kind === 'table'
+                            ? chairsAroundTable(selectedFurniture, n)
+                            : stoolsAlongCounter(selectedFurniture, n);
+                        mutateProject((prev) => ({
+                          ...prev,
+                          furniture: [...(prev.furniture ?? []), ...extra]
+                        }));
+                      }}
+                      className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                    >
+                      + {n} {selectedFurniture.kind === 'table' ? 'assises' : 'tabourets'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {selectedFurniture.kind === 'shelf' && (
               <Stepper
                 label="Niveaux"
@@ -2833,8 +2952,61 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   Silhouettes aux proportions réelles : enfant 1,15 m, ado 1,55 m, fille et
                   garçon ~1,1 m, serveur et hôtesse avec plateau ou tablette, agent en gilet,
                   photographe, personne âgée à la canne, fauteuil roulant, poussette, couple ou
-                  groupe de trois.
+                  groupe de trois, groupes de quatre à six et fauteuil roulant avec accompagnant.
                 </p>
+              </div>
+            )}
+
+            {selectedFurniture.kind === 'figure' && (
+              <div className="space-y-2">
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">Pose</span>
+                  <div className="mt-1">
+                    <Segmented
+                      options={[
+                        { id: 'stand', label: 'Debout' },
+                        { id: 'sit', label: 'Assis' }
+                      ]}
+                      value={selectedFurniture.figurePose ?? 'stand'}
+                      onChange={(id) =>
+                        updateFurniture(selectedFurniture.id, {
+                          figurePose: id as 'stand' | 'sit'
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] font-semibold text-dark-400">Orientation</span>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={!selectedFurniture.lookAt}
+                      onClick={() => updateFurniture(selectedFurniture.id, { lookAt: null })}
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold ${
+                        !selectedFurniture.lookAt
+                          ? 'border-gold-400/60 bg-gold-400/15 text-gold-300'
+                          : 'border-dark-800 text-dark-300 hover:border-dark-600'
+                      }`}
+                    >
+                      Libre
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!!selectedFurniture.lookAt}
+                      onClick={() =>
+                        updateFurniture(selectedFurniture.id, { lookAt: { x: 0, z: 0 } })
+                      }
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold ${
+                        selectedFurniture.lookAt
+                          ? 'border-gold-400/60 bg-gold-400/15 text-gold-300'
+                          : 'border-dark-800 text-dark-300 hover:border-dark-600'
+                      }`}
+                    >
+                      Vers le centre
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -3158,6 +3330,165 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             onToggle={() => toggleSection('dims')}
           >
             <div className="space-y-3">
+            {isLightKind(selectedFurniture.kind) && (
+              <div className="space-y-2">
+                <label className="block">
+                  <span className="flex items-center justify-between text-[10px] font-semibold text-dark-400">
+                    <span>Intensité lumineuse</span>
+                    <span className="font-mono text-dark-200">
+                      {normalizeLightIntensity(selectedFurniture.lightIntensity ?? 1)
+                        .toFixed(2)
+                        .replace('.', ',')}
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    min={LIGHT_INTENSITY_MIN}
+                    max={LIGHT_INTENSITY_MAX}
+                    step={0.05}
+                    value={normalizeLightIntensity(selectedFurniture.lightIntensity ?? 1)}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, {
+                        lightIntensity: normalizeLightIntensity(e.target.value)
+                      })
+                    }
+                    aria-label="Intensité lumineuse"
+                    className="mt-1 w-full accent-gold-400"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-[10px] text-dark-300">
+                  <input
+                    type="checkbox"
+                    checked={selectedFurniture.lightHalo === true}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, { lightHalo: e.target.checked })
+                    }
+                    aria-label="Halo au sol"
+                    className="h-3.5 w-3.5 accent-gold-400"
+                  />
+                  <span>Halo au sol (visible en ambiance Nuit)</span>
+                </label>
+              </div>
+            )}
+
+            {['decking', 'slabs', 'gravel', 'curb'].includes(selectedFurniture.kind) && (
+              <div className="space-y-2">
+                {selectedFurniture.kind === 'decking' && (
+                  <div>
+                    <span className="text-[10px] font-semibold text-dark-400">Sens des lames</span>
+                    <div className="mt-1">
+                      <Segmented
+                        options={[
+                          { id: 'z', label: 'Dans la profondeur' },
+                          { id: 'x', label: 'Dans la largeur' }
+                        ]}
+                        value={selectedFurniture.deckDirection ?? 'z'}
+                        onChange={(id) =>
+                          updateFurniture(selectedFurniture.id, {
+                            deckDirection: id as 'x' | 'z'
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+                {selectedFurniture.kind === 'slabs' && (
+                  <label className="block">
+                    <span className="flex items-center justify-between text-[10px] font-semibold text-dark-400">
+                      <span>Décalage des rangées</span>
+                      <span className="font-mono text-dark-200">
+                        {Math.round((selectedFurniture.slabOffset ?? 0.5) * 100)} %
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={selectedFurniture.slabOffset ?? 0.5}
+                      onChange={(e) =>
+                        updateFurniture(selectedFurniture.id, {
+                          slabOffset: Number(e.target.value)
+                        })
+                      }
+                      aria-label="Décalage des rangées de dalles"
+                      className="mt-1 w-full accent-gold-400"
+                    />
+                  </label>
+                )}
+                {selectedFurniture.kind === 'gravel' && (
+                  <div>
+                    <span className="text-[10px] font-semibold text-dark-400">Densité du gravier</span>
+                    <div className="mt-1">
+                      <Segmented
+                        options={[
+                          { id: 'low', label: 'Faible' },
+                          { id: 'medium', label: 'Moyenne' },
+                          { id: 'high', label: 'Forte' }
+                        ]}
+                        value={selectedFurniture.gravelDensity ?? 'medium'}
+                        onChange={(id) =>
+                          updateFurniture(selectedFurniture.id, {
+                            gravelDensity: id as 'low' | 'medium' | 'high'
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+                {selectedFurniture.kind === 'curb' && (
+                  <label className="flex items-center gap-2 text-[10px] text-dark-300">
+                    <input
+                      type="checkbox"
+                      checked={selectedFurniture.curbRound === true}
+                      onChange={(e) =>
+                        updateFurniture(selectedFurniture.id, { curbRound: e.target.checked })
+                      }
+                      aria-label="Extrémités arrondies"
+                      className="h-3.5 w-3.5 accent-gold-400"
+                    />
+                    <span>Extrémités arrondies</span>
+                  </label>
+                )}
+              </div>
+            )}
+
+            {getSizePresets(selectedFurniture.kind).length > 0 && (
+              <div>
+                <span className="text-[10px] font-semibold text-dark-400">Tailles prédéfinies</span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {getSizePresets(selectedFurniture.kind).map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() =>
+                        updateFurniture(selectedFurniture.id, {
+                          width: p.width,
+                          depth: p.depth,
+                          height: p.height
+                        })
+                      }
+                      className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(() => {
+              const warning = sizeOutOfRangeWarning(
+                selectedFurniture.kind,
+                FURNITURE_SPECS[selectedFurniture.kind],
+                selectedFurniture
+              );
+              return warning ? (
+                <p role="alert" className="text-[10px] font-semibold leading-relaxed text-amber-300">
+                  {warning}
+                </p>
+              ) : null;
+            })()}
+
             {/* Dimensions */}
             {selectedFurniture.kind === 'carpet' ? (
               <div className="grid grid-cols-2 gap-2">
@@ -3334,6 +3665,39 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 />
               </div>
             </div>
+            {partColorSlots(selectedFurniture.kind).length > 0 && (
+              <div className="mt-2 border-t border-dark-800 pt-2">
+                <span className="text-[10px] font-semibold text-dark-400">
+                  Couleurs par partie
+                </span>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  {partColorSlots(selectedFurniture.kind).map((slot) => (
+                    <ColorField
+                      key={slot.key}
+                      label={slot.label}
+                      value={selectedFurniture.partColors?.[slot.key] ?? PART_COLORS[slot.key]}
+                      onChange={(hex) =>
+                        updateFurniture(selectedFurniture.id, {
+                          partColors: sanitizePartColors({
+                            ...selectedFurniture.partColors,
+                            [slot.key]: hex
+                          })
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+                {selectedFurniture.partColors && (
+                  <button
+                    type="button"
+                    onClick={() => updateFurniture(selectedFurniture.id, { partColors: undefined })}
+                    className="mt-1.5 text-[10px] font-semibold text-dark-400 hover:text-dark-100"
+                  >
+                    Réinitialiser les parties
+                  </button>
+                )}
+              </div>
+            )}
           </Collapsible>
         )}
 

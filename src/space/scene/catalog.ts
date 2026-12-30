@@ -6,6 +6,8 @@
 
 import * as THREE from 'three';
 import { FigureVariant, FurnitureItem } from '../types';
+import { accentColorFor, primaryColorFor } from '../partColors';
+import { cachedGeometry } from './geoCache';
 import { getExtrudedTextAssets } from './extrudedText';
 import { makeInstanced, InstanceTransform } from './instancing';
 import type { SceneBuildHelpers } from './furniture';
@@ -671,7 +673,7 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
       }
       const roofR = Math.hypot(w, d) / 2;
       const roofH = Math.max(0.3, h - eaveY);
-      const roofMat = helpers.mat(new THREE.MeshStandardMaterial({ color: new THREE.Color(item.color), roughness: 0.82, metalness: 0.02, side: THREE.DoubleSide }));
+      const roofMat = helpers.mat(new THREE.MeshStandardMaterial({ color: new THREE.Color(primaryColorFor(item)), roughness: 0.82, metalness: 0.02, side: THREE.DoubleSide }));
       add(content, new THREE.ConeGeometry(roofR, roofH, 4, 1), roofMat, 0, eaveY + roofH / 2, 0, 0, Math.PI / 4, 0);
       add(content, new THREE.SphereGeometry(postT * 0.55, 10, 8), acc, 0, h + postT * 0.3, 0);
       break;
@@ -688,9 +690,9 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
       }
       box(content, postT * 2.4, 0.08, postT * 2.4, 0, 0.04, 0, dark);
       cyl(content, postT * 0.45, postT * 0.55, h - 0.2, 0, (h - 0.2) / 2, 0, acc, 10);
-      const canvas = helpers.mat(new THREE.MeshStandardMaterial({ color: new THREE.Color(item.color), roughness: 0.88, metalness: 0.01, side: THREE.DoubleSide }));
+      const canvas = helpers.mat(new THREE.MeshStandardMaterial({ color: new THREE.Color(primaryColorFor(item)), roughness: 0.88, metalness: 0.01, side: THREE.DoubleSide }));
       add(content, new THREE.ConeGeometry(r * 1.02, roofH, 14, 1, true), canvas, 0, eaveY + roofH / 2, 0);
-      const valance = helpers.mat(new THREE.MeshStandardMaterial({ color: new THREE.Color(item.accent), roughness: 0.8, metalness: 0.02, side: THREE.DoubleSide }));
+      const valance = helpers.mat(new THREE.MeshStandardMaterial({ color: new THREE.Color(accentColorFor(item)), roughness: 0.8, metalness: 0.02, side: THREE.DoubleSide }));
       add(content, new THREE.CylinderGeometry(r * 0.97, r * 0.97, h * 0.09, 14, 1, true), valance, 0, eaveY - h * 0.03, 0);
       add(content, new THREE.ConeGeometry(postT * 1.4, postT * 2.2, 8), valance, 0, h + postT * 1.1, 0);
       for (let i = 0; i < 8; i += 1) {
@@ -729,9 +731,11 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
           const jitter = (rnd() - 0.5) * 0.02;
           const mat = (l + i) % 3 === 0 ? acc : main;
           if (along) {
-            box(content, len, blockH, bw * 0.94, jitter, y, off, mat);
+            const geo = cachedGeometry(`jenga-a-${len.toFixed(2)}-${blockH.toFixed(3)}-${bw.toFixed(2)}`, () => new THREE.BoxGeometry(len, blockH, bw * 0.94));
+            add(content, geo, mat, jitter, y, off);
           } else {
-            box(content, bw * 0.94, blockH, len, off, y, jitter, mat);
+            const geo = cachedGeometry(`jenga-b-${len.toFixed(2)}-${blockH.toFixed(3)}-${bw.toFixed(2)}`, () => new THREE.BoxGeometry(bw * 0.94, blockH, len));
+            add(content, geo, mat, off, y, jitter);
           }
         }
       }
@@ -859,10 +863,16 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
     case 'decking': {
       const baseH = Math.max(0.01, h * 0.35);
       box(content, w, baseH, d, 0, baseH / 2, 0, dark);
-      const planks = Math.max(4, Math.min(30, Math.round(d / 0.14)));
-      const pd = d / planks;
+      const alongX = item.deckDirection === 'x';
+      const span = alongX ? w : d;
+      const planks = Math.max(4, Math.min(30, Math.round(span / 0.14)));
+      const pd = span / planks;
       for (let i = 0; i < planks; i += 1) {
-        box(content, w, h - baseH, pd * 0.86, 0, baseH + (h - baseH) / 2, -hd + pd * (i + 0.5), i % 4 === 0 ? acc : main);
+        if (alongX) {
+          box(content, pd * 0.86, h - baseH, d, -hw + pd * (i + 0.5), baseH + (h - baseH) / 2, 0, i % 4 === 0 ? acc : main);
+        } else {
+          box(content, w, h - baseH, pd * 0.86, 0, baseH + (h - baseH) / 2, -hd + pd * (i + 0.5), i % 4 === 0 ? acc : main);
+        }
       }
       for (const sz of [-1, 1]) {
         box(content, w, h * 0.2, 0.03, 0, h + h * 0.05, sz * (hd - 0.015), acc);
@@ -872,7 +882,8 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
     case 'gravel': {
       box(content, w, h, d, 0, h / 2, 0, acc);
       const rnd = seeded(97);
-      const pebbles = Math.max(24, Math.min(90, Math.round((w * d) / 0.035)));
+      const density = item.gravelDensity === 'low' ? 0.55 : item.gravelDensity === 'high' ? 1.55 : 1;
+      const pebbles = Math.max(12, Math.min(150, Math.round(((w * d) / 0.035) * density)));
       const lots = new Map<THREE.Material, InstanceTransform[]>();
       for (let i = 0; i < pebbles; i += 1) {
         const px = (rnd() - 0.5) * w * 0.96;
@@ -883,7 +894,7 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
         list.push({ x: px, y: h + r * 0.25, z: pz, ry: rnd() * TAU, sx: r * 1.2, sy: r * 0.5, sz: r });
         lots.set(mat, list);
       }
-      const pebbleGeo = helpers.geo(new THREE.SphereGeometry(1, 6, 4));
+      const pebbleGeo = cachedGeometry('gravel-pebble', () => new THREE.SphereGeometry(1, 6, 4));
       lots.forEach((list, mat) => {
         const im = makeInstanced(pebbleGeo, mat, list);
         if (im) content.add(im);
@@ -898,7 +909,8 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
       const cols = Math.max(1, Math.round(w / sw));
       const rows = Math.max(1, Math.round(d / sd));
       for (let r = 0; r < rows; r += 1) {
-        const offset = r % 2 ? sw / 2 : 0;
+        const stagger = Math.max(0, Math.min(1, item.slabOffset ?? 0.5));
+        const offset = r % 2 ? sw * stagger : 0;
         for (let c = -1; c <= cols; c += 1) {
           const x0 = -hw + c * sw + offset;
           const x = Math.min(hw - sw / 2, Math.max(-hw + sw / 2, x0 + sw / 2));
@@ -914,6 +926,13 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
       const joints = Math.max(2, Math.round(w / 1.0));
       for (let i = 1; i < joints; i += 1) {
         box(content, 0.025, h * 0.84, d * 1.01, -hw + (w * i) / joints, h * 0.43, 0, dark);
+      }
+      if (item.curbRound) {
+        const r = d / 2;
+        for (const sx of [-1, 1]) {
+          cyl(content, r, r, h * 0.86, sx * hw, h * 0.43, 0, main, 18);
+          cyl(content, r * 1.05, r * 1.05, h * 0.18, sx * hw, h * 0.94, 0, acc, 18);
+        }
       }
       break;
     }
@@ -1081,7 +1100,8 @@ export function buildCatalogFurniture(ctx: CatalogCtx): void {
           const cx = -hw + frameT + ((w - frameT * 2) * (c + 0.5)) / cols + (rnd() - 0.5) * 0.06;
           const cy = frameT + ((h - frameT * 2) * (r + 0.5)) / rows + (rnd() - 0.5) * 0.06;
           const rad = Math.min(w / cols, h / rows) * (0.48 + rnd() * 0.2);
-          add(content, new THREE.SphereGeometry(rad, 8, 6), (r + c) % 2 ? leafA : leafB, cx, cy, d * 0.3 + rnd() * 0.05).scale.set(1, 0.9, 0.62);
+          const leafGeo = cachedGeometry(`greenleaf-${rad.toFixed(2)}`, () => new THREE.SphereGeometry(rad, 8, 6));
+          add(content, leafGeo, (r + c) % 2 ? leafA : leafB, cx, cy, d * 0.3 + rnd() * 0.05).scale.set(1, 0.9, 0.62);
         }
       }
       box(content, w * 0.96, 0.05, d * 0.7, 0, 0.025, 0, metal);

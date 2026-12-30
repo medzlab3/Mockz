@@ -3,8 +3,10 @@
 //  vélo, babyfoot, figurants). Aucun modèle externe, zéro asset.
 // ─────────────────────────────────────────────────────────────
 
+import { accentColorFor, primaryColorFor } from '../partColors';
+import { isLightKind, lightHaloOpacity, lightPower, normalizeLightIntensity } from '../lightingOptions';
 import * as THREE from 'three';
-import { FurnitureItem } from '../types';
+import { FurnitureItem, FigureVariant } from '../types';
 import { getSvgExtrusion } from './svgOpenwork';
 import { isRoleFigureVariant, pillarFaceBrands } from '../furniture';
 import { buildCatalogFurniture, buildRoleFigure, CatalogCtx } from './catalog';
@@ -38,7 +40,9 @@ function safeColor(value: string, fallback = '#b08a5a'): THREE.Color {
 export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers): THREE.Group {
   const root = new THREE.Group();
   root.position.set(item.x, 0, item.z);
-  root.rotation.y = item.rotation;
+  root.rotation.y = item.lookAt
+    ? Math.atan2(item.lookAt.x - item.x, item.lookAt.z - item.z)
+    : item.rotation;
   root.userData.entity = { type: 'furniture', id: item.id };
 
   const content = new THREE.Group();
@@ -247,11 +251,11 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     helpers.registerTextPair?.(front, back);
   };
 
-  const main = getMat(item.color, {
+  const main = getMat(primaryColorFor(item), {
     rough: item.kind === 'paillote' ? 0.96 : 0.62,
     metal: item.kind === 'bike' ? 0.38 : 0.08
   });
-  const acc = getMat(item.accent, { rough: 0.55, metal: 0.12 });
+  const acc = getMat(accentColorFor(item), { rough: 0.55, metal: 0.12 });
   const dark = getMat('#1b1814', { rough: 0.72, metal: 0.18 });
   const metal = getMat('#bdb7aa', { rough: 0.32, metal: 0.78 });
   const skin = getMat('#5d3a24', { rough: 0.78, metal: 0 });
@@ -878,6 +882,40 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
 
     case 'figure': {
       const variant = item.variant ?? 'woman';
+      if (variant === 'group4' || variant === 'group5' || variant === 'group6') {
+        const n = variant === 'group4' ? 4 : variant === 'group5' ? 5 : 6;
+        const roster: FigureVariant[] = ['man', 'woman', 'host', 'waiter', 'man', 'woman'];
+        const spacing = item.width / (n + 0.35);
+        for (let i = 0; i < n; i += 1) {
+          const g = new THREE.Group();
+          g.position.set(-item.width / 2 + spacing * (i + 0.62), 0, i % 2 === 0 ? -0.04 : 0.04);
+          content.add(g);
+          buildRoleFigure(
+            {
+              ...catalogCtx(),
+              content: g,
+              item: { ...item, variant: roster[i % roster.length], height: 1.72 + (i % 3) * 0.03 }
+            },
+            roster[i % roster.length]
+          );
+        }
+        break;
+      }
+      if (variant === 'wheelchairCompanion') {
+        const gw = new THREE.Group();
+        gw.position.set(-0.36, 0, 0);
+        content.add(gw);
+        buildRoleFigure({ ...catalogCtx(), content: gw, item: { ...item, variant: 'wheelchair' } }, 'wheelchair');
+        const ga = new THREE.Group();
+        ga.position.set(0.42, 0, 0.05);
+        content.add(ga);
+        buildRoleFigure({ ...catalogCtx(), content: ga, item: { ...item, variant: 'host' } }, 'host');
+        break;
+      }
+      if (item.figurePose === 'sit') {
+        box(content, 0.46, 0.42, 0.44, 0, 0.21, -0.02, dark);
+        content.scale.y = 0.78;
+      }
       if (isRoleFigureVariant(variant)) {
         buildRoleFigure(catalogCtx(), variant);
         break;
@@ -986,8 +1024,9 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
       const w = Math.max(0.2, item.width);
       const d = Math.max(0.2, item.depth);
       const h = Math.max(0.3, item.height);
-      const leafMat = getMat('#3f7d46', { rough: 0.86, metal: 0 });
-      const leafLight = getMat('#5da35a', { rough: 0.84, metal: 0 });
+      const leafBase = item.partColors?.leaves ?? '#3f7d46';
+      const leafMat = getMat(leafBase, { rough: 0.86, metal: 0 });
+      const leafLight = getMat(item.partColors?.leaves ? leafBase : '#5da35a', { rough: 0.84, metal: 0 });
       const flowerMat = acc;
       const soil = dark;
       const potH =
@@ -2309,6 +2348,63 @@ export function buildFurniture(item: FurnitureItem, helpers: SceneBuildHelpers):
     default:
       buildCatalogFurniture(catalogCtx());
       break;
+  }
+
+  // Visuels imprimés sur les supports (borne d'arcade, photobooth, écran, cadres, fond de scène).
+  if (item.decorAssetId && ['backdrop', 'projectionScreen', 'photobooth', 'arcade', 'frames'].includes(item.kind)) {
+    const w = Math.max(0.1, item.width);
+    const d = Math.max(0.1, item.depth);
+    const h = Math.max(0.1, item.height);
+    if (item.kind === 'backdrop') {
+      const panelH = h - 0.16;
+      addFabricImage(content, item.decorAssetId, w * 0.94, panelH * 0.86, 0.12 + panelH / 2, item.color, 0.032, false);
+    } else if (item.kind === 'projectionScreen') {
+      const scrH = h * 0.9 - 0.16;
+      addFabricImage(content, item.decorAssetId, w * 0.88, Math.max(0.1, scrH * 0.88), 0.14 + scrH / 2, '#f8f5ee', 0.042, false);
+    } else if (item.kind === 'photobooth') {
+      addFabricImage(content, item.decorAssetId, w * 0.86, h * 0.78, h * 0.52, item.accent, -d / 2 + d * 0.12, false);
+    } else if (item.kind === 'arcade') {
+      addFabricImage(content, item.decorAssetId, w * 0.68, Math.max(0.1, h * 0.22), h * 0.8, item.accent, d * 0.16, false);
+    } else if (item.kind === 'frames') {
+      addFabricImage(content, item.decorAssetId, w * 0.74, Math.max(0.1, h * 0.52), h * 0.56, item.accent, 0.04, false);
+    }
+  }
+
+  // Éclairage réglable : intensité des matériaux émissifs, lumière ponctuelle et halo au sol.
+  if (isLightKind(item.kind)) {
+    const intensity = normalizeLightIntensity(item.lightIntensity);
+    const factor = Math.max(0.12, intensity);
+    content.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      if (mat && typeof mat.emissiveIntensity === 'number') {
+        mat.emissiveIntensity = mat.emissiveIntensity * factor;
+      }
+    });
+    if (intensity > 0) {
+      const light = new THREE.PointLight(
+        new THREE.Color(safeColor(item.accent, '#ffc300')),
+        lightPower(intensity),
+        Math.max(6, Math.max(item.width, item.depth) * 7),
+        1.6
+      );
+      light.position.set(0, Math.min(item.height * 0.85, 3.2), 0);
+      content.add(light);
+    }
+    if (item.lightHalo) {
+      const r = Math.max(item.width, item.depth) * 0.85 + 0.4;
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(safeColor(item.accent, '#ffc300')),
+        transparent: true,
+        opacity: lightHaloOpacity(intensity),
+        depthWrite: false
+      });
+      helpers.mat(haloMat);
+      const halo = new THREE.Mesh(helpers.geo(new THREE.CircleGeometry(r, 32)), haloMat);
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.025;
+      content.add(halo);
+    }
   }
 
   return root;

@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 12 terminée (⌘S enregistre une version, ⌘⇧V colle la sélection, V compare à la dernière version avec carte d’écart ; sauvegarde automatique créée avant chaque restauration ou import ; section Réglages avec espace occupé et purges — versions orphelines, presse-papiers orphelin, modèles inutilisés ; notes d’usage affichées une seule fois à l’ouverture de Calques, Charte, Réutiliser et Versions ; aide clavier mise à jour).
+Dernière mise à jour : phase 12 terminée (⌘S enregistre une version, ⌘⇧V colle la sélection, V compare à la dernière version avec carte d’écart ; sauvegarde automatique créée avant chaque restauration ou import ; section Réglages avec espace occupé et purges — versions orphelines, presse-papiers orphelin, modèles inutilisés ; notes d’usage affichées une seule fois à l’ouverture de Calques, Charte, Réutiliser et Versions ; aide clavier mise à jour). Phase 13 (Print, suite) sautée sur décision produit : le Print sert à présenter un document déjà designé pour validation client, pas à créer gabarits/design/sommaire. Phase 14 terminée : bibliothèque à sous-familles, compteurs par famille, tri taille/date et vignettes isométriques ; tailles prédéfinies et alerte hors norme ; couleurs par partie (pot/feuillage, plateau/piètement, toile/armature) ; assises composées en un clic ; figurants groupes 4 à 6, fauteuil avec accompagnant, pose assise et orientation vers le centre ; éclairage réglable avec halo au sol ; visuels sur arcade, photobooth, écran, cadres et fond de scène ; options de sols (sens du platelage, décalage des dalles, densité du gravier, bordure arrondie) ; cache de géométries du catalogue. Phase 13 sautée (Print = présentation d'un document déjà designé).
 
 ---
 
@@ -132,28 +132,20 @@ Dernière mise à jour : phase 12 terminée (⌘S enregistre une version, ⌘⇧
 - [x] 12.3 **Purge** : section Réglages dans le panneau Éléments — espace occupé par les données Mockz (octets, clés) ; purge des versions orphelines des projets disparus (`purgeOrphanVersions`), du presse-papiers orphelin (vide, illisible ou plus vieux que 7 jours, `purgeOrphanClipboard`) et des modèles inutilisés (jamais utilisés depuis 7 jours ou inactifs depuis 60 jours, suivi via `touchTemplateUsage`) — 3 tests.
 - [x] 12.4 **Note d’usage** : encart discret affiché une seule fois à la première ouverture de Calques, Charte, Réutiliser et Versions (mémorisé par section, refermable) — 1 test.
 
-### Phase 13 : Print, suite (idées notées en cours de route de la phase 4)
-- [ ] 13.1 **Modèles de pages** : familles typographiques (polices, graisses, couleurs de texte), aperçu avec les vrais titres du livret, duplication d’un modèle, import / export de modèles en fichier JSON, page maître (charte) appliquée aux nouveaux modèles.
-- [ ] 13.2 **Gabarits de document** : presets format + nombre de pages + papiers + finitions + ambiance, appliqués en un clic.
-- [ ] 13.3 **Design de page** : recadrage à la souris sur l’aperçu (poignées), formes de cadre (cercle, coins arrondis), masques, glisser-déposer une image sur la page, copier les réglages d’un visuel à l’autre, remplacer une image sans perdre ses réglages.
-- [ ] 13.4 **Sommaire** : mise en page sur deux colonnes, entrées manuelles, sous-titres, numérotation romane des préliminaires, renvoi vers la page (lien cliquable dans la vue client).
-- [ ] 13.5 **Export** : profils colorimétriques (ICC RVB / CMJN), aide à la conversion CMJN, fond perdu réglable par bord, export PNG / JPEG page par page, filigrane BAT, QR code de vérification sur le BAT.
-- [ ] 13.6 **Plan de montage** : variante 4 pages par feuille (A4 → A6), cotes de pliage et d’agrafage, feuille de calage pour massicot, export DXF.
-- [ ] 13.7 **BAT** : signature manuscrite (dessin), envoi e-mail / notification, comparaison des versions BAT (pages modifiées), verrouillage d’une version validée, export PDF du certificat.
-- [ ] 13.8 **Correcteur** : dictionnaire personnalisé, langue anglaise, grammaire, soulignement au fil de la frappe, conversion d’une remarque en commentaire.
-- [ ] 13.9 **Vues 3D** : séquence animée de feuilletage (MP4 / GIF), vue éclatée du pliage, capture avec fond transparent.
-- [ ] 13.10 **Performance** : mise en cache des textures composées et des aperçus de pages, génération du PDF par lots avec annulation.
+### Phase 13 : Print, suite — SAUTÉE (hors périmètre)
+> Décision produit : le studio Print sert à monter un document **déjà designé** (fichier importé page par page) pour que le client puisse l'apprécier et le valider. Il n'est pas question de créer des gabarits, du design de page, un sommaire ou de la colorimétrie dans Mockz.
+- [~] 13.1–13.x **Non planifiées** : modèles de pages, gabarits de document, design de page, sommaire, export colorimétrique et plan de montage avancé sont abandonnés au profit du flux « document importé → aperçu 3D → validation client ».
 
-### Phase 14 : catalogue, suite (idées notées en cours de route de la phase 5)
-- [ ] 14.1 **Bibliothèque** : filtres par sous-famille (assise, tables, bar, scène, végétal, jeux), tri par taille ou par date, compteur par famille et vignettes 3D réelles des éléments.
-- [ ] 14.2 **Dimensions prédéfinies** : presets par élément (table haute 60 / 80 / 110 cm, tonnelle 3 × 3 ou 4 × 4, chapiteau 5 × 5 ou 8 × 8) et alerte hors norme.
-- [ ] 14.3 **Couleurs par partie** : pot / feuillage, plateau / piètement, toile / armature, en plus des couleurs principale et accent.
-- [ ] 14.4 **Assises composées** : ajouter plusieurs chaises autour d'une table ou des tabourets le long d'un comptoir en un clic.
-- [ ] 14.5 **Figurants** : positions assise ou debout, groupes de 4 à 6, fauteuil roulant avec accompagnant, orientation vers un point (scène, comptoir).
-- [ ] 14.6 **Éclairage** : intensité réglable du néon, du lampadaire, du projecteur de logo et de l'écran rétroéclairé, halo au sol, visibilité en ambiance Nuit.
-- [ ] 14.7 **Visuels** : logo ou image sur la borne d'arcade, le photobooth, l'écran de projection, les cadres et le fond de scène.
-- [ ] 14.8 **Sols** : sens des lames du platelage, décalage des dalles, densité du gravier, bordure arrondie.
-- [ ] 14.9 **Performance 3D** : mettre en cache les géométries du catalogue répété (Jenga, gravier, mur végétal) et ne reconstruire que les éléments visibles.
+### Phase 14 : catalogue, suite — TERMINÉE
+- [x] 14.1 **Bibliothèque** : filtre par sous-famille (Assise, Tables, Bar & restauration, Scène, Végétal, Jeux & animation, Déco & signalétique, Sols, Extérieur, Accueil & stand), compteurs par famille et par sous-famille, tri « Par défaut / Ajouts récents / Plus grands d'abord / Plus petits d'abord », vignettes isométriques SVG aux proportions et couleurs réelles pour toutes les tuiles (`catalogFamilies.ts`) — 3 tests.
+- [x] 14.2 **Dimensions prédéfinies** : tailles prêtes à l'emploi (tables 4/6/8 pers., table haute 60/80/110 cm, tonnelle 3×3/4×4/5×5, chapiteau 5×5/8×8/10×10, scène, comptoirs) et alerte « Hors norme » si largeur, profondeur ou hauteur sort des bornes recommandées (`dimensionPresets.ts`, `sizeOutOfRangeWarning`) — 2 tests.
+- [x] 14.3 **Couleurs par partie** : parties dédiées selon la famille (plantes : pot / feuillage ; tables et comptoirs : plateau / piètement ; tonnelle et chapiteau : toile / armature), éditables dans Couleurs et appliquées au rendu 3D (`partColors.ts`, `primaryColorFor`, `accentColorFor`, réinitialisation) — 2 tests.
+- [x] 14.4 **Assises composées** : boutons « + 4 / 6 / 8 assises » autour d'une table (rectangle, ronde, ovale, rotation prise en compte) et « + 2 / 4 / 6 tabourets » le long d'un comptoir, orientés vers la table (`seating.ts`) — 2 tests.
+- [x] 14.5 **Figurants** : groupes de 4, 5 et 6 silhouettes, fauteuil roulant avec accompagnant, pose Debout / Assis, orientation Libre ou Vers le centre (`FIGURE_VARIANTS`, `lookAt` appliqué en 3D et en LOD, pose assise approximative avec assise) — 1 test.
+- [x] 14.6 **Éclairage** : curseur d'intensité 0 à 2, halo au sol activable, lumière ponctuelle ajoutée dans la scène et intensité des matériaux émissifs ajustée pour néon, lampadaire, projecteur logo, écran rétroéclairé et lampe (`lightingOptions.ts`) — 1 test.
+- [x] 14.7 **Visuels** : logo ou image imprimée sur la borne d'arcade, le photobooth, l'écran de projection, les cadres et le fond de scène via le sélecteur de visuel existant (plan texturé ajouté au rendu 3D).
+- [x] 14.8 **Sols** : sens des lames du platelage (profondeur / largeur), décalage des rangées de dalles 0 à 100 %, densité du gravier (faible / moyenne / forte), extrémités arrondies de la bordure — options dans le panneau et appliquées dans `catalog.ts`.
+- [x] 14.9 **Performance 3D** : cache des géométries répétées du catalogue (galets du gravier, blocs de Jenga, feuilles du mur végétal) via `cachedGeometry` (`scene/geoCache.ts`, libérable) ; les éléments masqués par calque ou œil fermé ne sont déjà pas reconstruits — 1 test.
 
 ### Phase 15 : partage et retours, suite (idées notées en cours de route de la phase 6)
 - [ ] 15.1 **Retours multi-projets** : tableau de bord des commentaires, votes et validations de tous les projets publiés, filtre « à traiter ».
