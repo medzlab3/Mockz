@@ -69,6 +69,7 @@ import { useModalFocus } from '../utils/useModalFocus';
 import { makeId } from './utils/format';
 import { VideoExportOptions, videoAspect } from './video/exportSettings';
 import { FlightSettings } from './components/FlightSettings';
+import { LanguageToggle } from '../components/LanguageToggle';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { QualityMode, readQuality, saveQuality } from './performance';
 import { isKindUnlocked, packForKind } from './contentPacks';
@@ -1541,6 +1542,7 @@ export const SpaceStudio: React.FC = () => {
         </div>
 
         <div className="mz-top-actions">
+          <LanguageToggle className="mz-icon-btn mz-hide-sm" />
           <a
             href={`${homeHref}?app=space`}
             className="mz-project-link"

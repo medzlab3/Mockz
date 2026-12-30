@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BookSettings, PageFormat, FORMAT_DIMENSIONS, BATApproval } from '../types';
 import { ThemeToggle } from './ThemeToggle';
+import { LanguageToggle } from './LanguageToggle';
 
 interface HeaderProps {
   settings: BookSettings;
@@ -166,6 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="ph-right">
+        <LanguageToggle className="ph-icon" />
         <ThemeToggle className="ph-icon" />
         {onGoProjects && (
           <button

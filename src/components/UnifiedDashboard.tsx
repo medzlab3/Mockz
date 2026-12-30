@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import '../styles/space-shell.css';
 import { ThemeToggle } from './ThemeToggle';
+import { LanguageToggle } from './LanguageToggle';
 import { UsageStatsModal } from './UsageStatsModal';
 import { PlanModal } from './PlanModal';
 import { ClientLinksModal } from './ClientLinksModal';
@@ -642,6 +643,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
             <Crown aria-hidden="true" />
           </button>
         )}
+        <LanguageToggle className="mz-icon-btn" />
         <ThemeToggle className="mz-icon-btn" />
       </header>
 

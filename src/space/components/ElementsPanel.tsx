@@ -242,7 +242,6 @@ import type { PanelVisual } from '../types';
 import {
   CATALOG_SUBFAMILIES,
   countKindsBySubfamily,
-  isometricThumbDataUrl,
   sortCatalogKinds,
   subfamilyForKind,
   type CatalogSort
@@ -1282,6 +1281,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
 
   const renderKindCard = (kind: FurnitureKind) => {
     const spec = FURNITURE_SPECS[kind];
+    const Icon = KIND_ICONS[kind];
     const fav = favorites.includes(kind);
     const pack = packForKind(kind);
     const locked = pack ? !isKindUnlocked(kind, effectiveEntitlements()) : false;
@@ -1331,12 +1331,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           className={`mz-lib-tile group relative${locked ? ' is-locked opacity-70' : ''}`}
         >
           <span className="mz-lib-art" aria-hidden="true">
-            <img
-              src={isometricThumbDataUrl(spec, 56)}
-              alt=""
-              draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-            />
+            <Icon />
           </span>
           <span className="mz-lib-label">{spec.label}</span>
           {locked && (

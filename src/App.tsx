@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { recordOncePerSession } from './utils/productMetrics';
 import { Loader2 } from 'lucide-react';
+import { startDocumentI18n } from './i18nDom';
 
 const PrintStudio = lazy(() => import('./print/PrintStudio'));
 const SpaceStudio = lazy(() => import('./space/SpaceStudio'));
@@ -31,6 +32,18 @@ export function App() {
   useEffect(() => {
     recordOncePerSession(app === 'print' ? 'app_open_print' : 'app_open_space');
   }, [app]);
+  useEffect(() => {
+    let stop = startDocumentI18n();
+    const onLang = () => {
+      stop();
+      stop = startDocumentI18n();
+    };
+    window.addEventListener('mockz:lang', onLang);
+    return () => {
+      window.removeEventListener('mockz:lang', onLang);
+      stop();
+    };
+  }, []);
 
   // Mockz Espace : studio ou vue client
   if (app === 'space') {
