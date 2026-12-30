@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Amphora,
   ArrowLeftRight,
@@ -206,6 +206,7 @@ import {
   applyBrandToItem,
   brandNewFurniture,
   countBranded,
+  brandContrastChecks,
   sanitizeBrand
 } from '../brand';
 import {
@@ -236,6 +237,22 @@ import {
 import { makeVersionPreview } from '../versionPreview';
 import { getRoomBounds, resolveVenue } from '../geometry/room';
 import { VisualAdjust } from './VisualAdjust';
+import type { PanelVisual } from '../types';
+import { copyVisualFraming } from '../visualTransform';
+import { cutoutFrameFromDataUrl } from '../autoCutout';
+import { downloadTemplateFile, parseTemplateJson, renameTemplate, templatePreviewDataUrl } from '../templates';
+import { diffProjectVersions, setVersionLocked } from '../versions';
+import { downloadProjectFile, parseProjectFile } from '../projectFile';
+import {
+  layerDisplayName,
+  lockAllLayers,
+  moveLayerMeta,
+  orderedLayerIds,
+  renameLayerMeta,
+  showAllLayers,
+  unlockAllLayers
+} from '../layers';
+import { buildSceneClipboard } from '../sceneClipboard';
 import { ConfirmDialog } from './ConfirmDialog';
 
 /** Date lisible d'une version : 29/12/2026 · 14:32. */
@@ -558,6 +575,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [versionName, setVersionName] = useState('');
   const [versionBusy, setVersionBusy] = useState(false);
   const [versionNotice, setVersionNotice] = useState('');
+  const [visualNotice, setVisualNotice] = useState('');
+  const [cutoutBusy, setCutoutBusy] = useState(false);
+  const tplFileRef = useRef<HTMLInputElement>(null);
+  const mockzFileRef = useRef<HTMLInputElement>(null);
+  const brandLogoRef = useRef<HTMLInputElement>(null);
   const [restoreTarget, setRestoreTarget] = useState<SpaceVersionSummary | null>(null);
 
   const furniture = useMemo(() => project.furniture ?? [], [project.furniture]);
@@ -752,11 +774,81 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       ...prev,
       furniture: [...(prev.furniture ?? []), ...inst.furniture],
       freePanels: [...(prev.freePanels ?? []), ...inst.freePanels],
-      zones: [...(prev.zones ?? []), ...inst.zones]
+      zones: [...(prev.zones ?? []), ...inst.zones],
+      ...(inst.meta?.tour ? { tour: inst.meta.tour } : {}),
+      ...(inst.meta?.ambience ? { ambience: inst.meta.ambience } : {}),
+      ...(inst.meta?.views
+        ? {
+            views: [
+              ...(prev.views ?? []),
+              ...inst.meta.views.map((v) => ({ ...v, id: makeId('view') }))
+            ]
+          }
+        : {})
     }));
     const n = inst.furniture.length + inst.freePanels.length + inst.zones.length;
+    const extras = [
+      inst.meta?.tour ? 'parcours' : '',
+      inst.meta?.ambience ? 'ambiance' : '',
+      inst.meta?.views?.length ? `${inst.meta.views.length} vue${inst.meta.views.length > 1 ? 's' : ''}` : ''
+    ].filter(Boolean);
     setReuseNotice(
-      `Modèle « ${tpl.name} » inséré : ${n} élément${n > 1 ? 's' : ''}.`
+      `Modèle « ${tpl.name} » inséré : ${n} élément${n > 1 ? 's' : ''}${extras.length ? ` · ${extras.join(', ')}` : ''}.`
+    );
+  };
+
+  const handleTemplateImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const tpl = parseTemplateJson(text);
+      if (!tpl) {
+        setReuseNotice('Fichier de modèle illisible.');
+        return;
+      }
+      setTemplates(addTemplate(tpl));
+      setReuseNotice(`Modèle « ${tpl.name} » importé (${tpl.entries.length} éléments).`);
+    } catch {
+      setReuseNotice('Fichier de modèle illisible.');
+    }
+  };
+
+  const handleTemplateExport = (tpl: SpaceTemplate) => {
+    const name = downloadTemplateFile(tpl);
+    setReuseNotice(`Modèle exporté : ${name}`);
+  };
+
+  const handleTemplateRename = (tpl: SpaceTemplate) => {
+    const name = window.prompt('Renommer le modèle', tpl.name);
+    if (!name || !name.trim()) return;
+    setTemplates(renameTemplate(tpl.id, name));
+    setReuseNotice('Modèle renommé.');
+  };
+
+  const handleBrandLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const url = String(fr.result || '');
+      if (url) updateBrand({ logoDataUrl: url });
+    };
+    fr.readAsDataURL(file);
+  };
+
+  const copyWholeScene = () => {
+    const payload = buildSceneClipboard(project);
+    if (!payload) {
+      setReuseNotice('La scène est vide : rien à copier.');
+      return;
+    }
+    writeClipboard(payload);
+    setClipboard(payload);
+    setReuseNotice(
+      `Scène copiée : ${payload.items.length} élément${payload.items.length > 1 ? 's' : ''} · ${payload.sourceName}.`
     );
   };
 
@@ -818,6 +910,55 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       setVersionNotice('Enregistrement impossible : stockage plein ou indisponible.');
     } finally {
       setVersionBusy(false);
+    }
+  };
+
+  const toggleVersionLock = (v: SpaceVersionSummary) => {
+    setVersionLocked(project.id, v.id, !v.locked);
+    setVersions(listVersions(project.id));
+    setVersionNotice(v.locked ? 'Version déverrouillée.' : 'Version verrouillée : suppression impossible.');
+  };
+
+  const compareVersion = (v: SpaceVersionSummary) => {
+    const ver = getVersion(project.id, v.id);
+    if (!ver) {
+      setVersionNotice('Version introuvable.');
+      return;
+    }
+    const d = diffProjectVersions(ver.project, project);
+    const fmt = (x: { added: number; removed: number; modified: number }) =>
+      `+${x.added}/−${x.removed}/~${x.modified}`;
+    setVersionNotice(
+      `Écart avec « ${v.name} » (avant → maintenant) : mobilier ${fmt(d.furniture)} · panneaux libres ${fmt(d.freePanels)} · zones ${fmt(d.zones)} · panneaux muraux ${fmt(d.panels)}.`
+    );
+  };
+
+  const exportMockz = () => {
+    const name = downloadProjectFile(project);
+    setVersionNotice(`Projet exporté : ${name}`);
+  };
+
+  const importMockz = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = parseProjectFile(await file.text());
+      if (!parsed) {
+        setVersionNotice('Fichier .mockz illisible.');
+        return;
+      }
+      if (!window.confirm(`Remplacer le projet courant par « ${parsed.name} » ?`)) return;
+      mutateProject(() => ({
+        ...parsed,
+        id: project.id,
+        share: project.share,
+        updatedAt: new Date().toISOString()
+      }));
+      setVersions(listVersions(project.id));
+      setVersionNotice(`Projet importé : « ${parsed.name} ».`);
+    } catch {
+      setVersionNotice('Fichier .mockz illisible.');
     }
   };
 
@@ -3481,17 +3622,56 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   const v = face === 'inner' ? selectedFree.visual : selectedFree.outerVisual;
                   if (!v) return null;
                   const asset = project.assets?.find((a) => a.id === v.assetId);
+                  const otherFaceVisual =
+                    face === 'inner' ? selectedFree.outerVisual : selectedFree.visual;
                   return (
-                    <VisualAdjust
-                      visual={v}
-                      showAlpha
-                      hasAlpha={asset?.hasAlpha}
-                      onChange={(patch) => {
-                        const next = { ...v, ...patch };
-                        if (face === 'inner') updateFree(selectedFree.id, { visual: next });
-                        else updateFree(selectedFree.id, { outerVisual: next });
-                      }}
-                    />
+                    <>
+                      <VisualAdjust
+                        visual={v}
+                        showAlpha
+                        hasAlpha={asset?.hasAlpha}
+                        imageUrl={assetData[v.assetId]}
+                        otherVisual={otherFaceVisual}
+                        onCopyFraming={
+                          otherFaceVisual
+                            ? () => {
+                                const merged = copyVisualFraming(otherFaceVisual, v) as PanelVisual;
+                                if (face === 'inner') updateFree(selectedFree.id, { visual: merged });
+                                else updateFree(selectedFree.id, { outerVisual: merged });
+                                setVisualNotice('Cadrage repris de l’autre face.');
+                              }
+                            : undefined
+                        }
+                        onAutoCutout={
+                          assetData[v.assetId]
+                            ? async () => {
+                                setCutoutBusy(true);
+                                const cut = await cutoutFrameFromDataUrl(assetData[v.assetId]);
+                                if (!cut) {
+                                  setVisualNotice('Aucun contour transparent détecté.');
+                                } else {
+                                  const merged = { ...v, ...cut } as PanelVisual;
+                                  if (face === 'inner') updateFree(selectedFree.id, { visual: merged });
+                                  else updateFree(selectedFree.id, { outerVisual: merged });
+                                  setVisualNotice('Visuel détouré automatiquement.');
+                                }
+                                setCutoutBusy(false);
+                              }
+                            : undefined
+                        }
+                        autoCutoutBusy={cutoutBusy}
+                        onChange={(patch) => {
+                          const next = { ...v, ...patch };
+                          if (face === 'inner') updateFree(selectedFree.id, { visual: next });
+                          else updateFree(selectedFree.id, { outerVisual: next });
+                        }}
+                      />
+                      {visualNotice && (
+                        <p role="status" className="mt-1.5 text-[10px] text-gold-400/90">
+                          {visualNotice}
+                        </p>
+                      )}
+                    </>
                   );
                 })()}
               </div>
@@ -3516,8 +3696,43 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             Un œil fermé retire toute la famille de la vue 3D et du plan 2D ; un cadenas fermé
             empêche de la déplacer ou de la supprimer.
           </p>
+          <div className="mb-1.5 flex flex-wrap gap-1">
+            <button
+              type="button"
+              onClick={() => mutateProject((prev) => ({ ...prev, layers: showAllLayers(prev.layers) }))}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Tout afficher
+            </button>
+            <button
+              type="button"
+              onClick={() => mutateProject((prev) => ({ ...prev, layers: lockAllLayers(prev.layers) }))}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Tout verrouiller
+            </button>
+            <button
+              type="button"
+              onClick={() => mutateProject((prev) => ({ ...prev, layers: unlockAllLayers(prev.layers) }))}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Tout déverrouiller
+            </button>
+          </div>
+          <label className="mb-1.5 flex items-center gap-2 text-[10px] text-dark-300">
+            <input
+              type="checkbox"
+              checked={project.hideFiguresOnExport === true}
+              onChange={(e) =>
+                mutateProject((prev) => ({ ...prev, hideFiguresOnExport: e.target.checked }))
+              }
+              className="h-3.5 w-3.5 accent-gold-400"
+            />
+            <span>Masquer les figurants à l’export d’image</span>
+          </label>
           <div className="space-y-1">
-            {LAYERS.map((layer) => {
+            {orderedLayerIds(project.layerMeta).map((layerId) => {
+              const layer = LAYERS.find((l) => l.id === layerId) ?? LAYERS[0];
               const st = getLayerState(layers, layer.id);
               const count = layerStats[layer.id];
               return (
@@ -3530,7 +3745,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 >
                   <div className="min-w-0 flex-1 px-2.5 py-1.5">
                     <span className="block truncate text-[10px] font-semibold text-dark-200">
-                      {layer.label}
+                      {layerDisplayName(layer.id, project.layerMeta)}
                     </span>
                     <span className="block font-mono text-[10px] text-dark-400">
                       {count} élément{count > 1 ? 's' : ''}
@@ -3538,10 +3753,54 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   </div>
                   <button
                     type="button"
+                    aria-label={`Renommer le calque ${layerDisplayName(layer.id, project.layerMeta)}`}
+                    title="Renommer le calque"
+                    onClick={() => {
+                      const name = window.prompt('Nom du calque', layerDisplayName(layer.id, project.layerMeta));
+                      if (name === null) return;
+                      mutateProject((prev) => ({
+                        ...prev,
+                        layerMeta: renameLayerMeta(prev.layerMeta, layer.id, name)
+                      }));
+                    }}
+                    className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[11px] text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Monter le calque ${layerDisplayName(layer.id, project.layerMeta)}`}
+                    title="Monter le calque"
+                    onClick={() =>
+                      mutateProject((prev) => ({
+                        ...prev,
+                        layerMeta: moveLayerMeta(prev.layerMeta, layer.id, -1)
+                      }))
+                    }
+                    className="flex h-6 w-5 flex-shrink-0 items-center justify-center rounded-md text-[10px] text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Descendre le calque ${layerDisplayName(layer.id, project.layerMeta)}`}
+                    title="Descendre le calque"
+                    onClick={() =>
+                      mutateProject((prev) => ({
+                        ...prev,
+                        layerMeta: moveLayerMeta(prev.layerMeta, layer.id, 1)
+                      }))
+                    }
+                    className="flex h-6 w-5 flex-shrink-0 items-center justify-center rounded-md text-[10px] text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
                     aria-label={
                       st.visible
-                        ? `Masquer le calque ${layer.label}`
-                        : `Afficher le calque ${layer.label}`
+                        ? `Masquer le calque ${layerDisplayName(layer.id, project.layerMeta)}`
+                        : `Afficher le calque ${layerDisplayName(layer.id, project.layerMeta)}`
                     }
                     aria-pressed={!st.visible}
                     title={st.visible ? 'Masquer ce calque' : 'Afficher ce calque'}
@@ -3612,6 +3871,103 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               />
             ))}
           </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="text-[10px] font-semibold text-dark-400">Police des titres</span>
+              <input
+                type="text"
+                value={brand.fonts?.heading ?? ''}
+                onChange={(e) =>
+                  updateBrand({
+                    fonts: {
+                      heading: e.target.value.slice(0, 60),
+                      body: brand.fonts?.body ?? 'Inter, sans-serif'
+                    }
+                  })
+                }
+                aria-label="Police des titres de la charte"
+                className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2 py-1.5 text-[10px] text-dark-50 outline-none focus:border-gold-400/60"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-dark-400">Police des textes</span>
+              <input
+                type="text"
+                value={brand.fonts?.body ?? ''}
+                onChange={(e) =>
+                  updateBrand({
+                    fonts: {
+                      heading: brand.fonts?.heading ?? 'Inter, sans-serif',
+                      body: e.target.value.slice(0, 60)
+                    }
+                  })
+                }
+                aria-label="Police des textes de la charte"
+                className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2 py-1.5 text-[10px] text-dark-50 outline-none focus:border-gold-400/60"
+              />
+            </label>
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              ref={brandLogoRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleBrandLogo}
+              aria-label="Logo de la marque"
+            />
+            <button
+              type="button"
+              onClick={() => brandLogoRef.current?.click()}
+              className="rounded-lg border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              {brand.logoDataUrl ? 'Remplacer le logo' : 'Choisir un logo'}
+            </button>
+            {brand.logoDataUrl && (
+              <>
+                <img
+                  src={brand.logoDataUrl}
+                  alt="Logo de la marque"
+                  className="h-7 w-12 rounded border border-dark-700/70 bg-dark-950 object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateBrand({ logoDataUrl: null })}
+                  className="text-[10px] font-semibold text-dark-400 hover:text-red-300"
+                >
+                  Retirer
+                </button>
+              </>
+            )}
+          </div>
+          <ul className="mt-2 space-y-1">
+            {brandContrastChecks(brand).map((c) => (
+              <li
+                key={c.label}
+                className="flex items-center justify-between gap-2 rounded-lg border border-dark-800 bg-dark-950/40 px-2 py-1 text-[10px]"
+              >
+                <span className="flex items-center gap-1.5 text-dark-300">
+                  <span
+                    className="inline-block h-3 w-3 rounded-sm border border-dark-600"
+                    style={{ background: c.foreground }}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="inline-block h-3 w-3 rounded-sm border border-dark-600"
+                    style={{ background: c.background }}
+                    aria-hidden="true"
+                  />
+                  {c.label}
+                </span>
+                <span
+                  className={`font-mono font-bold ${c.aa ? 'text-gold-400' : 'text-red-300'}`}
+                  title={c.aaa ? 'Niveau AAA' : c.aa ? 'Niveau AA' : 'Contraste insuffisant (AA)'}
+                >
+                  {c.ratio.toFixed(2).replace('.', ',')} · {c.aaa ? 'AAA' : c.aa ? 'AA' : 'à revoir'}
+                </span>
+              </li>
+            ))}
+          </ul>
           <label className="mt-1 flex items-center gap-2 text-[10px] text-dark-300">
             <input
               type="checkbox"
@@ -3678,6 +4034,14 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </button>
               <button
                 type="button"
+                onClick={copyWholeScene}
+                disabled={total === 0}
+                className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-35"
+              >
+                Copier toute la scène ({total})
+              </button>
+              <button
+                type="button"
                 onClick={pasteClipboardIntoProject}
                 disabled={!clipboard}
                 className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2.5 py-1.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-35"
@@ -3728,7 +4092,23 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                 <BookmarkPlus className="mr-1 inline h-3 w-3" aria-hidden="true" />
                 Enregistrer
               </button>
+              <button
+                type="button"
+                onClick={() => tplFileRef.current?.click()}
+                title="Importer un modèle depuis un fichier JSON"
+                className="flex-shrink-0 rounded-xl border border-dark-700/70 px-2.5 py-2 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+              >
+                Importer
+              </button>
             </div>
+            <input
+              ref={tplFileRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={handleTemplateImport}
+              aria-label="Importer un modèle depuis un fichier"
+            />
             {templates.length > 0 ? (
               <ul className="mt-1.5 space-y-1">
                 {templates.map((tpl) => (
@@ -3736,7 +4116,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                     key={tpl.id}
                     className="flex items-center gap-1 rounded-lg border border-dark-800 bg-dark-950/50 pr-1"
                   >
-                    <div className="min-w-0 flex-1 px-2.5 py-1.5">
+                    <img
+                      src={templatePreviewDataUrl(tpl, 64)}
+                      alt=""
+                      className="ml-1.5 h-10 w-10 flex-shrink-0 rounded-lg border border-dark-800 bg-dark-950"
+                    />
+                    <div className="min-w-0 flex-1 px-1.5 py-1.5">
                       <span className="block truncate text-[10px] font-semibold text-dark-200">
                         {tpl.name}
                       </span>
@@ -3753,6 +4138,24 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                       className="flex-shrink-0 rounded-md border border-gold-400/40 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/15"
                     >
                       Insérer
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Renommer le modèle ${tpl.name}`}
+                      title="Renommer"
+                      onClick={() => handleTemplateRename(tpl)}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[11px] text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Exporter le modèle ${tpl.name}`}
+                      title="Exporter en fichier JSON"
+                      onClick={() => handleTemplateExport(tpl)}
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[11px] text-dark-400 transition-colors hover:bg-dark-800 hover:text-dark-100"
+                    >
+                      ⇩
                     </button>
                     <button
                       type="button"
@@ -3815,6 +4218,30 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               {versionBusy ? 'Enregistrement…' : 'Enregistrer'}
             </button>
           </div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={exportMockz}
+              className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Exporter le projet (.mockz)
+            </button>
+            <input
+              ref={mockzFileRef}
+              type="file"
+              accept=".mockz,.json,application/json"
+              className="hidden"
+              onChange={importMockz}
+              aria-label="Importer un fichier projet .mockz"
+            />
+            <button
+              type="button"
+              onClick={() => mockzFileRef.current?.click()}
+              className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Importer un .mockz
+            </button>
+          </div>
           {versions.length > 0 ? (
             <ul className="mt-2 space-y-1.5">
               {versions.map((v) => (
@@ -3844,6 +4271,27 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   </div>
                   <button
                     type="button"
+                    onClick={() => compareVersion(v)}
+                    aria-label={`Comparer la version ${v.name} au projet actuel`}
+                    title="Comparer au projet actuel (écart avant / après)"
+                    className="flex-shrink-0 rounded-md border border-dark-700/70 px-2 py-1 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                  >
+                    Comparer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleVersionLock(v)}
+                    aria-label={v.locked ? `Déverrouiller la version ${v.name}` : `Verrouiller la version ${v.name}`}
+                    title={v.locked ? 'Déverrouiller la version' : 'Verrouiller la version'}
+                    aria-pressed={!!v.locked}
+                    className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-dark-800 ${
+                      v.locked ? 'text-gold-400' : 'text-dark-400 hover:text-dark-100'
+                    }`}
+                  >
+                    <Lock className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setRestoreTarget(v)}
                     aria-label={`Restaurer la version ${v.name}`}
                     className="flex-shrink-0 rounded-md border border-gold-400/40 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/15"
@@ -3853,8 +4301,10 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => removeNamedVersion(v.id)}
+                    disabled={!!v.locked}
                     aria-label={`Supprimer la version ${v.name}`}
-                    className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                    title={v.locked ? 'Version verrouillée : déverrouillez-la pour la supprimer' : 'Supprimer la version'}
+                    className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-dark-400 transition-colors hover:bg-red-500/10 hover:text-red-300 disabled:opacity-30"
                   >
                     <X className="h-3 w-3" />
                   </button>

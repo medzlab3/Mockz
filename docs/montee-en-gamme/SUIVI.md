@@ -27,6 +27,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Phase 10 entièrement terminée ; phase 11 : socle logique et 11 tests livrés, câblage d'interface restant à faire.
 
+- Phase 11 câblée en interface (voir lot AR) ; restants 11.2b, 11.5b, 11.6b notés dans IDEES.
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -324,6 +326,13 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] AQ1 `SceneBuilder` : marquage coloré des zones au sol (rotation comprise) et enseignes « SORTIE » 3D au-dessus des issues (`makeExitSignTexture`), passées par `SpaceCanvas` / `SpaceStudio`
 - [x] AQ2 Socle phase 11 : `templates` (méta, JSON, vignette), `brand` (contraste, polices, logo, palette par vue, application), `visualTransform` + `autoCutout`, `versions` (verrou, diff, restauration avec assets) + `projectFile` (.mockz), `layers` (tout afficher/verrouiller, méta, règle export), `sceneClipboard` (copie scène, aperçu) — 11 tests
 - [ ] Reste à câbler en interface : vignettes et export/import de modèles, contraste/polices de la charte, poignées de recadrage, verrou/comparaison/export .mockz, boutons calques + calque libre, commandes palette copier/coller la scène avec aperçu
+
+### Lot AR : câblage interface phase 11
+- [x] AR1 `VisualAdjust` : aperçu recadrable (glisser, poignée de zoom, molette), fond perdu libre 0–15 %, reprise du cadrage de l'autre face, détourage alpha automatique ; branché dans `ElementsPanel` (panneaux libres) et `PanelsPanel` (panneaux muraux)
+- [x] AR2 `ElementsPanel` : modèles (vignette, renommage, export/import JSON, méta à l'insertion), charte (logo, polices, contrôles de contraste), versions (verrou, comparer, .mockz export/import), calques (tout afficher/verrouiller, renommer, réordonner, figurants masqués à l'export), scène entière copiable
+- [x] AR3 `SpaceStudio` : commandes palette Copier / Coller la scène avec barre d'aperçu et confirmation ; export image sans les figurants si l'option est cochée
+- [x] AR4 Vérification navigateur : sections Calques, Charte, Réutiliser, Versions et commande palette présentes et visibles (DOM) ; 63 fichiers / 409 tests, 4 scénarios Playwright, build ✓ 4,22 s
+- [ ] Restants notés : 11.2b teinte des panneaux libres, 11.5b calque libre et figurants en vidéo, 11.6b collage à l'emplacement du clic
 
 ## Commits
 

@@ -632,6 +632,8 @@ export interface SpaceProject {
   layers?: LayerStates;
   /** Noms et ordre personnalisés des calques (facultatif). */
   layerMeta?: Record<string, { name?: string; order?: number }>;
+  /** Masquer les figurants lors des exports d'image. */
+  hideFiguresOnExport?: boolean;
   droneSettings?: DroneFlightSettings;
   immersionSettings?: ImmersionFlightSettings;
   updatedAt: string;

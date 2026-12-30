@@ -63,6 +63,8 @@ import { FlightSettings } from './components/FlightSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { QualityMode, readQuality, saveQuality } from './performance';
 import { isKindUnlocked, packForKind } from './contentPacks';
+import { readClipboard, writeClipboard, type ClipboardPayload } from './clipboard';
+import { buildSceneClipboard, pasteSceneAt, previewScenePaste } from './sceneClipboard';
 import { effectiveEntitlements, watermarkFor } from '../utils/plan';
 import { addDiscreetWatermark } from '../utils/watermark';
 import { buildLocalPreviewUrl } from './cloud/snapshot';
@@ -131,6 +133,8 @@ export const SpaceStudio: React.FC = () => {
   const [imageOpen, setImageOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [pendingPaste, setPendingPaste] = useState<ClipboardPayload | null>(null);
+  const [exportWithoutFigures, setExportWithoutFigures] = useState(false);
   const [quality, setQuality] = useState<QualityMode>(() => readQuality());
   const toggleQuality = () => {
     const next: QualityMode = quality === 'eco' ? 'standard' : 'eco';
@@ -356,7 +360,17 @@ export const SpaceStudio: React.FC = () => {
 
   const handleExportImage = useCallback(
     async ({ width, height }: { width: number; height: number }) => {
+      const hideFigures =
+        project.hideFiguresOnExport === true &&
+        (project.furniture ?? []).some((f) => f.kind === 'figure');
+      if (hideFigures) {
+        setExportWithoutFigures(true);
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(resolve, 90)));
+        });
+      }
       let dataUrl = canvasRef.current?.exportImage('png', { width, height });
+      if (hideFigures) setExportWithoutFigures(false);
       if (!dataUrl) return false;
       const mark = watermarkFor(effectiveEntitlements());
       if (mark) dataUrl = await addDiscreetWatermark(dataUrl, mark);
@@ -374,7 +388,7 @@ export const SpaceStudio: React.FC = () => {
       showToast(`Image ${width} × ${height} px exportée`);
       return true;
     },
-    [project.name, showToast]
+    [project.name, project.hideFiguresOnExport, project.furniture, showToast]
   );
 
   // ── Raccourcis d'édition : dupliquer (⌘D) et pivoter (R) la sélection ──
@@ -516,6 +530,20 @@ export const SpaceStudio: React.FC = () => {
     setStep('amenager');
     showToast('Panneau libre ajouté');
   }, [project, mutateProject, showToast]);
+
+  const confirmScenePaste = () => {
+    if (!pendingPaste) return;
+    const res = pasteSceneAt(project, pendingPaste, { x: 0, z: 0 });
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: [...(prev.furniture ?? []), ...res.furniture],
+      freePanels: [...(prev.freePanels ?? []), ...res.freePanels],
+      zones: [...(prev.zones ?? []), ...res.zones],
+      assets: res.assets
+    }));
+    setPendingPaste(null);
+    showToast(`Scène collée : ${res.added} élément${res.added > 1 ? 's' : ''}`);
+  };
 
   const paletteCommands = useMemo<Command[]>(() => {
     const list: Command[] = [];
@@ -711,6 +739,33 @@ export const SpaceStudio: React.FC = () => {
       keywords: 'panneau libre cloison stand separateur',
       run: addFreePanelFromPalette
     });
+    list.push({
+      id: 'scene-copy',
+      group: 'Actions',
+      label: 'Copier toute la scène',
+      keywords: 'presse-papiers dupliquer transfert autre projet',
+      run: () => {
+        const payload = buildSceneClipboard(project);
+        if (!payload) {
+          showToast('La scène est vide : rien à copier');
+          return;
+        }
+        writeClipboard(payload);
+        showToast(`Scène copiée : ${payload.items.length} éléments`);
+      }
+    });
+    const sceneClip = readClipboard();
+    if (sceneClip) {
+      const pv = previewScenePaste(sceneClip, { x: 0, z: 0 });
+      list.push({
+        id: 'scene-paste',
+        group: 'Actions',
+        label: `Coller la scène « ${pv.sourceName} » (${pv.count} él. · ${pv.width.toFixed(1)} × ${pv.depth.toFixed(1)} m)`,
+        keywords: 'coller presse-papiers transfert scene',
+        run: () => setPendingPaste(sceneClip)
+      });
+    }
+
     return list;
   }, [
     project.views,
@@ -1235,6 +1290,41 @@ export const SpaceStudio: React.FC = () => {
 
   return (
     <div className="space-shell flex h-full w-full flex-col overflow-hidden">
+      {pendingPaste && (() => {
+        const pv = previewScenePaste(pendingPaste, { x: 0, z: 0 });
+        return (
+          <div
+            role="dialog"
+            aria-label="Aperçu du collage"
+            className="fixed left-1/2 top-20 z-50 w-[min(92vw,340px)] -translate-x-1/2 rounded-2xl border border-gold-400/40 bg-dark-900/95 px-4 py-3 text-dark-100 shadow-2xl shadow-black/50"
+          >
+            <p className="text-[11px] font-bold text-gold-400">
+              Coller la scène « {pv.sourceName} »
+            </p>
+            <p className="mt-1 text-[10px] leading-relaxed text-dark-300">
+              {pv.count} élément{pv.count > 1 ? 's' : ''} · {pv.width.toFixed(1).replace('.', ',')} ×{' '}
+              {pv.depth.toFixed(1).replace('.', ',')} m · au centre de l’espace
+            </p>
+            <div className="mt-2 flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPendingPaste(null)}
+                className="h-8 rounded-lg border border-dark-700 px-2.5 text-[10px] font-semibold text-dark-300 hover:text-dark-100"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={confirmScenePaste}
+                className="h-8 rounded-lg bg-gold-400 px-2.5 text-[10px] font-bold text-dark-950"
+              >
+                Coller ici
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {toast && (
         <div role="status" aria-live="polite" className="mz-toast">
           <span className="mz-toast-dot" aria-hidden="true">
@@ -1450,7 +1540,7 @@ export const SpaceStudio: React.FC = () => {
             venue={venue}
             runs={project.runs}
             stands={project.stands}
-            furniture={layeredFurniture}
+            furniture={exportWithoutFigures ? layeredFurniture.filter((f) => f.kind !== 'figure') : layeredFurniture}
             freePanels={layeredFreePanels}
             annexes={project.annexes}
             zones={project.zones ?? []}

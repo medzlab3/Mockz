@@ -69,6 +69,8 @@ import { NumberField, fmtNumber } from './NumberField';
 import { CHECKER_STYLE, getWallLabel, WALL_ORDER_RECT } from './uiStyles';
 import { AssetPickerModal } from './AssetPickerModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import { copyVisualFraming } from '../visualTransform';
+import { cutoutFrameFromDataUrl } from '../autoCutout';
 import { VisualAdjust } from './VisualAdjust';
 import { Collapsible } from './Collapsible';
 import { SidebarHeader } from './SidebarHeader';
@@ -1200,6 +1202,35 @@ export const PanelsPanel: React.FC<PanelsPanelProps> = ({
                           }
                           showAlpha
                           hasAlpha={activeAsset?.hasAlpha}
+                          imageUrl={activeAssetData}
+                          otherVisual={
+                            activeFace === 'inner'
+                              ? selectedPanel?.outerVisual ?? null
+                              : selectedPanel?.visual ?? null
+                          }
+                          onCopyFraming={
+                            (activeFace === 'inner' ? selectedPanel?.outerVisual : selectedPanel?.visual)
+                              ? () => {
+                                  const other =
+                                    activeFace === 'inner'
+                                      ? selectedPanel?.outerVisual
+                                      : selectedPanel?.visual;
+                                  if (!other) return;
+                                  patchFaceVisual((v) =>
+                                    v ? ({ ...copyVisualFraming(other, v) } as typeof v) : v
+                                  );
+                                }
+                              : undefined
+                          }
+                          onAutoCutout={
+                            activeAssetData
+                              ? async () => {
+                                  const cut = await cutoutFrameFromDataUrl(activeAssetData);
+                                  if (!cut) return;
+                                  patchFaceVisual((v) => (v ? ({ ...v, ...cut } as typeof v) : v));
+                                }
+                              : undefined
+                          }
                         />
                       </div>
                     )}

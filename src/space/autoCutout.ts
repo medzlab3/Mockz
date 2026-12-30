@@ -60,3 +60,43 @@ export function boundsToVisualFrame(
     offsetY: oy === 0 ? 0 : oy
   };
 }
+
+export interface AutoCutoutFrame {
+  fit: 'cover';
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * Détoure automatiquement une image (data URL) : analyse l'alpha et renvoie
+ * le cadrage à appliquer (zoom + décalage) pour recadrer sur la zone utile.
+ */
+export async function cutoutFrameFromDataUrl(dataUrl: string): Promise<AutoCutoutFrame | null> {
+  if (typeof document === 'undefined' || !dataUrl) return null;
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('Image illisible'));
+      img.src = dataUrl;
+    });
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (!w || !h) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const bounds = trimAlphaBounds(data, w, h);
+    if (!bounds) return null;
+    if (bounds.width >= w && bounds.height >= h) return null;
+    const frame = boundsToVisualFrame(bounds, w, h);
+    return { fit: 'cover', ...frame };
+  } catch {
+    return null;
+  }
+}
