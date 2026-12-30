@@ -37,6 +37,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Restants 11.2b / 11.5b / 11.6b livrés et multi-vues 3D (lot AV).
 
+- Multi-vues : ergonomie corrigée (bouton dans la barre des vues, une seule ligne) et vérification complète (lot AW). 10.2b / 10.4b confirmés.
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -376,6 +378,12 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] AV3 11.6b : collage de scène au clic dans la scène 3D (capture de pointeur + `getFloorPoint`) et dans le Plan 2D (bouton « Coller la scène » + clic plan)
 - [x] AV4 Multi-vues : `multiView.ts` (dispositions 2/4/6, poses, zoom, normalisation, persistance par projet), `MultiViewStage.tsx` (fenêtres 3D indépendantes, sélecteur de vue/zoom/cadrage figé, composition d'image), intégration `SpaceStudio` (bascule Multi-vues / Vue unique, export image assemblé, vidéo sur fenêtre active, refs actives)
 - [x] AV5 Vérification navigateur : 4 fenêtres puis 6 fenêtres rendues (6 canvas), zoom fenêtre 1 → vue libre (pose), export image multi-vues 2560 × 1440 → toast « Image 2560 × 1440 px exportée », Vue unique → 1 canvas, calque libre « Zone VIP » créé et affiché ; 67 fichiers / 444 tests, 4 scénarios Playwright, build ✓ 4,47 s
+
+### Lot AW : ergonomie et vérification multi-vues
+- [x] AW1 `ViewsBar` : bouton Multi-vues intégré dans la barre des vues (`onToggleMulti`), même ligne unique que Haut / Face / … ; en mode multi, barre compacte 2 vues / 4 vues / 6 vues + Vue unique sur la même ligne ; suppression de l'ancien bouton séparé
+- [x] AW2 `MultiViewStage` : suppression du nettoyage qui écrasait le handle de la vue unique au retour (`onActiveHandle(null)`) ; `handleActivePaneHandle` stable côté `SpaceStudio` ; les contrôles de vue unique fonctionnent après retour
+- [x] AW3 Vérifications navigateur : barre `.mz-views` hauteur 40 px, bouton dans la barre, vue enregistrée proposée dans les fenêtres, « Figer la vue » → Vue libre (pose), disposition 2 vues → 2 canvas, disposition 4 vues → export « Image 2560 × 1440 px exportée », rechargement → 4 fenêtres restaurées, modale vidéo ouverte en multi, mobile 390 px : hauteur 40 px, 0 débordement horizontal ; 67 fichiers / 444 tests, 4 scénarios Playwright, build ✓
+- [x] AW4 10.2b / 10.4b vérifiés (zones 3D et enseigne SORTIE déjà portées par `SceneBuilder`, transmises en multi-vues) ; reste noté 7.6b (traduction complète des panneaux d'édition du studio)
 
 ## Commits
 

@@ -3,6 +3,7 @@ import {
   Bookmark,
   BookmarkPlus,
   Box,
+  Grid2x2,
   Building2,
   DoorOpen,
   Footprints,
@@ -29,6 +30,9 @@ interface ViewsBarProps {
   /** Vue client : libellés toujours visibles et cibles tactiles de 44 px. */
   labeled?: boolean;
   lang?: Lang;
+  /** Mode multi-vues actif (bouton dans la même barre). */
+  multiView?: boolean;
+  onToggleMulti?: () => void;
 }
 
 const ITEMS: Array<{
@@ -54,7 +58,9 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
   onDeleteSaved,
   onSaveCurrent,
   labeled = false,
-  lang = 'fr'
+  lang = 'fr',
+  multiView = false,
+  onToggleMulti
 }) => {
   return (
     <div
@@ -139,6 +145,28 @@ export const ViewsBar: React.FC<ViewsBarProps> = ({
         >
           <BookmarkPlus className="h-3.5 w-3.5" />
         </button>
+      )}
+      {onToggleMulti && (
+        <>
+          <span className="mx-0.5 h-5 w-px flex-shrink-0 bg-dark-700/80" />
+          <button
+            type="button"
+            onClick={onToggleMulti}
+            aria-pressed={multiView}
+            aria-label="Multi-vues"
+            title="Multi-vues : 2 à 6 fenêtres indépendantes pour zoomer chaque zone"
+            className={`flex ${
+              labeled ? 'h-11 gap-1.5 rounded-xl px-3' : 'h-8 gap-1.5 rounded-xl px-2'
+            } flex-shrink-0 items-center text-[11px] font-semibold transition-colors active:scale-95 xl:px-2.5 ${
+              multiView
+                ? 'bg-gold-400 text-dark-950 shadow-md shadow-gold-500/20'
+                : 'text-dark-300 hover:bg-dark-800 hover:text-gold-400'
+            }`}
+          >
+            <Grid2x2 className="h-3.5 w-3.5 flex-shrink-0" />
+            <span className={labeled ? '' : 'hidden xl:inline'}>Multi-vues</span>
+          </button>
+        </>
       )}
     </div>
   );

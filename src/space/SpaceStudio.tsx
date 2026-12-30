@@ -138,6 +138,9 @@ export const SpaceStudio: React.FC = () => {
   const cloudSync = useWorkspaceCloudSync(project);
 
   const canvasRef = useRef<SpaceCanvasHandle | null>(null);
+  const handleActivePaneHandle = useCallback((handle: SpaceCanvasHandle | null) => {
+    canvasRef.current = handle;
+  }, []);
   const multiRef = useRef<MultiViewStageHandle>(null);
   const [multiView, setMultiView] = useState<MultiViewState>(() => loadMultiView(project.id));
   const [activePaneId, setActivePaneId] = useState('pane-1');
@@ -1728,9 +1731,7 @@ export const SpaceStudio: React.FC = () => {
               onActivePane={setActivePaneId}
               onChange={setMultiView}
               savedViews={project.views}
-              onActiveHandle={(handle) => {
-                canvasRef.current = handle;
-              }}
+              onActiveHandle={handleActivePaneHandle}
               canvasProps={{
                 venue,
                 runs: project.runs,
@@ -1830,9 +1831,10 @@ export const SpaceStudio: React.FC = () => {
             <div className="mz-viewswrap">
               {multiView.enabled ? (
                 <div
-                  className="pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-1 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl"
+                  className="mz-views pointer-events-auto flex max-w-[calc(100vw-16px)] flex-nowrap items-center gap-0.5 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl sm:max-w-[calc(100vw-32px)]"
                   role="toolbar"
                   aria-label="Disposition multi-vues"
+                  style={{ flexWrap: 'nowrap' }}
                 >
                   {MULTI_LAYOUTS.map((l) => (
                     <button
@@ -1840,52 +1842,43 @@ export const SpaceStudio: React.FC = () => {
                       type="button"
                       aria-pressed={multiView.layout === l.id}
                       onClick={() => setMultiView((prev) => ({ ...prev, layout: l.id }))}
-                      className={`h-8 flex-shrink-0 rounded-xl px-2.5 text-[11px] font-semibold transition-colors ${
+                      className={`flex h-8 flex-shrink-0 items-center rounded-xl px-2 text-[11px] font-semibold transition-colors ${
                         multiView.layout === l.id
                           ? 'bg-gold-400 text-dark-950'
-                          : 'text-dark-300 hover:bg-dark-800'
+                          : 'text-dark-300 hover:bg-dark-800 hover:text-gold-400'
                       }`}
                     >
                       {l.label}
                     </button>
                   ))}
-                  <span className="mx-0.5 h-5 w-px flex-shrink-0 bg-dark-700" aria-hidden="true" />
-                  <span className="hidden flex-shrink-0 px-1 text-[10px] text-dark-400 sm:inline">
+                  <span className="mx-0.5 h-5 w-px flex-shrink-0 bg-dark-700/80" aria-hidden="true" />
+                  <span className="hidden flex-shrink-0 whitespace-nowrap px-1 text-[10px] text-dark-400 xl:inline">
                     Image : toutes les vues · Vidéo : vue active
                   </span>
                   <button
                     type="button"
                     onClick={() => setMultiView((prev) => ({ ...prev, enabled: false }))}
-                    className="h-8 flex-shrink-0 rounded-xl border border-dark-700/70 px-2.5 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                    className="flex h-8 flex-shrink-0 items-center whitespace-nowrap rounded-xl px-2 text-[11px] font-semibold text-dark-200 transition-colors hover:bg-dark-800 hover:text-gold-400"
                   >
                     Vue unique
                   </button>
                 </div>
               ) : (
-                <>
-                  <ViewsBar
-                    active={viewKind}
-                    activeSavedId={activeSavedId}
-                    onChange={handleSetView}
-                    savedViews={project.views}
-                    onApplySaved={handleApplySavedView}
-                    onDeleteSaved={handleDeleteSavedView}
-                    onSaveCurrent={handleSaveView}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = { ...defaultMultiView(), ...multiView, enabled: true };
-                      setMultiView(next);
-                      setActivePaneId(panesForLayout(next)[0]?.id ?? 'pane-1');
-                    }}
-                    aria-label="Multi-vues"
-                    title="Multi-vues : 2 à 6 fenêtres indépendantes pour zoomer chaque zone"
-                    className="pointer-events-auto h-10 flex-shrink-0 rounded-2xl border border-dark-800/80 bg-dark-900/90 px-3 text-[11px] font-bold text-gold-400 shadow-xl shadow-black/40 backdrop-blur-xl transition-colors hover:border-gold-400/50 hover:bg-dark-800"
-                  >
-                    Multi-vues
-                  </button>
-                </>
+                <ViewsBar
+                  active={viewKind}
+                  activeSavedId={activeSavedId}
+                  onChange={handleSetView}
+                  savedViews={project.views}
+                  onApplySaved={handleApplySavedView}
+                  onDeleteSaved={handleDeleteSavedView}
+                  onSaveCurrent={handleSaveView}
+                  multiView={false}
+                  onToggleMulti={() => {
+                    const next = { ...defaultMultiView(), ...multiView, enabled: true };
+                    setMultiView(next);
+                    setActivePaneId(panesForLayout(next)[0]?.id ?? 'pane-1');
+                  }}
+                />
               )}
             </div>
           )}

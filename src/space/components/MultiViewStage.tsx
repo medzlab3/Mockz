@@ -274,10 +274,6 @@ export const MultiViewStage = forwardRef<MultiViewStageHandle, MultiViewStagePro
       onActiveHandle(handles.current.get(activePaneId) ?? null);
     }, [activePaneId, tick, onActiveHandle]);
 
-    useEffect(() => {
-      return () => onActiveHandle(null);
-    }, [onActiveHandle]);
-
     const patchPane = (id: string, patch: Partial<MultiViewPaneConfig>) => {
       onChange({
         ...state,
