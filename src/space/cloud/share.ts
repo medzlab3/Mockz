@@ -13,6 +13,7 @@ import {
   SpaceVote
 } from '../types';
 import type { ShareVisit } from '../shareStats';
+import type { ShareConsent, SpaceVoteLogEntry } from '../types';
 import { sanitizeShareOptions } from '../shareLink';
 import { fsGetDoc, fsPatchDoc } from './firestoreRest';
 import { referencedAssetIds } from './snapshot';
@@ -42,7 +43,9 @@ export async function loadShare(shareId: string): Promise<SpaceShare | null> {
     validations: Array.isArray(doc.validations)
       ? (doc.validations as SpaceValidation[]).filter(Boolean)
       : [],
-    visits: Array.isArray(doc.visits) ? (doc.visits as ShareVisit[]).filter((v) => v && v.id && v.at) : []
+    visits: Array.isArray(doc.visits) ? (doc.visits as ShareVisit[]).filter((v) => v && v.id && v.at) : [],
+    voteLog: Array.isArray(doc.voteLog) ? (doc.voteLog as SpaceVoteLogEntry[]).filter(Boolean) : [],
+    consent: doc.consent && typeof doc.consent === 'object' ? (doc.consent as ShareConsent) : null
   };
 }
 
@@ -70,6 +73,20 @@ export async function updateShareValidations(
   validations: SpaceValidation[]
 ): Promise<void> {
   await fsPatchDoc(`spaceShares/${shareId}`, { validations }, ['validations']);
+}
+
+export async function updateShareVoteLog(
+  shareId: string,
+  voteLog: SpaceVoteLogEntry[]
+): Promise<void> {
+  await fsPatchDoc(`spaceShares/${shareId}`, { voteLog }, ['voteLog']);
+}
+
+export async function updateShareConsent(
+  shareId: string,
+  consent: ShareConsent | null
+): Promise<void> {
+  await fsPatchDoc(`spaceShares/${shareId}`, { consent: consent ?? null }, ['consent']);
 }
 
 export async function updateShareBAT(

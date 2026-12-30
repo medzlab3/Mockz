@@ -670,6 +670,73 @@ export const SpaceShareModal: React.FC<SpaceShareModalProps> = ({
                 </span>
               </label>
               <label className="block">
+                <span className="text-[10px] font-semibold text-dark-400">Étape mise en avant</span>
+                <select
+                  aria-label="Étape mise en avant"
+                  value={optionsDraft.step ?? ''}
+                  onChange={(e) =>
+                    setOptionsDraft((prev) => ({
+                      ...prev,
+                      step: (e.target.value || null) as ShareLinkOptions['step']
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] text-dark-50 outline-none focus:border-gold-400/60"
+                >
+                  <option value="">Tout le projet</option>
+                  {CLIENT_STEPS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-semibold text-dark-400">
+                  Message d’accueil personnalisé (français)
+                </span>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={optionsDraft.messages?.fr?.welcome ?? ''}
+                  onChange={(e) => {
+                    const w = e.target.value.slice(0, 200);
+                    setOptionsDraft((prev) => ({
+                      ...prev,
+                      messages: {
+                        fr: w ? { welcome: w } : undefined,
+                        en: prev.messages?.en
+                      }
+                    }));
+                  }}
+                  placeholder="Ex. Merci de nous retourner vos remarques avant vendredi."
+                  aria-label="Message d’accueil français"
+                  className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] text-dark-50 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-semibold text-dark-400">
+                  Message d’accueil personnalisé (anglais)
+                </span>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={optionsDraft.messages?.en?.welcome ?? ''}
+                  onChange={(e) => {
+                    const w = e.target.value.slice(0, 200);
+                    setOptionsDraft((prev) => ({
+                      ...prev,
+                      messages: {
+                        fr: prev.messages?.fr,
+                        en: w ? { welcome: w } : undefined
+                      }
+                    }));
+                  }}
+                  placeholder="Ex. Please share your comments before Friday."
+                  aria-label="Message d’accueil anglais"
+                  className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2.5 py-1.5 text-[11px] text-dark-50 outline-none placeholder:text-dark-500 focus:border-gold-400/60"
+                />
+              </label>
+              <label className="block">
                 <span className="text-[10px] font-semibold text-dark-400">Webhook (POST JSON)</span>
                 <input
                   type="url"

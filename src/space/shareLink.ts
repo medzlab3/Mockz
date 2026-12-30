@@ -12,7 +12,9 @@ export const DEFAULT_SHARE_OPTIONS: ShareLinkOptions = {
   expiresAt: null,
   watermark: null,
   webhookUrl: null,
-  notifyEmail: null
+  notifyEmail: null,
+  step: null,
+  messages: null
 };
 
 export const SHARE_ROLES: Array<{ id: ShareRole; label: string; hint: string }> = [
@@ -53,14 +55,31 @@ export function sanitizeShareOptions(raw: unknown): ShareLinkOptions {
       ? src.role
       : 'guest';
   const expiresAt = cleanString(src.expiresAt, 40);
+  const step = CLIENT_STEPS.some((s) => s.id === src.step) ? (src.step as ClientStep) : null;
+  const messages = sanitizeShareMessages(src.messages);
   return {
     role,
     passwordHash: cleanString(src.passwordHash, 80),
     expiresAt: expiresAt && !Number.isNaN(Date.parse(expiresAt)) ? expiresAt : null,
     watermark: cleanString(src.watermark, 80),
     webhookUrl: cleanString(src.webhookUrl, 400),
-    notifyEmail: cleanString(src.notifyEmail, 160)
+    notifyEmail: cleanString(src.notifyEmail, 160),
+    step,
+    messages
   };
+}
+
+function sanitizeShareMessages(
+  raw: unknown
+): { fr?: { welcome?: string }; en?: { welcome?: string } } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as { fr?: { welcome?: unknown }; en?: { welcome?: unknown } };
+  const out: { fr?: { welcome?: string }; en?: { welcome?: string } } = {};
+  for (const lang of ['fr', 'en'] as const) {
+    const w = cleanString(src[lang]?.welcome, 200);
+    if (w) out[lang] = { welcome: w };
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 /** Empreinte FNV-1a salée en deux passes (protection simple, pas cryptographique). */

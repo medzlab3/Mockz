@@ -27,6 +27,7 @@ import {
   SpaceVariantSnapshot,
   SpaceVote
 } from './types';
+import type { ShareConsent, SpaceVoteLogEntry } from './types';
 import { StudioView, ViewKind } from './geometry/views';
 import {
   loadShare,
@@ -36,7 +37,9 @@ import {
   updateShareComments,
   updateShareValidations,
   updateShareVotes,
-  updateShareVisits} from './cloud/share';
+  updateShareVisits,
+  updateShareVoteLog,
+  updateShareConsent} from './cloud/share';
 import {
   CLIENT_STEPS,
   DEFAULT_SHARE_OPTIONS,
@@ -52,6 +55,12 @@ import { buildWebhookPayload, dispatchWebhook } from './notify';
 import { buildProjectBundle, downloadProjectBundle } from './state/projectFiles';
 import { detectLang, getLang, setLang, tr, Lang } from '../i18n';
 import { appendVisit, closeVisit, createVisit } from './shareStats';
+import { readShareCache, saveShareCache } from './shareCache';
+import { buildConsent, DEFAULT_CONSENT_TEXT } from './consent';
+import { portalMessages } from './clientMessages';
+import { appendVoteLog, voteLogFromVotes } from './voteHistory';
+import { watermarkTextForRole } from '../utils/watermark';
+import { SignaturePad } from '../components/SignaturePad';
 import { referencedAssetIds } from './cloud/snapshot';
 import { buildSnapshot } from './cloud/snapshot';
 import { loadDraft } from './state/projectStore';
@@ -157,6 +166,11 @@ export function ClientSpaceApp() {
   const [variants, setVariants] = useState<SpaceVariantSnapshot[]>([]);
   const [votes, setVotes] = useState<SpaceVote[]>([]);
   const [validations, setValidations] = useState<SpaceValidation[]>([]);
+  const [voteLog, setVoteLog] = useState<SpaceVoteLogEntry[]>([]);
+  const [consent, setConsent] = useState<ShareConsent | null>(null);
+  const [signatureDraft, setSignatureDraft] = useState<string | null>(null);
+  const [consentTextDraft, setConsentTextDraft] = useState(DEFAULT_CONSENT_TEXT);
+  const [offlineCache, setOfflineCache] = useState(false);
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
   const [validationsOpen, setValidationsOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
@@ -333,16 +347,27 @@ export function ClientSpaceApp() {
 
         if (!shareId) throw new Error('Lien incomplet : identifiant de partage manquant.');
         setProgress({ percent: 10, label: 'Ouverture du lien…' });
-        const sh = await loadShare(shareId);
+        let sh = await loadShare(shareId).catch(() => null);
+        let cached = false;
+        if (!sh) {
+          sh = readShareCache(shareId);
+          cached = Boolean(sh);
+        }
         if (!sh) {
           throw new Error('Ce lien n’existe pas ou la publication n’est plus disponible.');
         }
+        saveShareCache(sh);
+        setOfflineCache(cached);
         if (token !== loadTokenRef.current) return;
         setShare(sh);
         setSnapshot(sh.snapshot);
         setOptions(sh.options ?? DEFAULT_SHARE_OPTIONS);
         setVariants(sh.variants ?? []);
         setVotes(sh.votes ?? []);
+        setVoteLog(
+          sh.voteLog && sh.voteLog.length > 0 ? sh.voteLog : voteLogFromVotes(sh.votes)
+        );
+        setConsent(sh.consent ?? null);
         setValidations(sh.validations ?? []);
         if (!isPreview) {
           const visit = createVisit(
@@ -662,8 +687,15 @@ export function ClientSpaceApp() {
     const author = commentAuthor.trim() || 'Client';
     try {
       const next = voteFor(votes, variantId, author);
+      const nextLog = appendVoteLog(voteLog, {
+        variantId,
+        author,
+        at: new Date()
+      });
       await updateShareVotes(shareId, next);
+      void updateShareVoteLog(shareId, nextLog).catch(() => {});
       setVotes(next);
+      setVoteLog(nextLog);
       try {
         localStorage.setItem(CLIENT_NAME_KEY, author);
       } catch {
@@ -681,10 +713,18 @@ export function ClientSpaceApp() {
     if (!shareId || isPreview) return;
     const author = commentAuthor.trim() || 'Client';
     try {
+      const now = new Date();
       const next = upsertValidation(validations, {
         step,
         author,
-        validatedAt: new Date().toISOString()
+        validatedAt: now.toISOString(),
+        ...(consent
+          ? {
+              consentText: consent.text,
+              consentAt: consent.at,
+              signatureDataUrl: consent.signatureDataUrl ?? null
+            }
+          : {})
       });
       await updateShareValidations(shareId, next);
       setValidations(next);
@@ -698,6 +738,20 @@ export function ClientSpaceApp() {
       notifyStudio('validation', `${author} a validé l’étape « ${label} ».`, { step });
     } catch (err) {
       showToast(readableError(err, tr(lang, 'Validation non enregistrée. Réessayez.')));
+    }
+  };
+
+  const saveConsent = async () => {
+    if (!shareId || isPreview) return;
+    const author = commentAuthor.trim() || 'Client';
+    const next = buildConsent(consentTextDraft, author, new Date(), signatureDraft);
+    try {
+      await updateShareConsent(shareId, next);
+      setConsent(next);
+      showToast(tr(lang, 'Consentement enregistré'));
+      notifyStudio('validation', `${next.author} a signé le consentement.`, { consent: true });
+    } catch (err) {
+      showToast(readableError(err, tr(lang, 'Consentement non enregistré. Réessayez.')));
     }
   };
 
@@ -874,17 +928,50 @@ export function ClientSpaceApp() {
   const canVote = !isPreview && roleCan(options.role, 'vote');
   const canValidate = !isPreview && roleCan(options.role, 'validate');
   const canCopy = !isPreview && roleCan(options.role, 'copy');
+  const watermarkBase = `${view.name || 'Mockz'}${view.clientName ? ` · ${view.clientName}` : ''}`;
   const watermarkText =
     options.watermark?.trim() ||
-    (!isPreview && options.role === 'reader'
-      ? `${view.name || 'Mockz'}${view.clientName ? ` · ${view.clientName}` : ''}`
+    (!isPreview && (options.role === 'reader' || options.role === 'editor')
+      ? watermarkTextForRole(options.role, watermarkBase)
       : '');
   const validationState = validationSummary(validations);
   const voteTally = tallyVotes(votes, variants);
   const displayName = view.name || 'Mon espace';
 
+  const customWelcome =
+    (lang === 'en' ? options.messages?.en?.welcome : options.messages?.fr?.welcome) ||
+    options.messages?.fr?.welcome ||
+    options.messages?.en?.welcome ||
+    '';
+  const highlightedStep = options.step
+    ? CLIENT_STEPS.find((s) => s.id === options.step)?.label ?? null
+    : null;
+  const langMsgs = portalMessages(lang, options.messages);
+
   return (
     <div className="client-space relative h-full min-h-[100dvh] w-full overflow-hidden font-sans">
+      {!isPreview && (customWelcome || highlightedStep || offlineCache) && (
+        <div className="pointer-events-none absolute left-1/2 top-[64px] z-30 w-[min(92vw,420px)] -translate-x-1/2 space-y-1.5">
+          {offlineCache && (
+            <p
+              role="status"
+              className="rounded-xl border border-amber-400/40 bg-dark-950/90 px-3 py-2 text-center text-[10px] font-semibold text-amber-300 shadow-lg"
+            >
+              {langMsgs.offline}
+            </p>
+          )}
+          {highlightedStep && (
+            <p className="rounded-xl border border-gold-400/40 bg-dark-950/90 px-3 py-2 text-center text-[10px] font-semibold text-gold-300 shadow-lg">
+              {tr(lang, 'Étape mise en avant')} : {highlightedStep}
+            </p>
+          )}
+          {customWelcome && (
+            <p className="rounded-xl border border-dark-700/80 bg-dark-950/90 px-3 py-2 text-center text-[10px] leading-relaxed text-dark-200 shadow-lg">
+              {customWelcome}
+            </p>
+          )}
+        </div>
+      )}
       {/* Scène 3D plein écran */}
       <div className="absolute inset-0">
         <SpaceCanvas
@@ -1466,6 +1553,39 @@ export function ClientSpaceApp() {
                 );
               })}
             </ul>
+            <div className="mt-4 rounded-2xl border border-dark-800 bg-dark-950/60 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-dark-400">
+                {tr(lang, 'Signature et consentement')}
+              </p>
+              <textarea
+                aria-label="Texte de consentement"
+                value={consentTextDraft}
+                maxLength={400}
+                rows={2}
+                onChange={(e) => setConsentTextDraft(e.target.value)}
+                className="mt-2 w-full resize-none rounded-xl border border-dark-700/70 bg-dark-950/70 px-2.5 py-2 text-[10px] leading-relaxed text-dark-200 outline-none focus:border-gold-400/60"
+              />
+              <div className="mt-2">
+                <SignaturePad
+                  value={signatureDraft || consent?.signatureDataUrl || null}
+                  onChange={(url) => setSignatureDraft(url)}
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] text-dark-400">
+                  {consent
+                    ? `${tr(lang, 'Consentement enregistré le')} ${formatDateTime(consent.at)}`
+                    : tr(lang, 'Aucun consentement signé pour le moment.')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void saveConsent()}
+                  className="h-8 rounded-lg border border-gold-400/50 bg-gold-400/10 px-2.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+                >
+                  {tr(lang, 'Enregistrer le consentement')}
+                </button>
+              </div>
+            </div>
             <p className="mt-3 text-[10px] leading-relaxed text-dark-400">
               {tr(lang, 'Chaque étape validée est enregistrée avec votre nom et l’heure, et reprise dans le récapitulatif des retours.')}
             </p>

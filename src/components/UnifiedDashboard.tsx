@@ -28,6 +28,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { UsageStatsModal } from './UsageStatsModal';
 import { PlanModal } from './PlanModal';
 import { ClientLinksModal } from './ClientLinksModal';
+import { FeedbackCenterModal } from './FeedbackCenterModal';
 import { BILLING_ENABLED, canCreateProject, FREE_LIMITS, effectiveEntitlements } from '../utils/plan';
 import { isReconnect, offlineMessage, useOnlineStatus } from '../utils/offline';
 import { SpaceProject } from '../space/types';
@@ -226,6 +227,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncLabel, setSyncLabel] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
@@ -619,6 +621,15 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
           aria-label="Liens clients"
         >
           <Link2 aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setFeedbackOpen(true)}
+          className="mz-icon-btn"
+          title="Retours clients"
+          aria-label="Retours clients"
+        >
+          <MessageSquare aria-hidden="true" />
         </button>
         {BILLING_ENABLED && (
           <button
@@ -1041,6 +1052,7 @@ export const UnifiedDashboard: React.FC<UnifiedDashboardProps> = ({ initialFilte
         projectCount={rows.length}
       />
       <ClientLinksModal open={linksOpen} onClose={() => setLinksOpen(false)} />
+      <FeedbackCenterModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 };

@@ -484,6 +484,10 @@ export interface ShareLinkOptions {
   watermark?: string | null;
   /** URL de webhook appelée à chaque retour client (POST JSON). */
   webhookUrl?: string | null;
+  /** Étape mise en avant dans le lien client (Espace, Habillage…). */
+  step?: ClientStep | null;
+  /** Messages personnalisables du portail client (français / anglais). */
+  messages?: { fr?: { welcome?: string }; en?: { welcome?: string } } | null;
   /** Adresse e-mail pour prévenir le studio (lien mailto). */
   notifyEmail?: string | null;
 }
@@ -495,6 +499,23 @@ export interface SpaceValidation {
   author: string;
   validatedAt: string;
   note?: string;
+  consentText?: string;
+  consentAt?: string;
+  signatureDataUrl?: string | null;
+}
+
+export interface ShareConsent {
+  text: string;
+  at: string;
+  author: string;
+  signatureDataUrl?: string | null;
+}
+
+export interface SpaceVoteLogEntry {
+  variantId: string;
+  author: string;
+  at: string;
+  action: 'vote' | 'change' | 'withdraw';
 }
 
 export interface SpaceVote {
@@ -572,6 +593,8 @@ export interface SpaceShare {
   options?: ShareLinkOptions;
   variants?: SpaceVariantSnapshot[];
   votes?: SpaceVote[];
+  voteLog?: SpaceVoteLogEntry[];
+  consent?: ShareConsent | null;
   validations?: SpaceValidation[];
   visits?: ShareVisit[];
 }
