@@ -21,7 +21,9 @@ describe('charte de marque', () => {
     expect(clean.applyToNew).toBe(true);
     expect(sanitizeBrand({ colors: ['#000000'], applyToNew: 'oui' })).toEqual({
       colors: ['#000000', DEFAULT_BRAND.colors[1], DEFAULT_BRAND.colors[2], DEFAULT_BRAND.colors[3]],
-      applyToNew: false
+      applyToNew: false,
+      logoDataUrl: null,
+      fonts: { heading: 'Inter, sans-serif', body: 'Inter, sans-serif' }
     });
   });
 

@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 10 complétée sauf deux points notés (10.2b marquage des zones en 3D, 10.4b enseigne Sortie 3D) : rotation et aimant de bord des zones, glisser des étapes du flux au plan, calage du fond de plan avec rotation automatique A→B, stockage du fond hors brouillon, inclusion optionnelle du fond dans l’export, couleurs réelles des éléments sur la planche et logo client au cartouche. Phase 11 (modèles, marque, visuels, calques, duplication) reste à lancer.
+Dernière mise à jour : phase 10 entièrement terminée (10.2b marquage des zones en 3D, 10.4b enseigne « SORTIE » 3D au-dessus des issues). Phase 11 : socle logique et tests livrés pour les six points (modèles avec méta/JSON/vignette, charte contraste/typographies/logo/palette par vue, cadrage copié, fond perdu libre, détourage alpha, versions verrouillées/comparées/restaurées avec assets conservés, fichier .mockz, calques tout afficher/verrouiller + règles d'export, scène copiée et aperçu de collage) ; le câblage d'interface et deux sous-points (poignées de recadrage à la souris, calque libre) restent à faire.
 
 ---
 
@@ -116,12 +116,12 @@ Dernière mise à jour : phase 10 complétée sauf deux points notés (10.2b mar
 - [x] 10.10 **Performances** : seuls les obstacles proches (rayon 3 m) sont pris en compte pendant les glissés (`nearbyObstacles`) — 1 test.
 
 ### Phase 11 : modèles, marque, visuels et calques (suite de la phase 3)
-- [ ] 11.1 **Modèles** : vignette d'aperçu dans la liste, renommage, export / import d'un modèle en fichier, inclusion du parcours, de l'ambiance et des vues enregistrées.
-- [ ] 11.2 **Charte de marque** : logo et typographies par espace, palette appliquée aux panneaux libres et kakémonos, contrôle de contraste, palette par vue.
-- [ ] 11.3 **Visuels** : recadrage à la souris sur l'aperçu (poignées), copier le cadrage d'une face à l'autre, fond perdu réglable (valeur libre), détourage alpha automatique.
-- [ ] 11.4 **Versions** : comparaison avant / après, verrouiller une version, export du projet en fichier `.mockz` (sauvegarde et transfert), conservation des assets restaurés.
-- [ ] 11.5 **Calques** : renommer, réordonner, ajouter un calque libre, « tout afficher / tout verrouiller », règles d'affichage (masquer les figurants à l'export).
-- [ ] 11.6 **Duplication** : scène entière entre projets, collage à l'emplacement du clic, aperçu avant collage.
+- [x] 11.1 **Modèles (socle)** : parcours POV, ambiance et vues enregistrées joints au modèle (`meta`), export / import JSON (`templateToJson`, `parseTemplateJson`, `downloadTemplateFile`), vignette SVG d'aperçu (`templatePreviewSvg`) — 2 tests. Reste : boutons d'export / import et vignette dans la liste des modèles (`ElementsPanel`).
+- [x] 11.2 **Charte (socle)** : typographies et logo dans `BrandPalette`, contrôle de contraste WCAG AA/AAA (`contrastRatio`, `brandContrastChecks`), application de la palette à tous les meubles teintables (`applyBrandToProject`), palette par vue (`brandForView`, `SavedView.brandOverride`) — 2 tests. Reste : interface de contraste / polices, teinte des panneaux libres.
+- [x] 11.3 **Visuels (socle)** : copie du cadrage entre faces (`copyVisualFraming`), fond perdu libre 0–15 % (`customBleedFrame`, `normalizeCustomBleed`), détourage alpha automatique (`trimAlphaBounds`, `boundsToVisualFrame`) — 2 tests. Reste : poignées de recadrage à la souris, branchement des boutons dans `VisualAdjust`.
+- [x] 11.4 **Versions (socle)** : verrouillage (suppression refusée), comparaison avant / après (`diffProjectVersions`), fichier projet `.mockz` (`projectFileJson`, `parseProjectFile`, `downloadProjectFile`), assets du projet courant conservés à la restauration — 3 tests. Reste : boutons verrouiller / comparer / exporter-importer.
+- [x] 11.5 **Calques (socle)** : « tout afficher », « tout verrouiller », « tout déverrouiller », renommage et réordonnancement (`renameLayerMeta`, `moveLayerMeta`), règle d'export masquant les figurants (`furnitureForExport`) — 1 test. Reste : boutons et renommage dans l'interface, calque libre.
+- [x] 11.6 **Duplication de scène (socle)** : copie de la scène entière (`buildSceneClipboard`), aperçu avant collage (`previewScenePaste`), collage à un emplacement (`pasteSceneAt`) — 1 test. Reste : commandes palette et aperçu visuel avant collage.
 
 ### Phase 12 : robustesse et finitions
 - [ ] 12.1 **Raccourcis** : ⌘S enregistre une version, ⌘⇧V colle la sélection, V compare la version courante ; aide clavier mise à jour (calques, versions, copier / coller).
