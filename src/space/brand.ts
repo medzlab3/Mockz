@@ -139,5 +139,26 @@ export function brandForView(
 /** Applique la charte à tous les éléments teintables (kakémonos, bandeaux, mobilier). */
 export function applyBrandToProject(project: SpaceProject, brand: BrandPalette): SpaceProject {
   const clean = sanitizeBrand(brand);
-  return { ...project, brand: clean, furniture: applyBrandToList(project.furniture ?? [], clean) };
+  return { ...project, brand: clean, freePanels: applyBrandToFreePanels(project.freePanels ?? [], brand),
+    furniture: applyBrandToList(project.furniture ?? [], clean) };
+}
+
+/** Applique la palette de la charte à un panneau libre (structure et armature). */
+export function applyBrandToFreePanel<T extends { surfaceColor?: string | null; frameColor?: string | null }>(
+  panel: T,
+  brand: BrandPalette
+): T {
+  return {
+    ...panel,
+    surfaceColor: brand.colors[0],
+    frameColor: brand.colors[1]
+  };
+}
+
+/** Applique la charte à une liste de panneaux libres. */
+export function applyBrandToFreePanels<T extends { surfaceColor?: string | null; frameColor?: string | null }>(
+  panels: T[],
+  brand: BrandPalette
+): T[] {
+  return panels.map((panel) => applyBrandToFreePanel(panel, brand));
 }

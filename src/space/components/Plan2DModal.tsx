@@ -108,6 +108,8 @@ import { isPdfFile, loadPlanPdfFile } from '../planPdf';
 import { svgToPngBlob } from '../planPng';
 import { makeId } from '../utils/format';
 import { useModalFocus } from '../../utils/useModalFocus';
+import { readClipboard } from '../clipboard';
+import { pasteSceneAt } from '../sceneClipboard';
 
 const W = 1000;
 const H = 760;
@@ -231,6 +233,8 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   const [showGrid, setShowGrid] = useState(true);
   const [guides, setGuides] = useState<{ x?: number; z?: number }>({});
   const [notice, setNotice] = useState('');
+  const [sceneClip] = useState(() => readClipboard());
+  const [pasteArm, setPasteArm] = useState(false);
   const [dimUnit, setDimUnit] = useState<DimUnit>(() => readDimUnit());
   const [standingRatio, setStandingRatio] = useState(() => normalizeStandingRatio(project.standingRatio));
   const [quickKind, setQuickKind] = useState('armchair');
@@ -1593,6 +1597,25 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
   };
 
   const beginMarquee = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (pasteArm && sceneClip) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const pt = toWorld(e);
+      const res = pasteSceneAt(project, sceneClip, pt);
+      mutateProject((prev) => ({
+        ...prev,
+        furniture: [...(prev.furniture ?? []), ...res.furniture],
+        freePanels: [...(prev.freePanels ?? []), ...res.freePanels],
+        zones: [...(prev.zones ?? []), ...res.zones],
+        assets: res.assets
+      }));
+      setPasteArm(false);
+      setNotice(
+        `Scène collée à ${pt.x.toFixed(1).replace('.', ',')} ; ${pt.z.toFixed(1).replace('.', ',')} m (${res.added} élément${res.added > 1 ? 's' : ''}).`
+      );
+      return;
+    }
     if (e.button === 1 || e.button === 2 || e.altKey) {
       e.preventDefault();
       e.stopPropagation();
@@ -2949,6 +2972,20 @@ export const Plan2DModal: React.FC<Plan2DModalProps> = ({
           </button>
             </div>
           </details>
+          <button
+            type="button"
+            className={`p2d-toggle${pasteArm ? ' is-on' : ''}`}
+            aria-pressed={pasteArm}
+            disabled={!sceneClip}
+            onClick={() => {
+              setPasteArm((v) => !v);
+              if (!pasteArm) setNotice('Cliquez sur le plan pour coller la scène copiée à cet endroit.');
+              else setNotice('');
+            }}
+            title="Coller la scène copiée à l’emplacement cliqué sur le plan"
+          >
+            Coller la scène{sceneClip ? ` (${sceneClip.items.length})` : ''}
+          </button>
           <span className="p2d-meta">
             {furniture.length} meuble{furniture.length > 1 ? 's' : ''} · {freePanels.length} panneau
             {freePanels.length > 1 ? 'x' : ''} libre{freePanels.length > 1 ? 's' : ''}

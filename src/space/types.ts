@@ -118,6 +118,9 @@ export interface Panel {
   /** Visuel face extérieure (hors pièce) — indépendant */
   outerVisual?: PanelVisual | null;
   label?: string;
+  /** Teinte de structure et d'armature (charte). */
+  surfaceColor?: string | null;
+  frameColor?: string | null;
 }
 
 export interface PanelRun {
@@ -295,6 +298,8 @@ export interface FurnitureItem {
   locked?: boolean;
   /** Masqué dans la scène 3D (reste éditable dans la liste et le plan 2D). */
   hidden?: boolean;
+  /** Calque libre personnalisé (sinon calque d'après la famille). */
+  customLayer?: string | null;
   /** Groupe : les éléments d'un même groupe se sélectionnent et se déplacent ensemble. */
   groupId?: string | null;
   /** Tapis : rectangle ou rond (frange et bordure adaptées). */
@@ -377,6 +382,11 @@ export interface FreePanelItem {
   hidden?: boolean;
   /** Groupe : sélection et déplacement ensemble. */
   groupId?: string | null;
+  /** Calque libre personnalisé (sinon calque « Stand »). */
+  customLayer?: string | null;
+  /** Teinte de la structure (charte de marque). */
+  surfaceColor?: string | null;
+  frameColor?: string | null;
 }
 
 /** Entité sélectionnable dans la scène. */
@@ -740,7 +750,7 @@ export interface LayerState {
   locked: boolean;
 }
 
-export type LayerId = 'mobilier' | 'scene' | 'decor' | 'circulation' | 'stand';
+export type LayerId = 'mobilier' | 'scene' | 'decor' | 'circulation' | 'stand' | (string & {});
 export type LayerStates = Partial<Record<LayerId, LayerState>>;
 
 /** Plan existant importé en fond de plan 2D, calé en mètres réels. */

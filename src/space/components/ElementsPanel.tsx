@@ -207,6 +207,7 @@ import {
   brandNewFurniture,
   countBranded,
   brandContrastChecks,
+  applyBrandToFreePanel,
   sanitizeBrand
 } from '../brand';
 import {
@@ -278,6 +279,8 @@ import { listSpaceProjects } from '../state/projectStore';
 import { downloadProjectFile, parseProjectFile } from '../projectFile';
 import {
   layerDisplayName,
+  createCustomLayerMeta,
+  customLayerIds,
   lockAllLayers,
   moveLayerMeta,
   orderedLayerIds,
@@ -790,18 +793,23 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
   const applyBrandToSelection = () => {
     const ids = new Set(selectedFurnitureItems.map((f) => f.id));
-    if (ids.size === 0) return;
+    const freeIds = new Set(selectedFreeItems.map((f) => f.id));
+    if (ids.size === 0 && freeIds.size === 0) return;
     mutateProject((prev) => ({
       ...prev,
       furniture: (prev.furniture ?? []).map((f) =>
         ids.has(f.id) ? applyBrandToItem(f, brand) : f
+      ),
+      freePanels: (prev.freePanels ?? []).map((f) =>
+        freeIds.has(f.id) ? applyBrandToFreePanel(f, brand) : f
       )
     }));
   };
   const applyBrandToAll = () => {
     mutateProject((prev) => ({
       ...prev,
-      furniture: applyBrandToList(prev.furniture ?? [], brand)
+      furniture: applyBrandToList(prev.furniture ?? [], brand),
+      freePanels: (prev.freePanels ?? []).map((f) => applyBrandToFreePanel(f, brand))
     }));
   };
   const brandedCount = countBranded(furniture, brand);
@@ -3453,6 +3461,29 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               </div>
             )}
 
+            {customLayerIds(project.layerMeta).length > 0 && (
+              <label className="block">
+                <span className="text-[10px] font-semibold text-dark-400">Calque de l’élément</span>
+                <select
+                  aria-label="Calque de l’élément"
+                  value={selectedFurniture.customLayer ?? ''}
+                  onChange={(e) =>
+                    updateFurniture(selectedFurniture.id, {
+                      customLayer: e.target.value || null
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-dark-700/70 bg-dark-950/70 px-2 py-1.5 text-[10px] text-dark-50 outline-none focus:border-gold-400/60"
+                >
+                  <option value="">Calque par défaut</option>
+                  {customLayerIds(project.layerMeta).map((id) => (
+                    <option key={id} value={id}>
+                      {layerDisplayName(id, project.layerMeta)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {getSizePresets(selectedFurniture.kind).length > 0 && (
               <div>
                 <span className="text-[10px] font-semibold text-dark-400">Tailles prédéfinies</span>
@@ -4158,6 +4189,24 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             >
               Tout déverrouiller
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const name = window.prompt('Nom du nouveau calque', 'Calque libre');
+                if (!name || !name.trim()) return;
+                mutateProject((prev) => {
+                  const res = createCustomLayerMeta(prev.layerMeta, name);
+                  return {
+                    ...prev,
+                    layerMeta: res.meta,
+                    layers: { ...(prev.layers ?? {}), [res.id]: { visible: true, locked: false } }
+                  };
+                });
+              }}
+              className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2 py-1 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20"
+            >
+              + Calque libre
+            </button>
           </div>
           <label className="mb-1.5 flex items-center gap-2 text-[10px] text-dark-300">
             <input
@@ -4172,9 +4221,13 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
           </label>
           <div className="space-y-1">
             {orderedLayerIds(project.layerMeta).map((layerId) => {
-              const layer = LAYERS.find((l) => l.id === layerId) ?? LAYERS[0];
-              const st = getLayerState(layers, layer.id);
-              const count = layerStats[layer.id];
+              const layer = LAYERS.find((l) => l.id === layerId) ?? {
+                id: layerId,
+                label: layerDisplayName(layerId, project.layerMeta),
+                hint: 'Calque libre'
+              };
+              const st = getLayerState(layers, layerId);
+              const count = layerStats[layerId] ?? 0;
               return (
                 <div
                   key={layer.id}
@@ -4421,7 +4474,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
             <button
               type="button"
               onClick={applyBrandToSelection}
-              disabled={selectedFurnitureItems.length === 0}
+              disabled={selectedFurnitureItems.length === 0 && selectedFreeItems.length === 0}
               className="rounded-lg border border-gold-400/40 bg-gold-400/10 px-2.5 py-1.5 text-[10px] font-bold text-gold-400 transition-colors hover:bg-gold-400/20 disabled:opacity-35"
             >
               Appliquer à la sélection

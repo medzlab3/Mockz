@@ -1115,6 +1115,7 @@ export class RoomModel {
     const depth = run.depth;
     const entity: SceneEntity = opts?.entity ?? { type: 'panel', id: panel.id };
     const shape: PanelShapeKind = panel.shape ?? 'flat';
+    const surfaceColor = panel.surfaceColor ?? spec.baseColor;
 
     const group = new THREE.Group();
     group.position.set(placed.x, placed.y, placed.z);
@@ -1139,7 +1140,7 @@ export class RoomModel {
     const bodyMat = hasBody
       ? this.mat(
           new THREE.MeshStandardMaterial({
-            color: new THREE.Color(spec.baseColor),
+            color: new THREE.Color(surfaceColor),
             roughness: spec.roughness,
             metalness: spec.metalness
           })
@@ -1157,7 +1158,7 @@ export class RoomModel {
         panelHeight: panel.height,
         fit: visual.fit,
         alphaMode: visual.alphaMode,
-        baseColor: spec.baseColor,
+        baseColor: surfaceColor,
         scale: visual.scale,
         offsetX: visual.offsetX,
         offsetY: visual.offsetY,
@@ -1391,7 +1392,9 @@ export class RoomModel {
         shapeStrength: fp.shapeStrength,
         visual: fp.visual,
         outerVisual: fp.outerVisual ?? null,
-        label: fp.label
+        label: fp.label,
+        surfaceColor: fp.surfaceColor ?? null,
+        frameColor: fp.frameColor ?? null
       };
       const placed: PlacedPanel = {
         panel,

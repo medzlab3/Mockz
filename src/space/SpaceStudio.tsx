@@ -21,6 +21,15 @@ import { useSpaceProject } from './state/projectStore';
 import { useSpaceAssets } from './state/assetsStore';
 import { useWorkspaceCloudSync } from './state/useWorkspaceSync';
 import { SpaceCanvas, SpaceCanvasHandle } from './components/SpaceCanvas';
+import { MultiViewStage, MultiViewStageHandle } from './components/MultiViewStage';
+import {
+  MULTI_LAYOUTS,
+  defaultMultiView,
+  loadMultiView,
+  panesForLayout,
+  saveMultiView,
+  type MultiViewState
+} from './multiView';
 import { SetupWizard } from './components/SetupWizard';
 import { PanelsPanel } from './components/PanelsPanel';
 import { ElementsPanel, SelectedElement } from './components/ElementsPanel';
@@ -128,7 +137,22 @@ export const SpaceStudio: React.FC = () => {
   );
   const cloudSync = useWorkspaceCloudSync(project);
 
-  const canvasRef = useRef<SpaceCanvasHandle>(null);
+  const canvasRef = useRef<SpaceCanvasHandle | null>(null);
+  const multiRef = useRef<MultiViewStageHandle>(null);
+  const [multiView, setMultiView] = useState<MultiViewState>(() => loadMultiView(project.id));
+  const [activePaneId, setActivePaneId] = useState('pane-1');
+  useEffect(() => {
+    setMultiView(loadMultiView(project.id));
+    setActivePaneId(panesForLayout(loadMultiView(project.id))[0]?.id ?? 'pane-1');
+  }, [project.id]);
+  useEffect(() => {
+    saveMultiView(project.id, multiView);
+  }, [project.id, multiView]);
+  useEffect(() => {
+    if (!multiView.enabled) return;
+    const panes = panesForLayout(multiView);
+    if (!panes.some((p) => p.id === activePaneId)) setActivePaneId(panes[0]?.id ?? 'pane-1');
+  }, [multiView, activePaneId]);
   const [viewKind, setViewKind] = useState<StudioView>('perspective');
   const [step, setStep] = useState<StudioStep>('espace');
   const deleteSelectedRef = useRef<() => void>(() => {});
@@ -146,6 +170,7 @@ export const SpaceStudio: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pendingPaste, setPendingPaste] = useState<ClipboardPayload | null>(null);
+  const [pastePoint, setPastePoint] = useState<{ x: number; z: number } | null>(null);
   const [exportWithoutFigures, setExportWithoutFigures] = useState(false);
   const [compareCard, setCompareCard] = useState<{
     name: string;
@@ -386,11 +411,17 @@ export const SpaceStudio: React.FC = () => {
           requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(resolve, 90)));
         });
       }
-      let dataUrl = canvasRef.current?.exportImage('png', { width, height });
+      let dataUrl = multiView.enabled
+        ? await multiRef.current?.exportImage(width, height)
+        : canvasRef.current?.exportImage('png', { width, height });
       if (hideFigures) setExportWithoutFigures(false);
       if (!dataUrl) return false;
       const mark = watermarkFor(effectiveEntitlements());
-      if (mark) dataUrl = await addDiscreetWatermark(dataUrl, mark);
+      if (mark) {
+        dataUrl = await addDiscreetWatermark(dataUrl, mark, {
+          logoDataUrl: project.brand?.logoDataUrl ?? null
+        });
+      }
       const slug = (project.name || 'vue')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -405,7 +436,7 @@ export const SpaceStudio: React.FC = () => {
       showToast(`Image ${width} × ${height} px exportée`);
       return true;
     },
-    [project.name, project.hideFiguresOnExport, project.furniture, showToast]
+    [project.name, project.brand, project.hideFiguresOnExport, project.furniture, multiView.enabled, showToast]
   );
 
   // ── Raccourcis d'édition : dupliquer (⌘D) et pivoter (R) la sélection ──
@@ -548,9 +579,9 @@ export const SpaceStudio: React.FC = () => {
     showToast('Panneau libre ajouté');
   }, [project, mutateProject, showToast]);
 
-  const confirmScenePaste = () => {
+  const confirmScenePaste = (at?: { x: number; z: number }) => {
     if (!pendingPaste) return;
-    const res = pasteSceneAt(project, pendingPaste, { x: 0, z: 0 });
+    const res = pasteSceneAt(project, pendingPaste, at ?? pastePoint ?? { x: 0, z: 0 });
     mutateProject((prev) => ({
       ...prev,
       furniture: [...(prev.furniture ?? []), ...res.furniture],
@@ -559,6 +590,7 @@ export const SpaceStudio: React.FC = () => {
       assets: res.assets
     }));
     setPendingPaste(null);
+    setPastePoint(null);
     showToast(`Scène collée : ${res.added} élément${res.added > 1 ? 's' : ''}`);
   };
 
@@ -1280,6 +1312,15 @@ export const SpaceStudio: React.FC = () => {
     ): Promise<Blob> => {
       const handle = canvasRef.current;
       if (!handle) throw new Error('Vue 3D indisponible.');
+      const hideFigures =
+        project.hideFiguresOnExport === true &&
+        (project.furniture ?? []).some((f) => f.kind === 'figure');
+      if (hideFigures) {
+        setExportWithoutFigures(true);
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(resolve, 140)));
+        });
+      }
       const targetAspect = videoAspect(options);
       const poses: Array<{
         position: [number, number, number];
@@ -1323,17 +1364,24 @@ export const SpaceStudio: React.FC = () => {
           if (v) poses.push({ position: v.position, target: v.target });
         }
       }
-      if (poses.length === 0) throw new Error('Aucune vue sélectionnée.');
-      const blob = await handle.exportVideo({
-        poses,
-        secondsPerView: seconds,
-        onProgress,
-        ...options
-      });
-      showToast('Vidéo exportée');
-      return blob;
+      if (poses.length === 0) {
+        if (hideFigures) setExportWithoutFigures(false);
+        throw new Error('Aucune vue sélectionnée.');
+      }
+      try {
+        const blob = await handle.exportVideo({
+          poses,
+          secondsPerView: seconds,
+          onProgress,
+          ...options
+        });
+        showToast('Vidéo exportée');
+        return blob;
+      } finally {
+        if (hideFigures) setExportWithoutFigures(false);
+      }
     },
-    [project.views, showToast]
+    [project.views, project.hideFiguresOnExport, project.furniture, showToast]
   );
 
   const handleDropFilesOnPanel = useCallback(
@@ -1390,7 +1438,8 @@ export const SpaceStudio: React.FC = () => {
             </p>
             <p className="mt-1 text-[10px] leading-relaxed text-dark-300">
               {pv.count} élément{pv.count > 1 ? 's' : ''} · {pv.width.toFixed(1).replace('.', ',')} ×{' '}
-              {pv.depth.toFixed(1).replace('.', ',')} m · au centre de l’espace
+              {pv.depth.toFixed(1).replace('.', ',')} m · cliquez dans la scène pour choisir
+              l’emplacement{pastePoint ? ` (${pastePoint.x.toFixed(1).replace('.', ',')} ; ${pastePoint.z.toFixed(1).replace('.', ',')} m)` : ''}
             </p>
             <div className="mt-2 flex justify-end gap-1.5">
               <button
@@ -1402,10 +1451,10 @@ export const SpaceStudio: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={confirmScenePaste}
+                onClick={() => confirmScenePaste()}
                 className="h-8 rounded-lg bg-gold-400 px-2.5 text-[10px] font-bold text-dark-950"
               >
-                Coller ici
+                Coller au centre
               </button>
             </div>
           </div>
@@ -1653,12 +1702,56 @@ export const SpaceStudio: React.FC = () => {
           ))}
         </nav>
 
-        <main className="mz-stage" aria-label="Scène 3D">
+        <main
+        className="mz-stage"
+        aria-label="Scène 3D"
+        onPointerDownCapture={(e) => {
+          if (!pendingPaste) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('button, select, input, textarea, [role="dialog"]')) return;
+          const pt = canvasRef.current?.getFloorPoint(e.clientX, e.clientY);
+          if (!pt) return;
+          setPastePoint(pt);
+          confirmScenePaste(pt);
+        }}
+      >
           <div className="sr-only" role="status" aria-live="polite">
             {selectedElements.length > 0
               ? `${selectedElements.length} élément${selectedElements.length > 1 ? 's' : ''} sélectionné${selectedElements.length > 1 ? 's' : ''}`
               : ''}
           </div>
+          {multiView.enabled ? (
+            <MultiViewStage
+              ref={multiRef}
+              state={multiView}
+              activePaneId={activePaneId}
+              onActivePane={setActivePaneId}
+              onChange={setMultiView}
+              savedViews={project.views}
+              onActiveHandle={(handle) => {
+                canvasRef.current = handle;
+              }}
+              canvasProps={{
+                venue,
+                runs: project.runs,
+                stands: project.stands,
+                furniture: exportWithoutFigures
+                  ? layeredFurniture.filter((f) => f.kind !== 'figure')
+                  : layeredFurniture,
+                freePanels: layeredFreePanels,
+                annexes: project.annexes,
+                zones: project.zones ?? [],
+                safety: project.safety ?? [],
+                activeSpaceId,
+                droneSettings: project.droneSettings,
+                immersionSettings: project.immersionSettings,
+                tour: project.tour,
+                ambience: project.ambience,
+                assetData,
+                economy: quality === 'eco'
+              }}
+            />
+          ) : (
           <SpaceCanvas
             ref={canvasRef}
             economy={quality === 'eco'}
@@ -1696,6 +1789,7 @@ export const SpaceStudio: React.FC = () => {
             }}
             onTourState={setTourState}
           />
+          )}
 
           {flightPanelOpen && (viewKind === 'drone' || viewKind === 'immersion') && (
             <div className="mz-flight-float" role="dialog" aria-label="Réglages du vol">
@@ -1722,7 +1816,7 @@ export const SpaceStudio: React.FC = () => {
             </div>
           )}
 
-          {!tourState && (
+          {!tourState && !multiView.enabled && (
             <div className="mz-dims">
               <span className="mz-dims-area">{fmt(rv.area, 1)} m²</span>
               <span className="mz-dims-sep" aria-hidden="true" />
@@ -1734,15 +1828,65 @@ export const SpaceStudio: React.FC = () => {
 
           {!tourState && (
             <div className="mz-viewswrap">
-              <ViewsBar
-                active={viewKind}
-                activeSavedId={activeSavedId}
-                onChange={handleSetView}
-                savedViews={project.views}
-                onApplySaved={handleApplySavedView}
-                onDeleteSaved={handleDeleteSavedView}
-                onSaveCurrent={handleSaveView}
-              />
+              {multiView.enabled ? (
+                <div
+                  className="pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-1 overflow-x-auto rounded-2xl border border-dark-800/80 bg-dark-900/90 p-1 shadow-xl shadow-black/40 backdrop-blur-xl"
+                  role="toolbar"
+                  aria-label="Disposition multi-vues"
+                >
+                  {MULTI_LAYOUTS.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      aria-pressed={multiView.layout === l.id}
+                      onClick={() => setMultiView((prev) => ({ ...prev, layout: l.id }))}
+                      className={`h-8 flex-shrink-0 rounded-xl px-2.5 text-[11px] font-semibold transition-colors ${
+                        multiView.layout === l.id
+                          ? 'bg-gold-400 text-dark-950'
+                          : 'text-dark-300 hover:bg-dark-800'
+                      }`}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                  <span className="mx-0.5 h-5 w-px flex-shrink-0 bg-dark-700" aria-hidden="true" />
+                  <span className="hidden flex-shrink-0 px-1 text-[10px] text-dark-400 sm:inline">
+                    Image : toutes les vues · Vidéo : vue active
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMultiView((prev) => ({ ...prev, enabled: false }))}
+                    className="h-8 flex-shrink-0 rounded-xl border border-dark-700/70 px-2.5 text-[11px] font-semibold text-dark-200 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+                  >
+                    Vue unique
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <ViewsBar
+                    active={viewKind}
+                    activeSavedId={activeSavedId}
+                    onChange={handleSetView}
+                    savedViews={project.views}
+                    onApplySaved={handleApplySavedView}
+                    onDeleteSaved={handleDeleteSavedView}
+                    onSaveCurrent={handleSaveView}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...defaultMultiView(), ...multiView, enabled: true };
+                      setMultiView(next);
+                      setActivePaneId(panesForLayout(next)[0]?.id ?? 'pane-1');
+                    }}
+                    aria-label="Multi-vues"
+                    title="Multi-vues : 2 à 6 fenêtres indépendantes pour zoomer chaque zone"
+                    className="pointer-events-auto h-10 flex-shrink-0 rounded-2xl border border-dark-800/80 bg-dark-900/90 px-3 text-[11px] font-bold text-gold-400 shadow-xl shadow-black/40 backdrop-blur-xl transition-colors hover:border-gold-400/50 hover:bg-dark-800"
+                  >
+                    Multi-vues
+                  </button>
+                </>
+              )}
             </div>
           )}
 

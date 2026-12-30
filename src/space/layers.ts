@@ -27,6 +27,36 @@ export const LAYERS: LayerDef[] = [
 ];
 
 const LAYER_SET = new Set<string>(LAYER_IDS);
+export const CUSTOM_LAYER_PREFIX = 'custom-';
+
+export function isCustomLayerId(id: string): boolean {
+  return id.startsWith(CUSTOM_LAYER_PREFIX);
+}
+
+/** Identifiants des calques libres personnalisés (meta). */
+export function customLayerIds(meta?: Record<string, LayerMetaEntry>): string[] {
+  return Object.keys(meta ?? {})
+    .filter(isCustomLayerId)
+    .sort((a, b) => (meta?.[a]?.order ?? 0) - (meta?.[b]?.order ?? 0));
+}
+
+/** Crée un calque libre dans les métadonnées de calques. */
+export function createCustomLayerMeta(
+  meta: Record<string, LayerMetaEntry> | undefined,
+  name: string
+): { id: string; meta: Record<string, LayerMetaEntry> } {
+  const clean = name.trim().slice(0, 30) || 'Calque';
+  const id = `${CUSTOM_LAYER_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const maxOrder = Math.max(
+    LAYER_IDS.length,
+    ...Object.values(meta ?? {}).map((e) => e.order ?? 0)
+  );
+  return { id, meta: { ...(meta ?? {}), [id]: { name: clean, order: maxOrder + 1 } } };
+}
+
+export function furnitureEffectiveLayer(item: Pick<FurnitureItem, 'kind' | 'customLayer'>): string {
+  return item.customLayer && isCustomLayerId(item.customLayer) ? item.customLayer : furnitureLayer(item.kind);
+}
 
 /** Calque d'un élément du catalogue (d'après la famille de sa fiche). */
 export function furnitureLayer(kind: FurnitureKind): LayerId {
@@ -59,7 +89,8 @@ export function isLayerLocked(layers: LayerStates | undefined, id: LayerId): boo
 export function sanitizeLayers(raw: unknown): LayerStates {
   if (!raw || typeof raw !== 'object') return {};
   const out: LayerStates = {};
-  for (const id of LAYER_IDS) {
+  for (const id of Object.keys(raw as Record<string, unknown>)) {
+    if (!LAYER_SET.has(id) && !isCustomLayerId(id)) continue;
     const entry = (raw as Record<string, unknown>)[id];
     if (!entry || typeof entry !== 'object') continue;
     const e = entry as { visible?: unknown; locked?: unknown };
@@ -93,10 +124,11 @@ export function withLayerFlags(
   layers: LayerStates | undefined
 ): FurnitureItem[] {
   if (!layers) return furniture;
-  if (LAYER_IDS.every((id) => !layers[id])) return furniture;
+  const layerKeys = Object.keys(layers);
+  if (layerKeys.every((id) => !layers[id])) return furniture;
   let changed = false;
   const next = furniture.map((item) => {
-    const state = layers[furnitureLayer(item.kind)];
+    const state = layers[furnitureEffectiveLayer(item)];
     if (!state) return item;
     const hidden = !!item.hidden || state.visible === false;
     const locked = !!item.locked || state.locked === true;
@@ -111,10 +143,11 @@ export function withPanelLayerFlags(
   panels: FreePanelItem[],
   layers: LayerStates | undefined
 ): FreePanelItem[] {
-  const state = layers?.stand;
-  if (!state) return panels;
+  if (!layers) return panels;
   let changed = false;
   const next = panels.map((item) => {
+    const state = layers[item.customLayer && isCustomLayerId(item.customLayer) ? item.customLayer : 'stand'];
+    if (!state) return item;
     const hidden = !!item.hidden || state.visible === false;
     const locked = !!item.locked || state.locked === true;
     if (hidden === !!item.hidden && locked === !!item.locked) return item;
@@ -126,53 +159,54 @@ export function withPanelLayerFlags(
 
 /** Un élément est-il masqué par son calque ? (pour le plan 2D, les mesures, l'export) */
 export function layerHidesFurniture(
-  item: Pick<FurnitureItem, 'kind'>,
+  item: Pick<FurnitureItem, 'kind' | 'customLayer'>,
   layers: LayerStates | undefined
 ): boolean {
-  return !isLayerVisible(layers, furnitureLayer(item.kind));
+  return !isLayerVisible(layers, furnitureEffectiveLayer(item));
 }
 
 export function layerLocksFurniture(
-  item: Pick<FurnitureItem, 'kind' | 'locked'>,
+  item: Pick<FurnitureItem, 'kind' | 'locked' | 'customLayer'>,
   layers: LayerStates | undefined
 ): boolean {
-  return !!item.locked || isLayerLocked(layers, furnitureLayer(item.kind));
+  return !!item.locked || isLayerLocked(layers, furnitureEffectiveLayer(item));
 }
 
 export function layerHidesPanel(
-  item: Pick<FreePanelItem, 'hidden'>,
+  item: Pick<FreePanelItem, 'hidden' | 'customLayer'>,
   layers: LayerStates | undefined
 ): boolean {
-  return !!item.hidden || !isLayerVisible(layers, 'stand');
+  return !!item.hidden || !isLayerVisible(layers, item.customLayer && isCustomLayerId(item.customLayer) ? item.customLayer : 'stand');
 }
 
 export function layerLocksPanel(
-  item: Pick<FreePanelItem, 'locked'>,
+  item: Pick<FreePanelItem, 'locked' | 'customLayer'>,
   layers: LayerStates | undefined
 ): boolean {
-  return !!item.locked || isLayerLocked(layers, 'stand');
+  return !!item.locked || isLayerLocked(layers, item.customLayer && isCustomLayerId(item.customLayer) ? item.customLayer : 'stand');
 }
 
 /** Nombre d'éléments par calque (pour l'affichage du volet Calques). */
 export function layerCounts(
   project: Pick<SpaceProject, 'furniture' | 'freePanels'>
 ): Record<LayerId, number> {
-  const counts: Record<LayerId, number> = {
-    mobilier: 0,
-    scene: 0,
-    decor: 0,
-    circulation: 0,
-    stand: 0
-  };
-  for (const item of project.furniture ?? []) counts[furnitureLayer(item.kind)] += 1;
-  counts.stand += (project.freePanels ?? []).length;
+  const counts: Record<string, number> = {};
+  for (const id of LAYER_IDS) counts[id] = 0;
+  for (const item of project.furniture ?? []) {
+    const l = furnitureEffectiveLayer(item);
+    counts[l] = (counts[l] ?? 0) + 1;
+  }
+  for (const fp of project.freePanels ?? []) {
+    const l = fp.customLayer && isCustomLayerId(fp.customLayer) ? fp.customLayer : 'stand';
+    counts[l] = (counts[l] ?? 0) + 1;
+  }
   return counts;
 }
 
 /** Tous les calques visibles (les verrous sont conservés). */
 export function showAllLayers(layers: LayerStates | undefined): LayerStates {
   const out: LayerStates = {};
-  for (const id of LAYER_IDS) {
+  for (const id of Array.from(new Set([...LAYER_IDS, ...Object.keys(layers ?? {})]))) {
     const st = getLayerState(layers, id);
     out[id] = { visible: true, locked: st.locked };
   }
@@ -182,7 +216,7 @@ export function showAllLayers(layers: LayerStates | undefined): LayerStates {
 /** Verrouille tous les calques. */
 export function lockAllLayers(layers: LayerStates | undefined): LayerStates {
   const out: LayerStates = {};
-  for (const id of LAYER_IDS) {
+  for (const id of Array.from(new Set([...LAYER_IDS, ...Object.keys(layers ?? {})]))) {
     out[id] = { visible: getLayerState(layers, id).visible, locked: true };
   }
   return out;
@@ -191,7 +225,7 @@ export function lockAllLayers(layers: LayerStates | undefined): LayerStates {
 /** Déverrouille tous les calques. */
 export function unlockAllLayers(layers: LayerStates | undefined): LayerStates {
   const out: LayerStates = {};
-  for (const id of LAYER_IDS) {
+  for (const id of Array.from(new Set([...LAYER_IDS, ...Object.keys(layers ?? {})]))) {
     const st = getLayerState(layers, id);
     out[id] = { visible: st.visible, locked: false };
   }
@@ -211,7 +245,8 @@ export function layerDisplayName(id: LayerId, meta?: Record<string, LayerMetaEnt
 
 /** Ordre d'affichage des calques (meta.order puis ordre par défaut). */
 export function orderedLayerIds(meta?: Record<string, LayerMetaEntry>): LayerId[] {
-  return [...LAYER_IDS].sort((a, b) => {
+  const ids: LayerId[] = [...LAYER_IDS, ...customLayerIds(meta)];
+  return ids.sort((a, b) => {
     const oa = meta?.[a]?.order ?? LAYER_IDS.indexOf(a);
     const ob = meta?.[b]?.order ?? LAYER_IDS.indexOf(b);
     return oa - ob;
