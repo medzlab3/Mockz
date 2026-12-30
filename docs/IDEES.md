@@ -3,7 +3,7 @@
 Plan ordonné des évolutions, tous niveaux. Les cases cochées sont livrées et vérifiées.
 Les idées trouvées en cours de route sont notées en section 9. Rien ici n'est une promesse.
 
-Dernière mise à jour : phase 11 câblée en interface (modèles avec vignette, renommage, export/import JSON et méta appliquée ; charte avec logo, polices et contrôles de contraste AA/AAA ; visuels avec aperçu recadrable — glisser pour cadrer, poignée et molette pour zoomer —, reprise du cadrage de l'autre face, fond perdu libre et détourage alpha automatique ; versions avec verrou, comparaison avant/après, export/import .mockz ; calques tout afficher / tout verrouiller / renommer / réordonner et masquer les figurants à l'export d'image ; scène entière copiée et collée avec aperçu avant collage dans la palette). Restent notés : teinte des panneaux libres, calque libre, masquage des figurants à l'export vidéo, collage à l'emplacement du clic.
+Dernière mise à jour : phase 12 terminée (⌘S enregistre une version, ⌘⇧V colle la sélection, V compare à la dernière version avec carte d’écart ; sauvegarde automatique créée avant chaque restauration ou import ; section Réglages avec espace occupé et purges — versions orphelines, presse-papiers orphelin, modèles inutilisés ; notes d’usage affichées une seule fois à l’ouverture de Calques, Charte, Réutiliser et Versions ; aide clavier mise à jour).
 
 ---
 
@@ -127,10 +127,10 @@ Dernière mise à jour : phase 11 câblée en interface (modèles avec vignette,
 - [ ] 11.6b **Collage à l'emplacement du clic** : choisir le point de dépôt dans la scène 3D ou le Plan 2D.
 
 ### Phase 12 : robustesse et finitions
-- [ ] 12.1 **Raccourcis** : ⌘S enregistre une version, ⌘⇧V colle la sélection, V compare la version courante ; aide clavier mise à jour (calques, versions, copier / coller).
-- [ ] 12.2 **Version automatique** : sauvegarde de secours créée avant chaque restauration de version ou import.
-- [ ] 12.3 **Purge** : versions et presse-papiers orphelins, modèles inutilisés, rappel de l'espace occupé dans Réglages.
-- [ ] 12.4 **Note d'usage** : encart discret la première fois qu'on ouvre Calques, Charte, Réutiliser et Versions.
+- [x] 12.1 **Raccourcis** : ⌘S (ou Ctrl+S) enregistre aussitôt une version nommée automatiquement et rafraîchit la liste des versions ; ⌘⇧V colle la sélection copiée dans l’espace ; V ouvre / ferme la carte de comparaison avec la dernière version (mobilier, panneaux libres, zones, panneaux muraux : ajouts / retraits / modifications) ; aide clavier mise à jour avec ces trois raccourcis.
+- [x] 12.2 **Version automatique** : une sauvegarde « Sauvegarde · avant restauration … » est créée avant chaque restauration de version, et « avant import .mockz » avant chaque import ; les sauvegardes automatiques sont marquées `auto` dans la liste et évincées en priorité quand le quota de 12 versions est atteint (`saveBackupVersion`) — 2 tests.
+- [x] 12.3 **Purge** : section Réglages dans le panneau Éléments — espace occupé par les données Mockz (octets, clés) ; purge des versions orphelines des projets disparus (`purgeOrphanVersions`), du presse-papiers orphelin (vide, illisible ou plus vieux que 7 jours, `purgeOrphanClipboard`) et des modèles inutilisés (jamais utilisés depuis 7 jours ou inactifs depuis 60 jours, suivi via `touchTemplateUsage`) — 3 tests.
+- [x] 12.4 **Note d’usage** : encart discret affiché une seule fois à la première ouverture de Calques, Charte, Réutiliser et Versions (mémorisé par section, refermable) — 1 test.
 
 ### Phase 13 : Print, suite (idées notées en cours de route de la phase 4)
 - [ ] 13.1 **Modèles de pages** : familles typographiques (polices, graisses, couleurs de texte), aperçu avec les vrais titres du livret, duplication d’un modèle, import / export de modèles en fichier JSON, page maître (charte) appliquée aux nouveaux modèles.

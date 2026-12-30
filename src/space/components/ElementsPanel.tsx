@@ -240,8 +240,24 @@ import { VisualAdjust } from './VisualAdjust';
 import type { PanelVisual } from '../types';
 import { copyVisualFraming } from '../visualTransform';
 import { cutoutFrameFromDataUrl } from '../autoCutout';
-import { downloadTemplateFile, parseTemplateJson, renameTemplate, templatePreviewDataUrl } from '../templates';
-import { diffProjectVersions, setVersionLocked } from '../versions';
+import {
+  downloadTemplateFile,
+  parseTemplateJson,
+  renameTemplate,
+  templatePreviewDataUrl,
+  touchTemplateUsage,
+  unusedTemplateIds
+} from '../templates';
+import {
+  diffProjectVersions,
+  purgeOrphanVersions,
+  saveBackupVersion,
+  setVersionLocked
+} from '../versions';
+import { purgeOrphanClipboard } from '../clipboard';
+import { USAGE_NOTES, hasSeenUsageNote, markUsageNoteSeen, type UsageNoteId } from '../usageNotes';
+import { estimateMockzStorage, formatStorageSize } from '../../utils/storageUsage';
+import { listSpaceProjects } from '../state/projectStore';
 import { downloadProjectFile, parseProjectFile } from '../projectFile';
 import {
   layerDisplayName,
@@ -532,6 +548,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
     | 'brand'
     | 'reuse'
     | 'versions'
+    | 'settings'
     | null
   >('library');
   const [libQuery, setLibQuery] = useState('');
@@ -559,9 +576,36 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [alignRefLast, setAlignRefLast] = useState(false);
   const [distGaps, setDistGaps] = useState(false);
   const [alignNotice, setAlignNotice] = useState<string | null>(null);
+  const [usageNote, setUsageNote] = useState<{ id: UsageNoteId; title: string; text: string } | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState('');
+  const [storageTick, setStorageTick] = useState(0);
   const toggleSection = (
-    id: 'library' | 'placed' | 'opts' | 'dims' | 'colors' | 'free-look' | 'layers' | 'brand' | 'reuse' | 'versions'
-  ) => setOpenSection((prev) => (prev === id ? null : id));
+    id:
+      | 'library'
+      | 'placed'
+      | 'opts'
+      | 'dims'
+      | 'colors'
+      | 'free-look'
+      | 'layers'
+      | 'brand'
+      | 'reuse'
+      | 'versions'
+      | 'settings'
+  ) => {
+    const next = openSection === id ? null : id;
+    if (next === 'layers' || next === 'brand' || next === 'reuse' || next === 'versions') {
+      if (!hasSeenUsageNote(next)) {
+        markUsageNoteSeen(next);
+        setUsageNote({ id: next, ...USAGE_NOTES[next] });
+      } else {
+        setUsageNote(null);
+      }
+    } else {
+      setUsageNote(null);
+    }
+    setOpenSection(next);
+  };
 
   // Phase 3 : visuels, modèles, presse-papiers, versions.
   const [freeVisualFace, setFreeVisualFace] = useState<'inner' | 'outer'>('inner');
@@ -571,6 +615,16 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   const [reuseNotice, setReuseNotice] = useState('');
   const [versions, setVersions] = useState<SpaceVersionSummary[]>(() =>
     listVersions(project.id)
+  );
+  useEffect(() => {
+    const refresh = () => setVersions(listVersions(project.id));
+    window.addEventListener('mockz:versions-updated', refresh);
+    return () => window.removeEventListener('mockz:versions-updated', refresh);
+  }, [project.id]);
+  const storageUsage = useMemo(
+    () => estimateMockzStorage(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [storageTick, versions, clipboard, templates]
   );
   const [versionName, setVersionName] = useState('');
   const [versionBusy, setVersionBusy] = useState(false);
@@ -761,6 +815,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
   };
 
   const insertTemplate = (tpl: SpaceTemplate) => {
+    touchTemplateUsage(tpl.id);
     const rv = resolveVenue(project.venue);
     const b = getRoomBounds(rv);
     const inst = instantiateTemplate(tpl, {
@@ -949,6 +1004,7 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
         return;
       }
       if (!window.confirm(`Remplacer le projet courant par « ${parsed.name} » ?`)) return;
+      saveBackupVersion(project, 'avant import .mockz');
       mutateProject(() => ({
         ...parsed,
         id: project.id,
@@ -976,10 +1032,12 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       setVersionNotice('Version introuvable.');
       return;
     }
+    saveBackupVersion(project, `avant restauration « ${version.name} »`);
     mutateProject((prev) => restoreProjectFromVersion(prev, version));
+    setVersions(listVersions(project.id));
     onSelectElement(null);
     setVersionNotice(
-      `Version « ${version.name} » restaurée. ⌘Z permet de revenir à l’état précédent.`
+      `Version « ${version.name} » restaurée. Une sauvegarde automatique a été créée ; ⌘Z permet aussi de revenir en arrière.`
     );
   };
 
@@ -1556,6 +1614,24 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
       />
 
       <div className="space-y-2 px-3.5 pt-3">
+        {usageNote && (
+          <div
+            role="note"
+            className="flex items-start justify-between gap-2 rounded-xl border border-gold-400/25 bg-gold-400/[0.06] px-3 py-2 text-[10px] leading-relaxed text-dark-300"
+          >
+            <span>
+              <b className="text-gold-400">{usageNote.title} :</b> {usageNote.text}
+            </span>
+            <button
+              type="button"
+              aria-label="Fermer la note d’usage"
+              onClick={() => setUsageNote(null)}
+              className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md text-dark-400 hover:bg-dark-800 hover:text-dark-100"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {dragGhost && (
           <div
             className="pointer-events-none fixed z-[70] rounded-lg border border-gold-400/50 bg-dark-950/90 px-2 py-1 text-[10px] font-bold text-gold-300 shadow-lg"
@@ -4264,6 +4340,11 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
                   <div className="min-w-0 flex-1">
                     <span className="block truncate text-[10px] font-semibold text-dark-200">
                       {v.name}
+                      {v.auto && (
+                        <span className="ml-1 rounded border border-dark-700 px-1 text-[9px] font-bold uppercase tracking-wide text-dark-400">
+                          auto
+                        </span>
+                      )}
                     </span>
                     <span className="block font-mono text-[10px] text-dark-400">
                       {formatVersionDate(v.createdAt)}
@@ -4322,6 +4403,81 @@ export const ElementsPanel: React.FC<ElementsPanelProps> = ({
               role="status"
             >
               {versionNotice}
+            </p>
+          )}
+        </Collapsible>
+
+        {/* Réglages : espace occupé et purges */}
+        <Collapsible
+          title="Réglages"
+          summary={`${formatStorageSize(storageUsage.bytes)} occupés · ${storageUsage.keys} clé${storageUsage.keys > 1 ? 's' : ''}`}
+          open={openSection === 'settings'}
+          onToggle={() => toggleSection('settings')}
+        >
+          <p className="text-[10px] leading-relaxed text-dark-400">
+            Espace occupé par les données Mockz de ce navigateur :{' '}
+            <b className="text-dark-100">{formatStorageSize(storageUsage.bytes)}</b> (
+            {storageUsage.keys} entrée{storageUsage.keys > 1 ? 's' : ''}). Les projets, versions,
+            modèles et le presse-papiers sont stockés localement.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const live = listSpaceProjects().map((s) => s.id);
+                const res = purgeOrphanVersions(live);
+                setVersions(listVersions(project.id));
+                setStorageTick((t) => t + 1);
+                setSettingsNotice(
+                  res.removedKeys > 0
+                    ? `Versions orphelines purgées : ${res.removedKeys} projet(s), ${res.removedVersions} version(s).`
+                    : 'Aucune version orpheline à purger.'
+                );
+              }}
+              className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Purger les versions orphelines
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const did = purgeOrphanClipboard();
+                if (did) setClipboard(null);
+                setStorageTick((t) => t + 1);
+                setSettingsNotice(
+                  did
+                    ? 'Presse-papiers orphelin purgé.'
+                    : 'Presse-papiers valide ou vide : rien à purger.'
+                );
+              }}
+              className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400"
+            >
+              Purger le presse-papiers orphelin
+            </button>
+            {(() => {
+              const unused = unusedTemplateIds(templates);
+              return (
+                <button
+                  type="button"
+                  disabled={unused.length === 0}
+                  onClick={() => {
+                    unused.forEach((id) => removeTemplate(id));
+                    setTemplates(loadTemplates());
+                    setStorageTick((t) => t + 1);
+                    setSettingsNotice(
+                      `${unused.length} modèle${unused.length > 1 ? 's' : ''} inutilisé${unused.length > 1 ? 's' : ''} purgé${unused.length > 1 ? 's' : ''}.`
+                    );
+                  }}
+                  className="rounded-lg border border-dark-700/70 px-2.5 py-1.5 text-[10px] font-semibold text-dark-300 transition-colors hover:border-gold-400/40 hover:text-gold-400 disabled:opacity-35"
+                >
+                  Purger les modèles inutilisés ({unused.length})
+                </button>
+              );
+            })()}
+          </div>
+          {settingsNotice && (
+            <p role="status" className="mt-1.5 text-[10px] font-semibold text-gold-300">
+              {settingsNotice}
             </p>
           )}
         </Collapsible>

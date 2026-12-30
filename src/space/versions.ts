@@ -15,6 +15,8 @@ export interface SpaceVersion {
   project: SpaceProject;
   /** Verrouillée : ni suppression ni écrasement. */
   locked?: boolean;
+  /** Sauvegarde automatique de secours (créée avant restauration / import). */
+  auto?: boolean;
 }
 
 export interface SpaceVersionSummary {
@@ -23,6 +25,7 @@ export interface SpaceVersionSummary {
   createdAt: string;
   preview: string | null;
   locked?: boolean;
+  auto?: boolean;
 }
 
 export const MAX_VERSIONS = 12;
@@ -84,7 +87,8 @@ export function listVersions(projectId: string): SpaceVersionSummary[] {
     name: v.name,
     createdAt: v.createdAt,
     preview: v.preview ?? null,
-    locked: v.locked === true
+    locked: v.locked === true,
+    auto: v.auto === true
   }));
 }
 
@@ -113,6 +117,101 @@ export function saveVersion(
   };
   writeAll(project.id, [version, ...existing].slice(0, MAX_VERSIONS));
   return version;
+}
+
+/**
+ * Crée une sauvegarde automatique de secours (avant une restauration ou un
+ * import). Si le quota de versions est atteint, la plus ancienne sauvegarde
+ * automatique non verrouillée est retirée en priorité.
+ */
+export function saveBackupVersion(
+  project: SpaceProject,
+  label: string,
+  now: Date = new Date()
+): SpaceVersion | null {
+  try {
+    const existing = readAll(project.id);
+    const snapshot = JSON.parse(
+      JSON.stringify({ ...project, share: undefined })
+    ) as SpaceProject;
+    const version: SpaceVersion = {
+      id: makeId('ver'),
+      name: `Sauvegarde · ${label}`.slice(0, 60),
+      createdAt: now.toISOString(),
+      preview: null,
+      project: snapshot,
+      auto: true
+    };
+    const next = [version, ...existing];
+    while (next.length > MAX_VERSIONS) {
+      let idx = -1;
+      for (let i = next.length - 1; i > 0; i -= 1) {
+        if (next[i].auto && !next[i].locked) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx === -1) {
+        for (let i = next.length - 1; i > 0; i -= 1) {
+          if (!next[i].locked) {
+            idx = i;
+            break;
+          }
+        }
+      }
+      if (idx === -1) break;
+      next.splice(idx, 1);
+    }
+    writeAll(project.id, next);
+    return version;
+  } catch {
+    return null;
+  }
+}
+
+export interface OrphanPurgeResult {
+  removedKeys: number;
+  removedVersions: number;
+}
+
+/** Liste les clés de stockage de versions présentes localement. */
+export function listVersionStorageKeys(): string[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const out: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(VERSIONS_KEY_PREFIX)) out.push(k);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Supprime les versions stockées pour des projets qui n'existent plus. */
+export function purgeOrphanVersions(liveProjectIds: string[]): OrphanPurgeResult {
+  const live = new Set(liveProjectIds);
+  const result: OrphanPurgeResult = { removedKeys: 0, removedVersions: 0 };
+  try {
+    if (typeof localStorage === 'undefined') return result;
+    for (const key of listVersionStorageKeys()) {
+      const pid = key.slice(VERSIONS_KEY_PREFIX.length);
+      if (live.has(pid)) continue;
+      try {
+        const raw = localStorage.getItem(key);
+        const parsed = raw ? (JSON.parse(raw) as unknown[]) : [];
+        result.removedVersions += Array.isArray(parsed) ? parsed.length : 0;
+      } catch {
+        /* ignore */
+      }
+      localStorage.removeItem(key);
+      result.removedKeys += 1;
+    }
+  } catch {
+    /* ignore */
+  }
+  return result;
 }
 
 export function deleteVersion(projectId: string, id: string): void {

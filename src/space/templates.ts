@@ -414,3 +414,54 @@ export function downloadTemplateFile(template: SpaceTemplate): string {
   }
   return name;
 }
+
+// ── Suivi d'utilisation des modèles (pour proposer la purge des inutilisés) ──
+const TEMPLATE_USAGE_KEY = 'mockz-space-template-usage';
+
+export function readTemplateUsage(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(TEMPLATE_USAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) if (typeof v === 'string') out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function touchTemplateUsage(id: string, now: Date = new Date()): void {
+  try {
+    const usage = readTemplateUsage();
+    usage[id] = now.toISOString();
+    localStorage.setItem(TEMPLATE_USAGE_KEY, JSON.stringify(usage));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Modèles inutilisés : jamais utilisés et créés depuis plus de `minAgeDays`
+ * jours, ou dernière utilisation plus ancienne que `idleDays` jours.
+ */
+export function unusedTemplateIds(
+  templates: SpaceTemplate[],
+  now: Date = new Date(),
+  minAgeDays = 7,
+  idleDays = 60
+): string[] {
+  const usage = readTemplateUsage();
+  const out: string[] = [];
+  for (const tpl of templates) {
+    const used = usage[tpl.id];
+    if (used) {
+      const ts = new Date(used).getTime();
+      if (Number.isFinite(ts) && now.getTime() - ts > idleDays * 86_400_000) out.push(tpl.id);
+    } else {
+      const created = new Date(tpl.createdAt).getTime();
+      if (Number.isFinite(created) && now.getTime() - created > minAgeDays * 86_400_000) out.push(tpl.id);
+    }
+  }
+  return out;
+}

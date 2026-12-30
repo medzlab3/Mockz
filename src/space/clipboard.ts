@@ -235,3 +235,44 @@ export function clipboardSummary(payload: ClipboardPayload): string {
   const n = payload.items.length;
   return `${n} élément${n > 1 ? 's' : ''} de « ${payload.sourceName} »`;
 }
+
+/** Taille approximative du presse-papiers stocké (octets). */
+export function clipboardBytes(): number {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CLIPBOARD_KEY) : null;
+    return raw ? raw.length * 2 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Supprime le presse-papiers s'il est illisible, vide ou plus vieux que
+ * `maxAgeDays` jours (orphelin). Renvoie true si quelque chose a été purgé.
+ */
+export function purgeOrphanClipboard(
+  now: Date = new Date(),
+  maxAgeDays = 7
+): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const raw = localStorage.getItem(CLIPBOARD_KEY);
+    if (!raw) return false;
+    let parsed: Partial<ClipboardPayload> | null = null;
+    try {
+      parsed = JSON.parse(raw) as Partial<ClipboardPayload>;
+    } catch {
+      parsed = null;
+    }
+    const at = parsed?.copiedAt ? new Date(parsed.copiedAt).getTime() : NaN;
+    const stale = !Number.isFinite(at) || now.getTime() - at > maxAgeDays * 86_400_000;
+    const empty = !parsed || !Array.isArray(parsed.items) || parsed.items.length === 0;
+    if (stale || empty) {
+      localStorage.removeItem(CLIPBOARD_KEY);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}

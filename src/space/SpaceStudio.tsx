@@ -63,7 +63,19 @@ import { FlightSettings } from './components/FlightSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { QualityMode, readQuality, saveQuality } from './performance';
 import { isKindUnlocked, packForKind } from './contentPacks';
-import { readClipboard, writeClipboard, type ClipboardPayload } from './clipboard';
+import {
+  pasteIntoProject,
+  readClipboard,
+  writeClipboard,
+  type ClipboardPayload
+} from './clipboard';
+import {
+  diffProjectVersions,
+  getVersion,
+  listVersions,
+  saveVersion,
+  type VersionDiff
+} from './versions';
 import { buildSceneClipboard, pasteSceneAt, previewScenePaste } from './sceneClipboard';
 import { effectiveEntitlements, watermarkFor } from '../utils/plan';
 import { addDiscreetWatermark } from '../utils/watermark';
@@ -135,6 +147,11 @@ export const SpaceStudio: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pendingPaste, setPendingPaste] = useState<ClipboardPayload | null>(null);
   const [exportWithoutFigures, setExportWithoutFigures] = useState(false);
+  const [compareCard, setCompareCard] = useState<{
+    name: string;
+    createdAt: string;
+    diff: VersionDiff;
+  } | null>(null);
   const [quality, setQuality] = useState<QualityMode>(() => readQuality());
   const toggleQuality = () => {
     const next: QualityMode = quality === 'eco' ? 'standard' : 'eco';
@@ -790,7 +807,54 @@ export const SpaceStudio: React.FC = () => {
   const helpRef = useRef<HTMLDivElement>(null);
   useModalFocus(helpRef, helpOpen, { onEscape: () => setHelpOpen(false) });
 
-  // Raccourcis généraux : étapes (1 à 4), aide (?), dupliquer (⌘D), pivoter (R).
+  const quickSaveVersion = useCallback(() => {
+    try {
+      const v = saveVersion(project, '', null);
+      showToast(`Version « ${v.name} » enregistrée`);
+      window.dispatchEvent(new CustomEvent('mockz:versions-updated'));
+    } catch {
+      showToast('Enregistrement de version impossible');
+    }
+  }, [project, showToast]);
+
+  const pasteClipboardSelection = useCallback(() => {
+    const payload = readClipboard();
+    if (!payload) {
+      showToast('Presse-papiers vide');
+      return;
+    }
+    const res = pasteIntoProject(project, payload);
+    mutateProject((prev) => ({
+      ...prev,
+      furniture: [...(prev.furniture ?? []), ...res.furniture],
+      freePanels: [...(prev.freePanels ?? []), ...res.freePanels],
+      zones: [...(prev.zones ?? []), ...res.zones],
+      assets: res.assets
+    }));
+    showToast(`Collé : ${res.added} élément${res.added > 1 ? 's' : ''}`);
+  }, [project, mutateProject, showToast]);
+
+  const compareLatestVersion = useCallback(() => {
+    if (compareCard) {
+      setCompareCard(null);
+      return;
+    }
+    const versions = listVersions(project.id);
+    if (versions.length === 0) {
+      showToast('Aucune version enregistrée à comparer');
+      return;
+    }
+    const latest = versions[0];
+    const ver = getVersion(project.id, latest.id);
+    if (!ver) return;
+    setCompareCard({
+      name: latest.name,
+      createdAt: latest.createdAt,
+      diff: diffProjectVersions(ver.project, project)
+    });
+  }, [project, compareCard, showToast]);
+
+  // Raccourcis généraux : étapes (1 à 4), aide (?), dupliquer (⌘D), pivoter (R), version (⌘S), coller (⌘⇧V), comparer (V).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (tourState) return;
@@ -804,6 +868,16 @@ export const SpaceStudio: React.FC = () => {
         return;
       }
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        quickSaveVersion();
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        pasteClipboardSelection();
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen(true);
@@ -826,6 +900,11 @@ export const SpaceStudio: React.FC = () => {
         rotateSelectedElements();
         return;
       }
+      if (!mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        compareLatestVersion();
+        return;
+      }
       if (!mod && !e.altKey && !e.shiftKey && ['1', '2', '3', '4'].includes(e.key)) {
         const item = STUDIO_STEPS[Number(e.key) - 1];
         if (item) {
@@ -836,7 +915,15 @@ export const SpaceStudio: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tourState, selectedElements, duplicateSelectedElements, rotateSelectedElements]);
+  }, [
+    tourState,
+    selectedElements,
+    duplicateSelectedElements,
+    rotateSelectedElements,
+    quickSaveVersion,
+    pasteClipboardSelection,
+    compareLatestVersion
+  ]);
 
   const handleSelectPanel = useCallback((id: string | null) => {
     setSelectedPanelId(id);
@@ -1324,6 +1411,44 @@ export const SpaceStudio: React.FC = () => {
           </div>
         );
       })()}
+
+      {compareCard && (
+        <div
+          role="dialog"
+          aria-label="Comparaison avec la dernière version"
+          className="fixed left-1/2 top-20 z-50 w-[min(92vw,380px)] -translate-x-1/2 rounded-2xl border border-gold-400/40 bg-dark-900/95 px-4 py-3 text-dark-100 shadow-2xl shadow-black/50"
+        >
+          <p className="text-[11px] font-bold text-gold-400">
+            Comparaison avec « {compareCard.name} » (avant → maintenant)
+          </p>
+          <ul className="mt-1.5 space-y-1 text-[10px] text-dark-300">
+            {(
+              [
+                ['Mobilier', compareCard.diff.furniture],
+                ['Panneaux libres', compareCard.diff.freePanels],
+                ['Zones', compareCard.diff.zones],
+                ['Panneaux muraux', compareCard.diff.panels]
+              ] as const
+            ).map(([label, d]) => (
+              <li key={label} className="flex items-center justify-between gap-2">
+                <span>{label}</span>
+                <span className="font-mono text-dark-200">
+                  +{d.added} / −{d.removed} / ~{d.modified}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setCompareCard(null)}
+              className="h-8 rounded-lg border border-dark-700 px-2.5 text-[10px] font-semibold text-dark-300 hover:text-dark-100"
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div role="status" aria-live="polite" className="mz-toast">
@@ -1869,6 +1994,9 @@ export const SpaceStudio: React.FC = () => {
                   ['Maj + glisser', 'sélectionner par rectangle'],
                   ['R', 'pivoter la sélection d’un quart de tour'],
                   ['⌘D', 'dupliquer la sélection'],
+                  ['⌘S', 'enregistrer une version'],
+                  ['⌘⇧V', 'coller la sélection copiée'],
+                  ['V', 'comparer à la dernière version'],
                   ['F', 'cadrer la sélection'],
                   ['Suppr', 'retirer la sélection'],
                   ['Maj + Entrée', 'palette : enchaîner sans fermer'],
