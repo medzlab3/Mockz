@@ -43,6 +43,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Audit et finitions de la traduction anglaise du studio (lot AY).
 
+- Audit mobile complet (390 / 360 / 320 px) et desktop, correctifs Print header et barre supérieure 320 px (lot AZ).
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -401,6 +403,12 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] AY2 Fragments dynamiques : sélection (« 1 item sélectionné »), compteur bibliothèque, palettes de finitions, libellés catalogue, singulier/pluriel et ponctuations séparées
 - [x] AY3 Règles dynamiques Plan 2D : capacité debout, issue de secours, extincteurs (« 0 person for 13 standing places… », « 1 exit · 0,90 m passage… ») + tests unitaires
 - [x] AY4 Audit navigateur EN : tableau de bord et modale de création sans reste français, étapes Espace/Habiller/Aménager/Présenter, sections Options & branding / Size & position / Colors / Layers / Brand guidelines / Reuse / Versions / Settings, modale Partager et Plan 2D ; console vide ; 68 fichiers / 447 tests, 4 scénarios Playwright, build ✓
+
+### Lot AZ : audit mobile (partout) et desktop
+- [x] AZ1 Audit automatisé 390 px : tableau de bord, modales Nouveau projet / Statistiques / Liens clients / Retours clients, studio Espace étapes 1 à 4, modales Plan 2D / Partager / Export image / Export vidéo, aperçu client, studio Print (panneau Pages & Designs inclus) — 0 débordement horizontal, 0 erreur console
+- [x] AZ2 Audit 320 px et 360 px : tableau de bord, studio, Print ; corrigé le débordement de `.mz-top-actions` à 320 px (lien « Mes projets » masqué sous 360 px, espacements et padding resserrés → actions dans l’écran à 320 et 360 px)
+- [x] AZ3 Correctifs tactiles / Print mobile : `.ph-icon` stylé (boutons langue et thème Print passés de 14–15 px à 32 px, 34 px desktop), `.mzv-check` 28 px et `.mz-lib-chip` 11 px / padding 6 px sur mobile
+- [x] AZ4 Audit desktop 1440 px : studio sans débordement ; 68 fichiers / 447 tests, 4 scénarios Playwright, build ✓
 
 ## Commits
 
