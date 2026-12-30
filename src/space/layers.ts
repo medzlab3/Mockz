@@ -168,3 +168,97 @@ export function layerCounts(
   counts.stand += (project.freePanels ?? []).length;
   return counts;
 }
+
+/** Tous les calques visibles (les verrous sont conservés). */
+export function showAllLayers(layers: LayerStates | undefined): LayerStates {
+  const out: LayerStates = {};
+  for (const id of LAYER_IDS) {
+    const st = getLayerState(layers, id);
+    out[id] = { visible: true, locked: st.locked };
+  }
+  return out;
+}
+
+/** Verrouille tous les calques. */
+export function lockAllLayers(layers: LayerStates | undefined): LayerStates {
+  const out: LayerStates = {};
+  for (const id of LAYER_IDS) {
+    out[id] = { visible: getLayerState(layers, id).visible, locked: true };
+  }
+  return out;
+}
+
+/** Déverrouille tous les calques. */
+export function unlockAllLayers(layers: LayerStates | undefined): LayerStates {
+  const out: LayerStates = {};
+  for (const id of LAYER_IDS) {
+    const st = getLayerState(layers, id);
+    out[id] = { visible: st.visible, locked: false };
+  }
+  return out;
+}
+
+export interface LayerMetaEntry {
+  name?: string;
+  order?: number;
+}
+
+export function layerDisplayName(id: LayerId, meta?: Record<string, LayerMetaEntry>): string {
+  const custom = meta?.[id]?.name?.trim();
+  if (custom) return custom.slice(0, 30);
+  return LAYERS.find((l) => l.id === id)?.label ?? id;
+}
+
+/** Ordre d'affichage des calques (meta.order puis ordre par défaut). */
+export function orderedLayerIds(meta?: Record<string, LayerMetaEntry>): LayerId[] {
+  return [...LAYER_IDS].sort((a, b) => {
+    const oa = meta?.[a]?.order ?? LAYER_IDS.indexOf(a);
+    const ob = meta?.[b]?.order ?? LAYER_IDS.indexOf(b);
+    return oa - ob;
+  });
+}
+
+/** Renomme un calque. */
+export function renameLayerMeta(
+  meta: Record<string, LayerMetaEntry> | undefined,
+  id: LayerId,
+  name: string
+): Record<string, LayerMetaEntry> {
+  return { ...(meta ?? {}), [id]: { ...(meta?.[id] ?? {}), name: name.trim().slice(0, 30) || undefined } };
+}
+
+/** Déplace un calque d'un cran dans l'ordre (delta -1 haut, +1 bas). */
+export function moveLayerMeta(
+  meta: Record<string, LayerMetaEntry> | undefined,
+  id: LayerId,
+  delta: number
+): Record<string, LayerMetaEntry> {
+  const order = orderedLayerIds(meta);
+  const i = order.indexOf(id);
+  const j = Math.max(0, Math.min(order.length - 1, i + delta));
+  if (i === -1 || i === j) return { ...(meta ?? {}) };
+  order.splice(i, 1);
+  order.splice(j, 0, id);
+  const next: Record<string, LayerMetaEntry> = { ...(meta ?? {}) };
+  order.forEach((lid, idx) => {
+    next[lid] = { ...(next[lid] ?? {}), order: idx };
+  });
+  return next;
+}
+
+/**
+ * Règles d'affichage pour l'export : retire les éléments masqués, des calques
+ * masqués et, si demandé, les figurants.
+ */
+export function furnitureForExport<T extends { kind: string; hidden?: boolean }>(
+  furniture: T[],
+  layers: LayerStates | undefined,
+  hideFigures = false
+): T[] {
+  return furniture.filter((f) => {
+    if (f.hidden) return false;
+    if (!isLayerVisible(layers, furnitureLayer(f.kind as Parameters<typeof furnitureLayer>[0]))) return false;
+    if (hideFigures && f.kind === 'figure') return false;
+    return true;
+  });
+}

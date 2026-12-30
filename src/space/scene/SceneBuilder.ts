@@ -11,7 +11,9 @@ import {
   PanelShapeKind,
   PanelVisual,
   SceneEntity,
+  SafetyMarker,
   SpaceCommentPin,
+  SpaceZone,
   VenueSpec,
   WallId
 } from '../types';
@@ -72,6 +74,10 @@ export interface BuildOptions {
   annexes?: AnnexSpace[];
   /** Espace actif (principal ou annexe) à mettre en évidence. */
   activeSpaceId?: string | null;
+  /** Zones nommées : marquage coloré au sol. */
+  zones?: SpaceZone[];
+  /** Repères de sécurité : enseigne « Sortie » 3D au-dessus des issues. */
+  safety?: SafetyMarker[];
 }
 
 const FLOOR_STYLE: Record<FloorMaterialId, { color: number; roughness: number; metalness: number }> = {
@@ -179,6 +185,69 @@ export class RoomModel {
     }
     if (options.furniture && options.furniture.length > 0) {
       this.buildFurnitureItems(options.furniture, selectedEntities);
+    }
+    if (options.zones && options.zones.length > 0) {
+      this.buildZoneMarks(options.zones);
+    }
+    if (options.safety && options.safety.length > 0) {
+      this.buildSafetySigns(options.safety, rv);
+    }
+  }
+
+  /** Marquage au sol des zones nommées (rectangle coloré translucide, orienté). */
+  private buildZoneMarks(zones: SpaceZone[]): void {
+    for (const zone of zones) {
+      const w = Math.max(0.1, zone.width);
+      const d = Math.max(0.1, zone.depth);
+      const geo = new THREE.PlaneGeometry(w, d);
+      const mat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(zone.color || '#ffc300'),
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = zone.rotation ?? 0;
+      mesh.position.set(zone.x, 0.014, zone.z);
+      mesh.renderOrder = 1;
+      this.geometries.push(geo);
+      this.materials.push(mat);
+      this.root.add(mesh);
+    }
+  }
+
+  /** Enseigne « SORTIE » au-dessus des issues de secours repérées. */
+  private buildSafetySigns(markers: SafetyMarker[], rv: ReturnType<typeof resolveVenue>): void {
+    const exits = markers.filter((m) => m.kind === 'exit');
+    if (exits.length === 0) return;
+    const texture = makeExitSignTexture();
+    const y = Math.max(1.7, rv.wallHeight - 0.36);
+    for (const marker of exits) {
+      const group = new THREE.Group();
+      const w = 0.92;
+      const h = 0.32;
+      const plateGeo = new THREE.PlaneGeometry(w, h);
+      const plateMat = texture
+        ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+        : new THREE.MeshBasicMaterial({ color: 0x1f8a4c });
+      const plate = new THREE.Mesh(plateGeo, plateMat);
+      const backGeo = new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.04);
+      const backMat = new THREE.MeshStandardMaterial({ color: 0x135c33, roughness: 0.7, metalness: 0.05 });
+      const back = new THREE.Mesh(backGeo, backMat);
+      back.position.z = -0.03;
+      plate.position.z = 0.002;
+      group.add(back);
+      group.add(plate);
+      group.position.set(marker.x, y, marker.z);
+      const dist = Math.hypot(marker.x, marker.z);
+      if (dist > 0.15) {
+        group.lookAt(0, y, 0);
+      }
+      this.geometries.push(plateGeo, backGeo);
+      this.materials.push(plateMat, backMat);
+      this.root.add(group);
     }
   }
 
@@ -1532,5 +1601,44 @@ export class RoomModel {
     this.commentPinsGroup = null;
     for (const mat of this.pinMaterials) mat.dispose();
     this.pinMaterials = [];
+  }
+}
+
+/** Texture de l'enseigne « SORTIE » (canvas 2D, ignorée hors navigateur). */
+function makeExitSignTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 288;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#1f8a4c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#f6fff9';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 42px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SORTIE', canvas.width / 2, canvas.height / 2 + 2);
+    // Flèche vers la droite
+    ctx.beginPath();
+    ctx.moveTo(244, 50);
+    ctx.lineTo(272, 50);
+    ctx.lineTo(262, 38);
+    ctx.moveTo(272, 50);
+    ctx.lineTo(262, 62);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
   }
 }

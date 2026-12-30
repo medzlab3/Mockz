@@ -108,3 +108,35 @@ export function hasVisualEdits(v: Partial<PanelVisual> | null | undefined): bool
 export function bleedFrame(v: Partial<PanelVisual>): Partial<PanelVisual> {
   return { ...v, fit: 'cover', scale: 1.12 };
 }
+
+/** Copie le cadrage d'un visuel vers une autre face (mêmes réglages, même visuel ou non). */
+export function copyVisualFraming(
+  from: Partial<PanelVisual> | null | undefined,
+  target?: Partial<PanelVisual> | null
+): Partial<PanelVisual> {
+  const f = sanitizeVisualFrame(from);
+  return {
+    ...(target ?? {}),
+    fit: f.fit,
+    scale: f.scale,
+    offsetX: f.offsetX,
+    offsetY: f.offsetY,
+    rotation: f.rotation
+  };
+}
+
+export const CUSTOM_BLEED_MIN = 0;
+export const CUSTOM_BLEED_MAX = 15;
+
+/** Borne un fond perdu libre exprimé en pourcentage (0 à 15 %). */
+export function normalizeCustomBleed(percent: unknown): number {
+  const n = typeof percent === 'number' ? percent : Number(percent);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(Math.max(CUSTOM_BLEED_MIN, Math.min(CUSTOM_BLEED_MAX, n)) * 10) / 10;
+}
+
+/** Réglage « fond perdu » avec une valeur libre de 0 à 15 % (couvre la face et déborde). */
+export function customBleedFrame(v: Partial<PanelVisual>, percent: number): Partial<PanelVisual> {
+  const bleed = normalizeCustomBleed(percent);
+  return { ...v, fit: 'cover', scale: Math.round((1 + bleed / 100) * 100) / 100 };
+}

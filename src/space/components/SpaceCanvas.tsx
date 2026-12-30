@@ -16,7 +16,9 @@ import {
   SpaceCommentPin,
   Stand,
   Tour,
-  VenueSpec
+  VenueSpec,
+  SpaceZone,
+  SafetyMarker
 } from '../types';
 import { resolveVenue, ResolvedVenue } from '../geometry/room';
 import { getSceneBounds } from '../geometry/annexes';
@@ -168,6 +170,9 @@ interface SpaceCanvasProps {
   onDropLibrary?: (kind: string, clientX: number, clientY: number) => void;
   /** Mode économie : résolution réduite et ombres simplifiées. */
   economy?: boolean;
+  /** Zones nommées (marquage au sol) et repères de sécurité (enseignes Sortie). */
+  zones?: SpaceZone[];
+  safety?: SafetyMarker[];
 }
 
 export interface PanelAnchorHit {
@@ -234,6 +239,8 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       furniture = [],
       freePanels = [],
       annexes = [],
+      zones = [],
+      safety = [],
       activeSpaceId = null,
       droneSettings,
       immersionSettings,
@@ -2016,7 +2023,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         furniture: (furniture ?? []).filter((f) => !f.hidden),
         freePanels: (freePanels ?? []).filter((f) => !f.hidden),
         annexes,
-        activeSpaceId
+        activeSpaceId,
+        zones,
+        safety
       });
       model.setCommentPins(commentPinsRef.current);
       dirtyRef.current = true;
@@ -2084,7 +2093,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       furniture,
       freePanels,
       annexKey,
-      activeSpaceId
+      activeSpaceId,
+      zones,
+      safety
     ]);
 
     // ── Orbite ciblée sur la sélection ───────────────────────

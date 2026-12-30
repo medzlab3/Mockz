@@ -1453,6 +1453,8 @@ export const SpaceStudio: React.FC = () => {
             furniture={layeredFurniture}
             freePanels={layeredFreePanels}
             annexes={project.annexes}
+            zones={project.zones ?? []}
+            safety={project.safety ?? []}
             activeSpaceId={activeSpaceId}
             droneSettings={project.droneSettings}
             immersionSettings={project.immersionSettings}

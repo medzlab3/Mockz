@@ -386,6 +386,8 @@ export interface SavedView {
   name: string;
   position: [number, number, number];
   target: [number, number, number];
+  /** Palette de marque propre à cette vue (facultatif). */
+  brandOverride?: BrandPalette;
 }
 
 export interface AssetMeta {
@@ -628,6 +630,8 @@ export interface SpaceProject {
   brand?: BrandPalette;
   /** Calques du catalogue : visibilité et verrouillage par famille. */
   layers?: LayerStates;
+  /** Noms et ordre personnalisés des calques (facultatif). */
+  layerMeta?: Record<string, { name?: string; order?: number }>;
   droneSettings?: DroneFlightSettings;
   immersionSettings?: ImmersionFlightSettings;
   updatedAt: string;
@@ -673,6 +677,8 @@ export interface BrandPalette {
   applyToNew: boolean;
   /** Logo client (data URL) imprimé dans le cartouche du plan exporté. */
   logoDataUrl?: string | null;
+  /** Typographies de l'espace (titres et textes courants). */
+  fonts?: { heading: string; body: string };
 }
 
 /** État d'un calque : visible dans la scène et le plan, ou verrouillé. */
