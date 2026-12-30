@@ -41,6 +41,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - 7.6b traduction anglaise du studio livrée (lot AX) ; bibliothèque revenue aux icônes SVG.
 
+- Audit et finitions de la traduction anglaise du studio (lot AY).
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -393,6 +395,12 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] AX3 `LanguageToggle.tsx` ajouté dans le tableau de bord, l’en-tête Print et le studio Espace ; mémorisation `mockz_lang` et réapplication au démarrage (`App.tsx`)
 - [x] AX4 Bibliothèque : retour aux icônes SVG d’origine (`KIND_ICONS`) sur les tuiles, suppression des vignettes isométriques devenues illisibles (110 icônes SVG, 0 image de vignette)
 - [x] AX5 Vérifications navigateur : bascule EN → tableau de bord « My projects » / « New project », studio « Share / Space / Dress / Arrange / To present », « Add an item », « Search: plant, kakemono, road… », statut « 3D scene: 0 wall panels, 0 furniture items. », libellés catalogue et Calques / Réglages / Versions en anglais, ARIA et placeholders traduits, retour FR complet ; 68 fichiers / 447 tests, 4 scénarios Playwright, build ✓ 9,23 s
+
+### Lot AY : audit et finitions de la traduction anglaise
+- [x] AY1 Extraction étendue aux paragraphes JSX multi-lignes (normalisation des espaces) : ~130 paragraphes et notes d’usage traduits (Calques, Charte, Réutiliser, Versions, Réglages, pages Print)
+- [x] AY2 Fragments dynamiques : sélection (« 1 item sélectionné »), compteur bibliothèque, palettes de finitions, libellés catalogue, singulier/pluriel et ponctuations séparées
+- [x] AY3 Règles dynamiques Plan 2D : capacité debout, issue de secours, extincteurs (« 0 person for 13 standing places… », « 1 exit · 0,90 m passage… ») + tests unitaires
+- [x] AY4 Audit navigateur EN : tableau de bord et modale de création sans reste français, étapes Espace/Habiller/Aménager/Présenter, sections Options & branding / Size & position / Colors / Layers / Brand guidelines / Reuse / Versions / Settings, modale Partager et Plan 2D ; console vide ; 68 fichiers / 447 tests, 4 scénarios Playwright, build ✓
 
 ## Commits
 

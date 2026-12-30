@@ -46,7 +46,32 @@ function lookup(trimmed: string): string | null {
   return null;
 }
 
+function lookupNormalized(trimmed: string): string | null {
+  const direct = lookup(trimmed);
+  if (direct) return direct;
+  const norm = trimmed.replace(/\s+/g, ' ').trim();
+  if (norm !== trimmed) return lookup(norm);
+  return null;
+}
+
 function translateCore(trimmed: string): string | null {
+  const safety1 = /^(\d+) personne pour (\d+) places debout \(([\d,]+) m² par personne\)\.$/.exec(trimmed);
+  if (safety1) {
+    const p = Number(safety1[1]);
+    const s = Number(safety1[2]);
+    return `${p} person${p === 1 ? '' : 's'} for ${s} standing place${s === 1 ? '' : 's'} (${safety1[3]} m² per person).`;
+  }
+  const safety2 = /^(\d+) issue · ([\d,]+) m de passage pour ([\d,]+) m requis \(effectif (\d+)\)\.$/.exec(trimmed);
+  if (safety2) {
+    const n = Number(safety2[1]);
+    return `${n} exit${n === 1 ? '' : 's'} · ${safety2[2]} m passage for ${safety2[3]} m required (headcount ${safety2[4]}).`;
+  }
+  const safety3 = /^(\d+) extincteur repéré pour (\d+) conseillé \(([\d,]+) m²\)\.$/.exec(trimmed);
+  if (safety3) {
+    const a = Number(safety3[1]);
+    const b = Number(safety3[2]);
+    return `${a} extinguisher${a === 1 ? '' : 's'} found for ${b} recommended (${safety3[3]} m²).`;
+  }
   const scene = /^Scène 3D : (\d+) panneaux? mura(?:l|x), (\d+) (?:éléments? de mobilier|items? de mobilier|éléments?|items?)(?:, (\d+) éléments? sélectionnés?)?\.$/.exec(trimmed);
   if (scene) {
     const p = Number(scene[1]);
@@ -58,17 +83,17 @@ function translateCore(trimmed: string): string | null {
     }
     return out + '.';
   }
-  const direct = lookup(trimmed);
+  const direct = lookupNormalized(trimmed);
   if (direct) return direct;
   // Ponctuation finale ou initiale séparée dans le DOM : « panneau mural, »
   const m = /^(.*?)([.,:;!?…]+)$/.exec(trimmed);
   if (m && m[1].trim().length > 1) {
-    const core = lookup(m[1].trim());
+    const core = lookupNormalized(m[1].trim());
     if (core) return core + m[2];
   }
   const m2 = /^([.,:;!?…]+)\s*(.+)$/.exec(trimmed);
   if (m2 && m2[2].trim().length > 1) {
-    const core = lookup(m2[2].trim());
+    const core = lookupNormalized(m2[2].trim());
     if (core) return m2[1] + core;
   }
   return null;

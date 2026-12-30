@@ -22,6 +22,12 @@ describe('traduction du studio (7.6b)', () => {
       '3D scene: 1 wall panel, 1 furniture item, 1 selected item.'
     );
     expect(STUDIO_EN_TEMPLATES.length).toBeGreaterThan(100);
+    expect(translateStudioText('0 personne pour 13 places debout (1,5 m² par personne).')).toBe(
+      '0 persons for 13 standing places (1,5 m² per person).'
+    );
+    expect(translateStudioText('1 issue · 0,90 m de passage pour 0,90 m requis (effectif 13).')).toBe(
+      '1 exit · 0,90 m passage for 0,90 m required (headcount 13).'
+    );
   });
 
   it('laisse intacts les textes inconnus ou les noms propres', () => {
