@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getSvgExtrusion } from './svgOpenwork';
 import {
+  Ambience,
   AnnexSpace,
   DoorSpec,
   FloorMaterialId,
@@ -408,11 +409,17 @@ export class RoomModel {
     }
   }
 
-  /** Teinte du sol extérieur : sombre en studio, claire et neutre en plein jour. */
-  setDayGround(day: boolean): void {
+  /** Teinte du sol extérieur selon l'ambiance (studio sombre, jour clair, nuit bleutée). */
+  setAmbienceGround(ambience: Ambience): void {
     if (!this.groundMat) return;
-    this.groundMat.color.setHex(day ? 0xa8a294 : 0x17120c);
-    this.groundMat.roughness = day ? 0.96 : 1;
+    const tones: Record<Ambience, number> = {
+      studio: 0x17120c,
+      gallery: 0x14110e,
+      night: 0x121a28,
+      day: 0xa8a294
+    };
+    this.groundMat.color.setHex(tones[ambience] ?? 0x17120c);
+    this.groundMat.roughness = ambience === 'day' ? 0.96 : 1;
   }
 
   dispose(): void {

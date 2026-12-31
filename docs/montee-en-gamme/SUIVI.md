@@ -49,6 +49,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Ambiance Ciel de jour : ciel HDRI procédural, éclairage et sol extérieur clairs (lot BB).
 
+- Ciels HDRI procéduraux réalistes : jour atmosphérique, nuit étoilée avec voie lactée et éclairage lunaire (lot BC).
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -427,6 +429,12 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] BB3 Sol extérieur éclairci en mode jour (`setDayGround` : 0xa8a294 au lieu de 0x17120c) pour un horizon infini cohérent ; teinte sombre restaurée pour studio / galerie / nuit
 - [x] BB4 Interface : 4 ambiances dans Finitions (grille 2 colonnes, icône CloudSun, libellé « Ciel de jour »), commande palette « Ambiance Ciel de jour », validation du projet persisté, traductions EN (bouton, ambiance et 8 combinaisons de finitions)
 - [x] BB5 Vérifications : 69 fichiers / 448 tests (dont `daySky.test.ts`), 4 scénarios Playwright, build ✓ ; captures navigateur Face et Perspective : ciel nuageux lumineux et sol clair, persistance après rechargement, aucune erreur console
+
+### Lot BC : ciels HDRI réalistes (jour atmosphérique, nuit étoilée)
+- [x] BC1 `src/space/scene/skies.ts` (remplace daySky.ts) : générateur de ciels équirectangulaires 1024 × 512 ; bruit fractal périodique en x pour une couture 360° invisible ; jour : dégradé atmosphérique bleu, nuages volumétriques multi-octaves (couverture variable, éclairage par décalage vers le soleil, ombres bleu-gris, cirrus), disque + halo solaire, brume d'horizon, sol clair
+- [x] BC2 Nuit : dégradé bleu profond, voie lactée ondulée périodique avec veines sombres et cœur chaud, ~3200 étoiles de poussière galactique + 1900 étoiles de champ + 10 étoiles brillantes (magnitudes, halos et teintes variées), halo lunaire diffus, brume bleutée, sol nocturne
+- [x] BC3 Ambiances : `AmbienceConfig` accepte les couleurs de lumières (`hemiSky`, `hemiGround`, `keyColor`, `fillColor`) ; nuit éclairée en bleu lunaire (clé 0xbcd2ff, fill 0x5f80b3, hémi bleu), exposition 1.0 ; jour avec lumière chaude et fill ciel ; `RoomModel.setAmbienceGround(ambience)` (studio sombre, jour clair, nuit bleutée) ; bascule jour/nuit avec PMREM dédié et libération des textures précédentes
+- [x] BC4 Vérifications navigateur : vue Face jour (ciel bleu nuageux, sol clair) et nuit (ciel étoilé, lune, murs bleutés lisibles), bascules répétées sans erreur ; 69 fichiers / 449 tests, 4 scénarios Playwright, build ✓
 
 ## Commits
 

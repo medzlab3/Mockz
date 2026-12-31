@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createDaySkyTexture } from '../scene/daySky';
+import { createDaySkyTexture, createNightSkyTexture } from '../scene/skies';
 import {
   Ambience,
   AnnexSpace,
@@ -267,7 +267,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const controlsRef = useRef<OrbitControls | null>(null);
     const modelRef = useRef<RoomModel | null>(null);
     const envRef = useRef<THREE.Texture | null>(null);
-    const skyRef = useRef<{ tex: THREE.Texture; env: THREE.Texture } | null>(null);
+    const skyRef = useRef<{ kind: 'day' | 'night'; tex: THREE.Texture; env: THREE.Texture } | null>(null);
     const ambienceRef = useRef(ambience);
     ambienceRef.current = ambience;
     const hemiRef = useRef<THREE.HemisphereLight | null>(null);
@@ -2036,7 +2036,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         safety
       });
       model.setCommentPins(commentPinsRef.current);
-      model.setDayGround(ambienceRef.current === 'day');
+      model.setAmbienceGround(ambienceRef.current);
       dirtyRef.current = true;
 
       // Pose des objets ajoutés : on compare les identifiants au montage précédent.
@@ -2199,13 +2199,17 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       if (!scene || !renderer || !hemi || !keyLight || !fillLight) return;
 
       const cfg = AMBIENCE[ambience];
-      if (ambience === 'day') {
-        if (!skyRef.current) {
-          const tex = createDaySkyTexture();
+      const skyKind = ambience === 'day' || ambience === 'night' ? ambience : null;
+      if (skyKind) {
+        if (!skyRef.current || skyRef.current.kind !== skyKind) {
+          skyRef.current?.tex.dispose();
+          skyRef.current?.env.dispose();
+          skyRef.current = null;
+          const tex = skyKind === 'day' ? createDaySkyTexture() : createNightSkyTexture();
           const pmrem = new THREE.PMREMGenerator(renderer);
           const env = pmrem.fromEquirectangular(tex).texture;
           pmrem.dispose();
-          skyRef.current = { tex, env };
+          skyRef.current = { kind: skyKind, tex, env };
         }
         scene.background = skyRef.current.tex;
         scene.environment = skyRef.current.env;
@@ -2218,7 +2222,11 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       hemi.intensity = cfg.hemi;
       keyLight.intensity = cfg.key;
       fillLight.intensity = cfg.fill;
-      modelRef.current?.setDayGround(ambience === 'day');
+      hemi.color.setHex(cfg.hemiSky ?? 0xfff6e8);
+      hemi.groundColor.setHex(cfg.hemiGround ?? 0x6b5a44);
+      keyLight.color.setHex(cfg.keyColor ?? 0xfff1dc);
+      fillLight.color.setHex(cfg.fillColor ?? 0xdfe8ff);
+      modelRef.current?.setAmbienceGround(ambience);
       dirtyRef.current = true;
       const camera = cameraRef.current;
       if (camera) {

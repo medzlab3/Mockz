@@ -12,13 +12,30 @@ export interface AmbienceConfig {
   key: number;
   fill: number;
   env: number;
+  /** Couleurs de lumières (facultatives, valeurs studio par défaut). */
+  hemiSky?: number;
+  hemiGround?: number;
+  keyColor?: number;
+  fillColor?: number;
 }
 
 export const AMBIENCE: Record<Ambience, AmbienceConfig> = {
-  studio: { background: 0x16120d, exposure: 1.0, hemi: 0.3, key: 2.05, fill: 0.5, env: 0.42 },
-  gallery: { background: 0x0f0d0b, exposure: 0.92, hemi: 0.22, key: 1.45, fill: 0.38, env: 0.3 },
-  night: { background: 0x050403, exposure: 0.8, hemi: 0.14, key: 0.9, fill: 0.22, env: 0.16 },
-  day: { background: 0xbcd9f5, exposure: 1.08, hemi: 0.62, key: 2.3, fill: 0.46, env: 0.72 }
+  studio: {
+    background: 0x16120d, exposure: 1.0, hemi: 0.3, key: 2.05, fill: 0.5, env: 0.42,
+    hemiSky: 0xfff6e8, hemiGround: 0x6b5a44, keyColor: 0xfff1dc, fillColor: 0xdfe8ff
+  },
+  gallery: {
+    background: 0x0f0d0b, exposure: 0.92, hemi: 0.22, key: 1.45, fill: 0.38, env: 0.3,
+    hemiSky: 0xfff6e8, hemiGround: 0x6b5a44, keyColor: 0xfff1dc, fillColor: 0xdfe8ff
+  },
+  night: {
+    background: 0x0a1324, exposure: 1.0, hemi: 0.34, key: 1.18, fill: 0.28, env: 0.4,
+    hemiSky: 0x3b5582, hemiGround: 0x121a28, keyColor: 0xbcd2ff, fillColor: 0x5f80b3
+  },
+  day: {
+    background: 0xbcd9f5, exposure: 1.08, hemi: 0.62, key: 2.3, fill: 0.46, env: 0.76,
+    hemiSky: 0xdfeeff, hemiGround: 0xb7ad9b, keyColor: 0xfff3dd, fillColor: 0xbcd7f6
+  }
 };
 
 /** Champ de vision commun aux vues studio et aux miniatures. */
