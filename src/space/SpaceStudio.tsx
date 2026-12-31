@@ -646,7 +646,8 @@ export const SpaceStudio: React.FC = () => {
       [
         ['studio', 'Studio'],
         ['gallery', 'Galerie'],
-        ['night', 'Nuit']
+        ['night', 'Nuit'],
+        ['day', 'Ciel de jour']
       ] as Array<[Ambience, string]>
     ).forEach(([id, label]) => {
       list.push({

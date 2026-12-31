@@ -248,7 +248,7 @@ export function normalizeSpaceProject(
       venue: mergedVenue,
       name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : base.name,
       tour: parsed.tour ? { ...DEFAULT_TOUR, ...parsed.tour } : base.tour,
-      ambience: (['studio', 'gallery', 'night'] as Ambience[]).includes(parsed.ambience as Ambience)
+      ambience: (['studio', 'gallery', 'night', 'day'] as Ambience[]).includes(parsed.ambience as Ambience)
         ? (parsed.ambience as Ambience)
         : 'studio',
       runs: Array.isArray(parsed.runs)

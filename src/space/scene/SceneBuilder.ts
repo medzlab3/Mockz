@@ -97,6 +97,7 @@ export class RoomModel {
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
   private floorTexCache: Partial<Record<FloorMaterialId, THREE.CanvasTexture>> = {};
+  private groundMat: THREE.MeshStandardMaterial | null = null;
   private showPanelNumbers = true;
   private panelBadgeNodes: THREE.Object3D[] = [];
   private panelGroups = new Map<
@@ -367,6 +368,7 @@ export class RoomModel {
     if (this.commentPinsGroup) {
       this.root.remove(this.commentPinsGroup);
       this.commentPinsGroup = null;
+    this.groundMat = null;
     }
     for (const mat of this.pinMaterials) mat.dispose();
     this.pinMaterials = [];
@@ -404,6 +406,13 @@ export class RoomModel {
       sprite.raycast = () => {};
       group.add(sprite);
     }
+  }
+
+  /** Teinte du sol extérieur : sombre en studio, claire et neutre en plein jour. */
+  setDayGround(day: boolean): void {
+    if (!this.groundMat) return;
+    this.groundMat.color.setHex(day ? 0xa8a294 : 0x17120c);
+    this.groundMat.roughness = day ? 0.96 : 1;
   }
 
   dispose(): void {
@@ -493,6 +502,7 @@ export class RoomModel {
     const groundMat = this.mat(
       new THREE.MeshStandardMaterial({ color: 0x17120c, roughness: 1, metalness: 0 })
     );
+    this.groundMat = groundMat;
     const groundGeo = this.geo(
       new THREE.CircleGeometry(Math.max(rv.width, rv.depth, this.maxDim) * 3.4 + 6, 64)
     );
@@ -1604,6 +1614,7 @@ export class RoomModel {
     this.appearances.clear();
     this.textPairs = [];
     this.commentPinsGroup = null;
+    this.groundMat = null;
     for (const mat of this.pinMaterials) mat.dispose();
     this.pinMaterials = [];
   }

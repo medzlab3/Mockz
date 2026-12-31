@@ -1,6 +1,16 @@
 // Traductions anglaises du studio (Espace, Print, tableau de bord).
 // Générées à partir des libellés français du code et relues pour les termes clés.
 export const STUDIO_EN: Record<string, string> = {
+  "Béton ciré · Blanc chaud · Ciel de jour": "Polished concrete · Warm white · Daylight sky",
+  "Béton ciré · Sable · Ciel de jour": "Polished concrete · Sand · Daylight sky",
+  "Chêne clair · Blanc chaud · Ciel de jour": "Light oak · Warm white · Daylight sky",
+  "Chêne clair · Sable · Ciel de jour": "Light oak · Sand · Daylight sky",
+  "Tapis rouge · Blanc chaud · Ciel de jour": "Red carpet · Warm white · Daylight sky",
+  "Tapis rouge · Sable · Ciel de jour": "Red carpet · Sand · Daylight sky",
+  "Sol noir · Blanc chaud · Ciel de jour": "Black floor · Warm white · Daylight sky",
+  "Sol noir · Sable · Ciel de jour": "Black floor · Sand · Daylight sky",
+  "Ciel de jour": "Daylight sky",
+  "Ambiance Ciel de jour": "Daylight sky ambience",
   "(sommets personnalisés)": "(custom vertices)",
   "(version publiée actuelle : v": "(current published version: v",
   ") a été publiée depuis votre validation de la version v": ") was published since you approved version v",

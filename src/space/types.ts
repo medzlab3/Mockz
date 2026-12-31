@@ -38,7 +38,7 @@ export type WallId = 'n' | 'e' | 's' | 'w' | 'circle' | `edge-${number}`;
 
 export type FloorMaterialId = 'concrete' | 'oak' | 'red' | 'dark';
 export type WallMaterialId = 'white' | 'warm';
-export type Ambience = 'studio' | 'gallery' | 'night';
+export type Ambience = 'studio' | 'gallery' | 'night' | 'day';
 
 /** Entrée designée — aucune porte battante standard. `svg` = portail vectoriel importé. */
 export type DoorDesign = 'frame' | 'portal' | 'arch' | 'tower' | 'svg';

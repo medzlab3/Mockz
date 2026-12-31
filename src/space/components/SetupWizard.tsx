@@ -8,6 +8,7 @@ import {
   Sun,
   Sunrise,
   Moon,
+  CloudSun,
   Upload,
   Plus,
   Trash2,
@@ -859,7 +860,8 @@ const AMBIENCES: Array<{
 }> = [
   { id: 'studio', label: 'Studio', icon: Sun },
   { id: 'gallery', label: 'Galerie', icon: Sunrise },
-  { id: 'night', label: 'Nuit', icon: Moon }
+  { id: 'night', label: 'Nuit', icon: Moon },
+  { id: 'day', label: 'Ciel de jour', icon: CloudSun }
 ];
 
 const FLOOR_LABELS = {
@@ -870,7 +872,7 @@ const FLOOR_LABELS = {
 } as const;
 
 const WALL_LABELS = { white: 'Blanc chaud', warm: 'Sable' } as const;
-const AMBIENCE_LABELS = { studio: 'Studio', gallery: 'Galerie', night: 'Nuit' } as const;
+const AMBIENCE_LABELS = { studio: 'Studio', gallery: 'Galerie', night: 'Nuit', day: 'Ciel de jour' } as const;
 
 export const SetupWizard: React.FC<SetupWizardProps> = ({
   venue,
@@ -1898,7 +1900,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               <span className="text-[10px] font-semibold text-dark-400">
                 Ambiance lumineuse
               </span>
-              <div className="mt-1.5 grid grid-cols-3 gap-2">
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
                 {AMBIENCES.map((item) => {
                   const Icon = item.icon;
                   const active = ambience === item.id;

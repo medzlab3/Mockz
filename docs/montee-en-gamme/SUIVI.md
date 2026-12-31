@@ -47,6 +47,8 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 
 - Plan 2D mobile (zoom 34 px) et refonte complète du thème clair (lot BA).
 
+- Ambiance Ciel de jour : ciel HDRI procédural, éclairage et sol extérieur clairs (lot BB).
+
 ## Lots livrés
 
 ### Lot A : bugs et débordements
@@ -418,6 +420,13 @@ Fichier de reprise. À relire en premier si la session s'arrête.
 - [x] BA3 Plan 2D clair : panneau latéral et champs clairs, fiche de plan sombre conservée avec jetons sombres locaux, notices et pastilles actives lisibles, accents or foncés sur fond clair
 - [x] BA4 Print et portail client clairs : en-tête Print clair, accents `ph-accent` / `ph-opt`, états émeraude / rouge / ambre / bleu lisibles, fond radial clair, accueil client clair
 - [x] BA5 Audit de contraste automatisé (ratio < 3) : 0 reste sur tableau de bord, studio + Calques, Plan 2D, Partager, modales Statistiques / Liens / Retours, Print et aperçu client ; 68 fichiers / 447 tests, 4 Playwright, build ✓
+
+### Lot BB : ambiance Ciel de jour (HDRI procédural)
+- [x] BB1 `src/space/scene/daySky.ts` : ciel équirectangulaire 1024 × 512 peint sur canevas (zénith bleu, horizon lumineux, sol brumeux, soleil doux, nuages hauts et bas repliés sur les bords, cirrus), texture CanvasTexture SRGB `EquirectangularReflectionMapping` mise en cache
+- [x] BB2 Ambiance `day` dans `Ambience` / `AMBIENCE` (exposition 1,08, hémi 0,62, clé 2,3, fill 0,46, env 0,72) ; PMREM généré depuis le ciel pour les réflexions et l’éclairage ; rendu immédiat au changement d’ambiance
+- [x] BB3 Sol extérieur éclairci en mode jour (`setDayGround` : 0xa8a294 au lieu de 0x17120c) pour un horizon infini cohérent ; teinte sombre restaurée pour studio / galerie / nuit
+- [x] BB4 Interface : 4 ambiances dans Finitions (grille 2 colonnes, icône CloudSun, libellé « Ciel de jour »), commande palette « Ambiance Ciel de jour », validation du projet persisté, traductions EN (bouton, ambiance et 8 combinaisons de finitions)
+- [x] BB5 Vérifications : 69 fichiers / 448 tests (dont `daySky.test.ts`), 4 scénarios Playwright, build ✓ ; captures navigateur Face et Perspective : ciel nuageux lumineux et sol clair, persistance après rechargement, aucune erreur console
 
 ## Commits
 

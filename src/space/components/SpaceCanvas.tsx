@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createDaySkyTexture } from '../scene/daySky';
 import {
   Ambience,
   AnnexSpace,
@@ -266,6 +267,9 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
     const controlsRef = useRef<OrbitControls | null>(null);
     const modelRef = useRef<RoomModel | null>(null);
     const envRef = useRef<THREE.Texture | null>(null);
+    const skyRef = useRef<{ tex: THREE.Texture; env: THREE.Texture } | null>(null);
+    const ambienceRef = useRef(ambience);
+    ambienceRef.current = ambience;
     const hemiRef = useRef<THREE.HemisphereLight | null>(null);
     const keyRef = useRef<THREE.DirectionalLight | null>(null);
     const fillRef = useRef<THREE.DirectionalLight | null>(null);
@@ -1986,8 +1990,12 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         tourRef.current?.dispose();
         tourRef.current = null;
         model.dispose();
-        if (scene.environment === envTex) scene.environment = null;
+        if (scene.environment === envTex || scene.environment === skyRef.current?.env) scene.environment = null;
+        if (scene.background === skyRef.current?.tex) scene.background = null;
         envTex.dispose();
+        skyRef.current?.tex.dispose();
+        skyRef.current?.env.dispose();
+        skyRef.current = null;
         renderer.dispose();
         sceneRef.current = null;
         cameraRef.current = null;
@@ -2028,6 +2036,7 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
         safety
       });
       model.setCommentPins(commentPinsRef.current);
+      model.setDayGround(ambienceRef.current === 'day');
       dirtyRef.current = true;
 
       // Pose des objets ajoutés : on compare les identifiants au montage précédent.
@@ -2190,13 +2199,33 @@ export const SpaceCanvas = forwardRef<SpaceCanvasHandle, SpaceCanvasProps>(
       if (!scene || !renderer || !hemi || !keyLight || !fillLight) return;
 
       const cfg = AMBIENCE[ambience];
-      scene.background = new THREE.Color(cfg.background);
+      if (ambience === 'day') {
+        if (!skyRef.current) {
+          const tex = createDaySkyTexture();
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const env = pmrem.fromEquirectangular(tex).texture;
+          pmrem.dispose();
+          skyRef.current = { tex, env };
+        }
+        scene.background = skyRef.current.tex;
+        scene.environment = skyRef.current.env;
+      } else {
+        scene.background = new THREE.Color(cfg.background);
+        scene.environment = envRef.current;
+      }
       scene.environmentIntensity = cfg.env;
       renderer.toneMappingExposure = cfg.exposure;
       hemi.intensity = cfg.hemi;
       keyLight.intensity = cfg.key;
       fillLight.intensity = cfg.fill;
+      modelRef.current?.setDayGround(ambience === 'day');
       dirtyRef.current = true;
+      const camera = cameraRef.current;
+      if (camera) {
+        modelRef.current?.updateTextPairVisibility(camera);
+        renderer.render(scene, camera);
+        dirtyRef.current = false;
+      }
     }, [ambience]);
 
     // ── Glisser-déposer d'images sur les panneaux ────────────
